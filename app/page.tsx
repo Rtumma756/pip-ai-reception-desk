@@ -2,6 +2,17 @@
 
 import { useState } from "react";
 
+/* The two concept GIFs live in public/ in the repo. They are served from the
+   GitHub repo's raw URLs on this Preview because the Vercel upload path used
+   here caps a single file at ~90 KB (argv limit) and the GIFs are 600 KB /
+   1.8 MB. The local public/ copies are the canonical assets; once the project
+   is deployed through a path without that cap, switch these back to
+   "/pip-mascot.gif" and "/pip-demo.gif". */
+const MASCOT_GIF_URL =
+  "https://raw.githubusercontent.com/Rtumma756/pip-ai-reception-desk/main/public/pip-mascot.gif";
+const DEMO_GIF_URL =
+  "https://raw.githubusercontent.com/Rtumma756/pip-ai-reception-desk/main/public/pip-demo.gif";
+
 /* Six PIP moods — sample lines from the mascot concept (simulated demo copy). */
 const STATES = [
   {
@@ -110,10 +121,13 @@ export default function Home() {
               <div className="mascot-media">
                 <img
                   className="mascot-gif"
-                  src="/pip-mascot.gif"
+                  src={MASCOT_GIF_URL}
                   alt="PIP, the AI receptionist robot, cycling through its six moods: Warm, Empathetic, Curious, Calm, Reassuring, Delighted"
                   width={800}
                   height={450}
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = "/pip-mascot-poster.png";
+                  }}
                 />
                 <img
                   className="mascot-poster"
@@ -243,11 +257,14 @@ export default function Home() {
               <div className="showcase-media">
                 <img
                   className="demo-gif"
-                  src="/pip-demo.gif"
+                  src={DEMO_GIF_URL}
                   alt="Concept demo of the AI Reception Desk: an incoming call from Maya Patel about a missed appointment flows through intake, ticket, schedule, callback and outcome"
                   width={960}
                   height={540}
                   loading="lazy"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = "/pip-demo-poster.png";
+                  }}
                 />
                 <img
                   className="demo-poster"
