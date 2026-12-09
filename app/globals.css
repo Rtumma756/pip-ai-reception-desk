@@ -364,6 +364,21 @@ button { font: inherit; cursor: pointer; }
 }
 .ctl:hover { border-color: var(--teal); color: var(--teal); }
 
+/* voice picker — P8 mode control: names the selected voice, thumb-reach
+   chips, same navy/teal treatment as the states strip. */
+.voice-picker { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
+.voice-picker.center { justify-content: center; margin-bottom: 20px; }
+.voice-picker-label { color: var(--muted); font-size: 13px; font-weight: 700; }
+.voice-chip {
+  background: var(--navy-800); border: 1px solid var(--line); color: var(--ink);
+  border-radius: 999px; padding: 8px 15px; font-size: 13px; font-weight: 700;
+  min-height: 36px; transition: border-color 0.2s, background 0.2s, color 0.2s;
+}
+.voice-chip:hover { border-color: var(--teal); }
+.voice-chip[aria-pressed="true"] {
+  background: rgba(94, 234, 212, 0.12); border-color: var(--teal); color: var(--teal);
+}
+
 .transcript { border-top: 1px solid var(--line); padding-top: 14px; max-height: 220px; overflow-y: auto; }
 .transcript p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; color: var(--muted); }
 .transcript p b { color: var(--ink); }

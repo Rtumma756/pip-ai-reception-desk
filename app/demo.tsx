@@ -3,11 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 
 /* Interactive demo — a SIMULATED incoming call. No real calls, no mic:
-   PIP's lines are spoken with the browser's built-in text-to-speech
-   (window.speechSynthesis — free, no keys) and the waveform is a visual of
-   the spoken reply driven by utterance timing, never microphone input.
-   If speechSynthesis is unavailable, the demo still works with text +
-   waveform only. Maya Patel is synthetic demo data. */
+   PIP's lines are spoken from pre-recorded neural-voice audio files
+   (Kokoro-82M, generated offline — free, Apache-2.0, no keys, no runtime
+   model download; each line is a small MP3 fetched on demand). If a
+   recording can't play, the browser's built-in text-to-speech
+   (window.speechSynthesis — free, no keys) reads the line instead, and if
+   that fails too the demo still works with text + waveform only. The
+   waveform is a visual of the spoken reply, never microphone input.
+   Maya Patel is synthetic demo data. See docs/VOICE-SMOOTHING.md for the
+   voice comparison that picked this design. */
 
 const TICKET_ID = "PIP-1001";
 
@@ -80,6 +84,65 @@ const BEATS: Beat[] = [
     maya: [],
   },
 ];
+
+/* PIP's voice — three pre-recorded Kokoro-82M voice packs (see
+   docs/VOICE-SMOOTHING.md for the comparison that picked them). The picker
+   switches packs; the browser-voice fallback below matches the same
+   accent (en-US / en-GB) and pace. */
+type VoiceId = "warm-us" | "warm-uk" | "calm";
+
+const VOICE_CHOICES: { id: VoiceId; label: string; hint: string }[] = [
+  { id: "warm-us", label: "Warm US", hint: "Warm American voice" },
+  { id: "warm-uk", label: "Warm UK", hint: "Warm British voice" },
+  { id: "calm", label: "Calm", hint: "Soft, unhurried voice" },
+];
+
+/* Which recording plays for a beat. Beats 3–5 depend on the booked slot:
+   b3-<slot id>, b4/b5-<wed|thu by day>. The spoken words are identical to
+   the on-screen line; only pause punctuation differs (see the generator
+   note in docs/VOICE-SMOOTHING.md). */
+const lineIdFor = (beat: number, slot: Slot): string => {
+  if (beat === 0) return "b0";
+  if (beat === 1) return "b1";
+  if (beat === 2) return "b2";
+  if (beat === 3) return `b3-${slot.id}`;
+  const day = slot.day === "Wednesday" ? "wed" : "thu";
+  return beat === 4 ? `b4-${day}` : `b5-${day}`;
+};
+
+/* Voice picker — P8 mode control: names the selected voice, thumb-reach
+   chips, same navy/teal treatment as the states strip. */
+function VoicePicker({
+  voiceId,
+  onChange,
+  centered,
+}: {
+  voiceId: VoiceId;
+  onChange: (id: VoiceId) => void;
+  centered?: boolean;
+}) {
+  return (
+    <div
+      className={`voice-picker${centered ? " center" : ""}`}
+      role="group"
+      aria-label="Choose PIP's voice"
+    >
+      <span className="voice-picker-label">PIP&rsquo;s voice</span>
+      {VOICE_CHOICES.map((v) => (
+        <button
+          key={v.id}
+          type="button"
+          className="voice-chip"
+          aria-pressed={voiceId === v.id}
+          title={v.hint}
+          onClick={() => onChange(v.id)}
+        >
+          {v.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /* Fixed bar heights for the waveform — a visual of PIP's spoken reply. */
 const BARS = [
@@ -168,12 +231,10 @@ export default function DemoCall({
      utterance never started). Shown in the demo so a silent waveform is
      never mistaken for audible speech. */
   const [voiceUnavailable, setVoiceUnavailable] = useState(false);
+  const [voiceId, setVoiceId] = useState<VoiceId>("warm-us");
   const timerRef = useRef<number | null>(null);
-  /* Voices load ASYNCHRONOUSLY in Chrome: getVoices() returns [] on first
-     call and the list only arrives via the voiceschanged event. Priming at
-     mount (below) keeps the loaded list here so speakLine never decides
-     "no voices" on a first-call empty list. */
-  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
+  /* One shared audio element for the pre-recorded lines. */
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const pipLine = started ? BEATS[beat].pip(slot) : "";
 
@@ -183,20 +244,9 @@ export default function DemoCall({
     onFlowStep(BEATS[beat].flow);
   }, [beat, onStateChange, onFlowStep]);
 
-  /* Prime voices at mount: Chrome loads them asynchronously, so
-     getVoices() is empty until voiceschanged fires. Listen for it and keep
-     the loaded list in voicesRef for speakLine to use. */
-  useEffect(() => {
-    const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
-    if (!synth) return;
-    const load = () => {
-      const v = synth.getVoices();
-      if (v.length > 0) voicesRef.current = v;
-    };
-    load();
-    synth.addEventListener("voiceschanged", load);
-    return () => synth.removeEventListener("voiceschanged", load);
-  }, []);
+  /* Browser voices load ASYNCHRONOUSLY in Chrome: getVoices() returns []
+     on first call and the list only arrives via the voiceschanged event.
+     waitForVoices (below) handles that wait at speak time. */
 
   /* Wait (bounded) for voices to arrive, for the case where speakLine runs
      before the primed list is ready. Resolves true when voices are present. */
@@ -219,21 +269,110 @@ export default function DemoCall({
     });
   };
 
-  /* Speak PIP's line with browser TTS. Called from user gestures (Answer,
-     choice taps, Play) so mobile browsers allow it. Falls back to a timed
-     waveform when speechSynthesis is unavailable — and says so on screen,
-     so the waveform is never silently fake. */
-  const speakLine = async (text: string) => {
+  /* Stop the pre-recorded line, if one is playing. Detaches handlers
+     first so a stopped line can't fire onended/onerror into a later one. */
+  const stopAudio = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.onended = null;
+    audio.onerror = null;
+    audio.onplaying = null;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  };
+
+  /* Play one pre-recorded line. Resolves true once playback has actually
+     started; false on any failure (missing file, decode error, play()
+     rejected, or nothing playing after 3 s) so the caller can fall back
+     to the browser voice. On timeout the element is stopped and unloaded
+     first, so a late start can never double up with the fallback voice. */
+  const tryAudioLine = (lineId: string, vid: VoiceId): Promise<boolean> => {
+    return new Promise((resolve) => {
+      const audio = audioRef.current ?? new Audio();
+      audioRef.current = audio;
+      let settled = false;
+      const done = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        console.log(`[PIP demo] audio line ${lineId} (${vid}): ${ok ? "playing" : "failed — falling back"}`);
+        resolve(ok);
+      };
+      const timer = window.setTimeout(() => {
+        audio.pause();
+        audio.removeAttribute("src");
+        audio.load();
+        done(false);
+      }, 3000);
+      audio.onended = () => setSpeaking(false);
+      audio.onerror = () => done(false);
+      /* NOTE: 'playing', not 'play'. The 'play' event fires the moment
+         play() un-pauses the element — even when the file then fails to
+         load and nothing is ever heard. 'playing' fires only once audio
+         is actually rendering, so it is the honest signal. (Caught by
+         the fallback probe: with 'play', a blocked MP3 reported
+         "playing" and the honest fallback never engaged.) */
+      audio.onplaying = () => {
+        setVoiceUnavailable(false);
+        done(true);
+      };
+      audio.src = `/voices/${vid}/${lineId}.mp3`;
+      audio.load();
+      const p = audio.play();
+      if (p) p.catch(() => done(false));
+    });
+  };
+
+  /* Best browser voice for the chosen accent (fallback path only).
+     Prefers the premium / enhanced / natural system voices — on iOS
+     Safari these are the "(Enhanced)" / "(Premium)" variants, which
+     sound far less robotic than the compact defaults — in the matching
+     locale, then any voice in that locale, then any English voice. */
+  const pickSynthVoice = (
+    voices: SpeechSynthesisVoice[],
+    vid: VoiceId,
+  ): SpeechSynthesisVoice | undefined => {
+    const wantGb = vid === "warm-uk";
+    const lang = wantGb ? "en-GB" : "en-US";
+    const natural = /premium|enhanced|natural|neural/i;
+    const score = (v: SpeechSynthesisVoice) => {
+      let s = 0;
+      if (v.lang === lang) s += 4;
+      else if (v.lang?.startsWith("en")) s += 2;
+      if (natural.test(v.name)) s += 3;
+      return s;
+    };
+    return [...voices].sort((a, b) => score(b) - score(a))[0];
+  };
+
+  /* Speak PIP's line: pre-recorded neural audio first, browser TTS as the
+     fallback. Called from user gestures (Answer, choice taps, Play, voice
+     change) so mobile browsers allow playback. Falls back to a timed
+     waveform when neither voice works — and says so on screen, so the
+     waveform is never silently fake. vid defaults to the current picker
+     choice; changeVoice passes the new one explicitly because state
+     hasn't re-rendered yet inside its click handler. */
+  const speakLine = async (text: string, lineId: string, vid: VoiceId = voiceId) => {
     const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    stopAudio();
     const est = Math.max(1800, text.split(/\s+/).length * 420);
     const timedFallback = () => {
       setSpeaking(true);
       timerRef.current = window.setTimeout(() => setSpeaking(false), est);
     };
+    setSpeaking(true);
+    /* Primary voice: the pre-recorded line for this voice pack. */
+    const audioOk = await tryAudioLine(lineId, vid);
+    if (audioOk) {
+      // Safety net: if onended never fires, stop the waveform anyway.
+      timerRef.current = window.setTimeout(() => setSpeaking(false), est + 8000);
+      return;
+    }
     if (!synth) {
       setVoiceUnavailable(true);
       timedFallback();
@@ -256,14 +395,15 @@ export default function DemoCall({
       return;
     }
     const voices = synth.getVoices();
-    voicesRef.current = voices;
-    /* Pick an explicit English voice instead of relying on the default. */
-    const voice =
-      voices.find((v) => v.lang === "en-US") ??
-      voices.find((v) => v.lang?.startsWith("en")) ??
-      voices[0];
+    /* Pick the most natural voice for the chosen accent instead of the
+       first en-US voice (which is usually a compact, robotic default). */
+    const voice = pickSynthVoice(voices, vid);
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-US";
+    u.lang = vid === "warm-uk" ? "en-GB" : "en-US";
+    /* Per-voice pace for the fallback: Calm is slower and lower, Warm is
+       near-natural pace with a slight lift. */
+    u.rate = vid === "calm" ? 0.92 : 0.98;
+    u.pitch = vid === "calm" ? 0.95 : 1.05;
     /* Setting .voice validates the object in some browsers — never let a
        rejected voice kill the utterance; fall back to the default voice. */
     try {
@@ -309,6 +449,7 @@ export default function DemoCall({
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    stopAudio();
     if (typeof window !== "undefined") {
       const synth = window.speechSynthesis;
       if (synth && (synth.speaking || synth.pending)) synth.cancel();
@@ -321,6 +462,7 @@ export default function DemoCall({
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+      audioRef.current?.pause();
     };
   }, []);
 
@@ -345,7 +487,7 @@ export default function DemoCall({
     setDeclined(false);
     setElapsed(0);
     setStarted(true);
-    if (voiceOn) speakLine(BEATS[0].pip(SLOTS[0]));
+    if (voiceOn) speakLine(BEATS[0].pip(SLOTS[0]), "b0");
   };
 
   const choose = (c: Choice) => {
@@ -359,13 +501,13 @@ export default function DemoCall({
       next > beat ? { who: "PIP", text: BEATS[next].pip(nextSlot) } : null;
     setTranscript((t) => [...t, { who: "Maya", text: c.reply }, ...(pipTurn ? [pipTurn] : [])]);
     setBeat(next);
-    if (pipTurn && voiceOn && !paused) speakLine(pipTurn.text);
+    if (pipTurn && voiceOn && !paused) speakLine(pipTurn.text, lineIdFor(next, nextSlot));
   };
 
   const togglePause = () => {
     if (paused) {
       setPaused(false);
-      if (voiceOn) speakLine(pipLine);
+      if (voiceOn) speakLine(pipLine, lineIdFor(beat, slot));
     } else {
       setPaused(true);
       stopSpeech();
@@ -378,8 +520,18 @@ export default function DemoCall({
       stopSpeech();
     } else {
       setVoiceOn(true);
-      if (!paused) speakLine(pipLine);
+      if (!paused) speakLine(pipLine, lineIdFor(beat, slot));
     }
+  };
+
+  /* Switching voice re-speaks the current line in the new voice when the
+     call is live and voice is on — the picker is a mode control, and the
+     new voice should be heard immediately, not on the next beat. The new
+     id is passed explicitly: setVoiceId hasn't re-rendered yet inside
+     this handler, so speakLine's default would still be the old voice. */
+  const changeVoice = (id: VoiceId) => {
+    setVoiceId(id);
+    if (started && voiceOn && !paused) speakLine(pipLine, lineIdFor(beat, slot), id);
   };
 
   const ticket: TicketRows = {
@@ -457,6 +609,7 @@ export default function DemoCall({
             <p className="incoming-label">Incoming call</p>
             <h3>Maya Patel</h3>
             <p className="incoming-sub">Missed appointment · Wants to rebook</p>
+            <VoicePicker voiceId={voiceId} onChange={changeVoice} centered />
             <div className="incoming-actions">
               <button type="button" className="btn btn-primary" onClick={start}>
                 Answer the call
@@ -466,8 +619,10 @@ export default function DemoCall({
               </button>
             </div>
             <p className="demo-fineprint">
-              Simulated demo — no real calls, synthetic data only. PIP speaks with your
-              browser’s built-in voice; no microphone is used.
+              Simulated demo — no real calls, synthetic data only. PIP speaks
+              with a natural pre-recorded voice; no microphone is used. If the
+              recording can&rsquo;t play, your browser&rsquo;s built-in voice
+              reads the line instead.
             </p>
           </div>
         )
@@ -519,6 +674,8 @@ export default function DemoCall({
                 Voice unavailable in this browser — showing text + waveform.
               </p>
             )}
+
+            <VoicePicker voiceId={voiceId} onChange={changeVoice} />
 
             {beat < 5 ? (
               <div className="choices" role="group" aria-label="Choose Maya's reply">
