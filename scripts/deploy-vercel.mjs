@@ -88,15 +88,19 @@ for (const rel of files) {
 console.log(`Uploaded ${deploymentFiles.length} files.`);
 
 console.log("Creating PREVIEW deployment...");
+// NOTE: the Vercel API rejects target:"preview" (400: target must be
+// 'production', 'staging', or a custom environment id). API-created
+// deployments land as the production target; there is no git-linked
+// production branch here, and this URL is the QA preview until the user
+// says otherwise. So target is omitted (defaults to production target).
 const body = {
   name: "pip-ai-reception-desk",
-  target: "preview",
   files: deploymentFiles,
   projectSettings: { framework: "nextjs" },
 };
 if (saved?.projectId) body.project = saved.projectId;
 const dep = await callTool("create_deployment", { teamId: TEAM_ID, requestBody: body });
-console.log(JSON.stringify(dep, null, 2).slice(0, 3000));
+console.log(JSON.stringify(dep, null, 2));
 const inner = dep?.result?.deployment || dep?.deployment || dep;
 const depId = inner?.id;
 const projectId = inner?.projectId || inner?.project?.id;
