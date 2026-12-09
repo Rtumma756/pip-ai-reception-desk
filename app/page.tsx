@@ -63,9 +63,26 @@ function PipMark({ size = 20 }: { size?: number }) {
   );
 }
 
+function useGifFallback(poster: string) {
+  // Ref callback: swaps a failed GIF to its local poster. A plain onError
+  // prop is not enough — if the GIF errors before React hydrates, the error
+  // event fires before the handler exists. So check on mount too.
+  return (el: HTMLImageElement | null) => {
+    if (!el || el.dataset.fallbackBound) return;
+    el.dataset.fallbackBound = "1";
+    const swap = () => {
+      if (!el.currentSrc.endsWith(poster)) el.src = poster;
+    };
+    el.addEventListener("error", swap, { once: true });
+    if (el.complete && el.naturalWidth === 0) swap();
+  };
+}
+
 export default function Home() {
   const [activeState, setActiveState] = useState(0);
   const state = STATES[activeState];
+  const mascotFallback = useGifFallback("/pip-mascot-poster.png");
+  const demoFallback = useGifFallback("/pip-demo-poster.png");
 
   return (
     <>
@@ -120,14 +137,12 @@ export default function Home() {
             <div className="mascot-card fade-in">
               <div className="mascot-media">
                 <img
+                  ref={mascotFallback}
                   className="mascot-gif"
                   src={MASCOT_GIF_URL}
                   alt="PIP, the AI receptionist robot, cycling through its six moods: Warm, Empathetic, Curious, Calm, Reassuring, Delighted"
                   width={800}
                   height={450}
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).src = "/pip-mascot-poster.png";
-                  }}
                 />
                 <img
                   className="mascot-poster"
@@ -256,15 +271,13 @@ export default function Home() {
               </div>
               <div className="showcase-media">
                 <img
+                  ref={demoFallback}
                   className="demo-gif"
                   src={DEMO_GIF_URL}
                   alt="Concept demo of the AI Reception Desk: an incoming call from Maya Patel about a missed appointment flows through intake, ticket, schedule, callback and outcome"
                   width={960}
                   height={540}
                   loading="lazy"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).src = "/pip-demo-poster.png";
-                  }}
                 />
                 <img
                   className="demo-poster"
