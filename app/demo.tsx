@@ -299,12 +299,17 @@ export default function DemoCall({
         console.log(`[PIP demo] audio line ${lineId} (${vid}): ${ok ? "playing" : "failed — falling back"}`);
         resolve(ok);
       };
+      /* 5 s to first audio is generous for a ~30 KB file on a real
+         network, but a shorter window falsely declares the recording dead
+         on a slow/flaky connection (seen live through a proxy: a line
+         that simply started late). The waveform animates while waiting,
+         and the honest fallback still engages right after. */
       const timer = window.setTimeout(() => {
         audio.pause();
         audio.removeAttribute("src");
         audio.load();
         done(false);
-      }, 3000);
+      }, 5000);
       audio.onended = () => setSpeaking(false);
       audio.onerror = () => done(false);
       /* NOTE: 'playing', not 'play'. The 'play' event fires the moment
