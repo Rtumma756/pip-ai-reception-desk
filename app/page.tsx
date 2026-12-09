@@ -89,6 +89,10 @@ export default function Home() {
 
   return (
     <>
+      {/* O-1 (first load): preload the hero mascot poster at highest priority
+          so it paints before the 613 KB GIF finishes — the hero is never a
+          blank dark box on first load. (React 19 hoists this to <head>.) */}
+      <link rel="preload" as="image" href="/pip-mascot-poster.png" fetchPriority="high" />
       {/* ---------- sticky nav ---------- */}
       <header className="nav">
         <div className="nav-inner">
@@ -153,6 +157,7 @@ export default function Home() {
                   alt="PIP, the AI receptionist robot, in its Warm mood"
                   width={800}
                   height={450}
+                  fetchPriority="high"
                 />
               </div>
               <div className="mascot-caption">
@@ -294,7 +299,10 @@ export default function Home() {
                   alt="Concept demo frame: an incoming call from Maya Patel about a missed appointment"
                   width={960}
                   height={540}
-                  loading="lazy"
+                  /* O-1: eager, not lazy — the poster must already be in
+                     place when the showcase scrolls into view, so the area
+                     is never a blank dark box while the 1.8 MB GIF loads.
+                     The GIF itself stays lazy. */
                 />
               </div>
               <p className="showcase-note">

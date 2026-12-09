@@ -93,6 +93,59 @@ function fmtElapsed(s: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+type TicketRows = {
+  status: string;
+  caller: string;
+  need: string;
+  preferred: string;
+  slot: string;
+  callback: string;
+  outcome: string;
+};
+
+/* Live ticket panel — every step references PIP-1001. Shared by the live
+   call view and the declined-call (message taken) view. */
+function TicketPanel({ rows }: { rows: TicketRows }) {
+  return (
+    <aside className="ticket-panel" aria-label={`Ticket ${TICKET_ID}`}>
+      <div className="ticket-head">
+        <strong>Ticket {TICKET_ID}</strong>
+        <span className="ticket-status">{rows.status}</span>
+      </div>
+      <dl>
+        <div className="ticket-row">
+          <dt>Caller</dt>
+          <dd>{rows.caller}</dd>
+        </div>
+        <div className="ticket-row">
+          <dt>Need</dt>
+          <dd>{rows.need}</dd>
+        </div>
+        <div className="ticket-row">
+          <dt>Preferred time</dt>
+          <dd>{rows.preferred}</dd>
+        </div>
+        <div className="ticket-row">
+          <dt>Slot booked</dt>
+          <dd>{rows.slot}</dd>
+        </div>
+        <div className="ticket-row">
+          <dt>Callback</dt>
+          <dd>{rows.callback}</dd>
+        </div>
+        <div className="ticket-row">
+          <dt>Outcome</dt>
+          <dd>{rows.outcome}</dd>
+        </div>
+      </dl>
+      <p className="ticket-note">
+        Intake, schedule, callback and outcome — all filed on the same ticket. Nothing
+        falls through the cracks.
+      </p>
+    </aside>
+  );
+}
+
 export default function DemoCall({
   onStateChange,
   onFlowStep,
@@ -110,7 +163,17 @@ export default function DemoCall({
   const [voiceOn, setVoiceOn] = useState(true);
   const [paused, setPaused] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  /* Honest voice state: true only when a speak was attempted but the browser
+     could not actually produce speech (no voices, utterance error, or the
+     utterance never started). Shown in the demo so a silent waveform is
+     never mistaken for audible speech. */
+  const [voiceUnavailable, setVoiceUnavailable] = useState(false);
   const timerRef = useRef<number | null>(null);
+  /* Voices load ASYNCHRONOUSLY in Chrome: getVoices() returns [] on first
+     call and the list only arrives via the voiceschanged event. Priming at
+     mount (below) keeps the loaded list here so speakLine never decides
+     "no voices" on a first-call empty list. */
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
 
   const pipLine = started ? BEATS[beat].pip(slot) : "";
 
@@ -120,32 +183,125 @@ export default function DemoCall({
     onFlowStep(BEATS[beat].flow);
   }, [beat, onStateChange, onFlowStep]);
 
+  /* Prime voices at mount: Chrome loads them asynchronously, so
+     getVoices() is empty until voiceschanged fires. Listen for it and keep
+     the loaded list in voicesRef for speakLine to use. */
+  useEffect(() => {
+    const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+    if (!synth) return;
+    const load = () => {
+      const v = synth.getVoices();
+      if (v.length > 0) voicesRef.current = v;
+    };
+    load();
+    synth.addEventListener("voiceschanged", load);
+    return () => synth.removeEventListener("voiceschanged", load);
+  }, []);
+
+  /* Wait (bounded) for voices to arrive, for the case where speakLine runs
+     before the primed list is ready. Resolves true when voices are present. */
+  const waitForVoices = (synth: SpeechSynthesis, ms = 1500): Promise<boolean> => {
+    if (synth.getVoices().length > 0) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (ok: boolean) => {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timer);
+        synth.removeEventListener("voiceschanged", onChange);
+        resolve(ok);
+      };
+      const timer = window.setTimeout(() => finish(synth.getVoices().length > 0), ms);
+      const onChange = () => {
+        if (synth.getVoices().length > 0) finish(true);
+      };
+      synth.addEventListener("voiceschanged", onChange);
+    });
+  };
+
   /* Speak PIP's line with browser TTS. Called from user gestures (Answer,
      choice taps, Play) so mobile browsers allow it. Falls back to a timed
-     waveform when speechSynthesis is unavailable. */
-  const speakLine = (text: string) => {
+     waveform when speechSynthesis is unavailable — and says so on screen,
+     so the waveform is never silently fake. */
+  const speakLine = async (text: string) => {
     const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    synth?.cancel();
     const est = Math.max(1800, text.split(/\s+/).length * 420);
-    /* No voices installed (e.g. headless Chrome) counts as unavailable:
-       speaking into the void would error at once and cut the waveform short,
-       so use the timed waveform instead. Real browsers have voices. */
-    if (synth && synth.getVoices().length > 0) {
-      const u = new SpeechSynthesisUtterance(text);
-      u.onend = () => setSpeaking(false);
-      u.onerror = () => setSpeaking(false);
-      setSpeaking(true);
-      synth.speak(u);
-      // Safety net: if onend never fires, stop the waveform anyway.
-      timerRef.current = window.setTimeout(() => setSpeaking(false), est + 4000);
-    } else {
+    const timedFallback = () => {
       setSpeaking(true);
       timerRef.current = window.setTimeout(() => setSpeaking(false), est);
+    };
+    if (!synth) {
+      setVoiceUnavailable(true);
+      timedFallback();
+      return;
     }
+    /* Avoid the Chrome cancel-then-speak race: only cancel when something
+       is actually speaking or pending, and yield a tick before speaking so
+       the cancel settles instead of swallowing the new utterance. */
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      await new Promise((r) => window.setTimeout(r, 50));
+    }
+    /* Voices may still be loading on first speak — wait for them (bounded)
+       instead of deciding "no voices" on an empty first call. */
+    const haveVoices = await waitForVoices(synth);
+    if (!haveVoices) {
+      console.warn("[PIP demo] speechSynthesis: no voices available — text + waveform only");
+      setVoiceUnavailable(true);
+      timedFallback();
+      return;
+    }
+    const voices = synth.getVoices();
+    voicesRef.current = voices;
+    /* Pick an explicit English voice instead of relying on the default. */
+    const voice =
+      voices.find((v) => v.lang === "en-US") ??
+      voices.find((v) => v.lang?.startsWith("en")) ??
+      voices[0];
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-US";
+    /* Setting .voice validates the object in some browsers — never let a
+       rejected voice kill the utterance; fall back to the default voice. */
+    try {
+      if (voice) u.voice = voice;
+    } catch (e) {
+      console.warn("[PIP demo] could not set voice, using default:", e);
+    }
+    let started = false;
+    let startTimer: number | null = null;
+    u.onstart = () => {
+      started = true;
+      setVoiceUnavailable(false);
+      if (startTimer !== null) {
+        window.clearTimeout(startTimer);
+        startTimer = null;
+      }
+    };
+    u.onend = () => setSpeaking(false);
+    u.onerror = (e) => {
+      console.error("[PIP demo] speechSynthesis error:", e.error);
+      setVoiceUnavailable(true);
+      setSpeaking(false);
+      timedFallback();
+    };
+    setSpeaking(true);
+    synth.speak(u);
+    /* If the utterance never starts (Chrome sometimes swallows it), fall
+       back to the timed waveform and say so — never a silent waveform. */
+    startTimer = window.setTimeout(() => {
+      if (!started) {
+        console.warn("[PIP demo] speechSynthesis: utterance never started — text + waveform only");
+        setVoiceUnavailable(true);
+        setSpeaking(false);
+        timedFallback();
+      }
+    }, 2500);
+    // Safety net: if onend never fires, stop the waveform anyway.
+    timerRef.current = window.setTimeout(() => setSpeaking(false), est + 4000);
   };
 
   const stopSpeech = () => {
@@ -153,7 +309,10 @@ export default function DemoCall({
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+    if (typeof window !== "undefined") {
+      const synth = window.speechSynthesis;
+      if (synth && (synth.speaking || synth.pending)) synth.cancel();
+    }
     setSpeaking(false);
   };
 
@@ -223,7 +382,7 @@ export default function DemoCall({
     }
   };
 
-  const ticket = {
+  const ticket: TicketRows = {
     status: !started
       ? "Waiting for call"
       : beat === 0
@@ -245,6 +404,18 @@ export default function DemoCall({
     outcome: beat >= 5 ? `Confirmed — see you ${slot.day}` : "—",
   };
 
+  /* Decline takes a message and opens the ticket: the caller is not lost,
+     PIP files the message on PIP-1001 and a callback is pending. */
+  const declinedTicket: TicketRows = {
+    status: "Open — message taken",
+    caller: "Maya Patel",
+    need: "Rebook missed appointment",
+    preferred: "—",
+    slot: "—",
+    callback: "Message taken — callback pending",
+    outcome: "Message taken",
+  };
+
   return (
     <div className="demo-frame" aria-label="Interactive demo: simulated incoming call">
       <div className="demo-bar">
@@ -255,32 +426,51 @@ export default function DemoCall({
       </div>
 
       {!started ? (
-        <div className="incoming">
-          <div className="incoming-avatar" aria-hidden="true">
-            MP
+        declined ? (
+          <div className="demo-grid">
+            <div className="call-panel">
+              <div className="outcome">
+                <h3>Message taken — ticket {TICKET_ID} is open</h3>
+                <p>
+                  PIP took a message — Maya Patel called about a missed appointment and
+                  wants to rebook. PIP will call back.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setDeclined(false)}
+                >
+                  Back to incoming call
+                </button>
+              </div>
+              <p className="demo-fineprint">
+                Simulated demo — no real calls, synthetic data only.
+              </p>
+            </div>
+            <TicketPanel rows={declinedTicket} />
           </div>
-          <p className="incoming-label">Incoming call</p>
-          <h3>Maya Patel</h3>
-          <p className="incoming-sub">Missed appointment · Wants to rebook</p>
-          <div className="incoming-actions">
-            <button type="button" className="btn btn-primary" onClick={start}>
-              Answer the call
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={() => setDeclined(true)}>
-              Decline
-            </button>
-          </div>
-          {declined && (
-            <p className="incoming-note">
-              PIP would take a message and open ticket {TICKET_ID} — tap “Answer the call” to
-              hear the call instead.
+        ) : (
+          <div className="incoming">
+            <div className="incoming-avatar" aria-hidden="true">
+              MP
+            </div>
+            <p className="incoming-label">Incoming call</p>
+            <h3>Maya Patel</h3>
+            <p className="incoming-sub">Missed appointment · Wants to rebook</p>
+            <div className="incoming-actions">
+              <button type="button" className="btn btn-primary" onClick={start}>
+                Answer the call
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setDeclined(true)}>
+                Decline
+              </button>
+            </div>
+            <p className="demo-fineprint">
+              Simulated demo — no real calls, synthetic data only. PIP speaks with your
+              browser’s built-in voice; no microphone is used.
             </p>
-          )}
-          <p className="demo-fineprint">
-            Simulated demo — no real calls, synthetic data only. PIP speaks with your
-            browser’s built-in voice; no microphone is used.
-          </p>
-        </div>
+          </div>
+        )
       ) : (
         <div className="demo-grid">
           {/* ---------- call panel ---------- */}
@@ -323,6 +513,12 @@ export default function DemoCall({
               <span className="pip-who">PIP · {STATE_NAMES[beat]}</span>
               {pipLine}
             </p>
+
+            {voiceUnavailable && (
+              <p className="voice-note" role="status">
+                Voice unavailable in this browser — showing text + waveform.
+              </p>
+            )}
 
             {beat < 5 ? (
               <div className="choices" role="group" aria-label="Choose Maya's reply">
@@ -378,42 +574,7 @@ export default function DemoCall({
           </div>
 
           {/* ---------- live ticket panel ---------- */}
-          <aside className="ticket-panel" aria-label={`Ticket ${TICKET_ID}`}>
-            <div className="ticket-head">
-              <strong>Ticket {TICKET_ID}</strong>
-              <span className="ticket-status">{ticket.status}</span>
-            </div>
-            <dl>
-              <div className="ticket-row">
-                <dt>Caller</dt>
-                <dd>{ticket.caller}</dd>
-              </div>
-              <div className="ticket-row">
-                <dt>Need</dt>
-                <dd>{ticket.need}</dd>
-              </div>
-              <div className="ticket-row">
-                <dt>Preferred time</dt>
-                <dd>{ticket.preferred}</dd>
-              </div>
-              <div className="ticket-row">
-                <dt>Slot booked</dt>
-                <dd>{ticket.slot}</dd>
-              </div>
-              <div className="ticket-row">
-                <dt>Callback</dt>
-                <dd>{ticket.callback}</dd>
-              </div>
-              <div className="ticket-row">
-                <dt>Outcome</dt>
-                <dd>{ticket.outcome}</dd>
-              </div>
-            </dl>
-            <p className="ticket-note">
-              Intake, schedule, callback and outcome — all filed on the same ticket. Nothing
-              falls through the cracks.
-            </p>
-          </aside>
+          <TicketPanel rows={ticket} />
         </div>
       )}
     </div>

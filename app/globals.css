@@ -127,7 +127,13 @@ button { font: inherit; cursor: pointer; }
 }
 .mascot-media {
   position: relative;
-  border-radius: var(--radius-sm); overflow: hidden; background: var(--navy-900);
+  border-radius: var(--radius-sm); overflow: hidden;
+  /* O-1 (first load): an inline, zero-network SVG placeholder paints on the
+     very first paint — the box is never a blank dark box while the poster
+     PNG (or the GIF) is still in flight. The poster img layers over it. */
+  background-color: var(--navy-900);
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22800%22%20height%3D%22450%22%20viewBox%3D%220%200%20800%20450%22%3E%3Crect%20width%3D%22800%22%20height%3D%22450%22%20fill%3D%22%230b1226%22%2F%3E%3Ccircle%20cx%3D%22400%22%20cy%3D%22225%22%20r%3D%22190%22%20fill%3D%22%235eead4%22%20opacity%3D%220.12%22%2F%3E%3Ccircle%20cx%3D%22400%22%20cy%3D%22200%22%20r%3D%2288%22%20fill%3D%22none%22%20stroke%3D%22%235eead4%22%20stroke-width%3D%228%22%20opacity%3D%220.7%22%2F%3E%3Ccircle%20cx%3D%22368%22%20cy%3D%22195%22%20r%3D%2211%22%20fill%3D%22%235eead4%22%2F%3E%3Ccircle%20cx%3D%22432%22%20cy%3D%22195%22%20r%3D%2211%22%20fill%3D%22%235eead4%22%2F%3E%3Cpath%20d%3D%22M360%20240%20Q400%20265%20440%20240%22%20stroke%3D%22%235eead4%22%20stroke-width%3D%228%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20opacity%3D%220.7%22%2F%3E%3Ctext%20x%3D%22400%22%20y%3D%22350%22%20font-family%3D%22sans-serif%22%20font-size%3D%2234%22%20font-weight%3D%22700%22%20fill%3D%22%235eead4%22%20text-anchor%3D%22middle%22%20opacity%3D%220.9%22%3EPIP%3C%2Ftext%3E%3C%2Fsvg%3E");
+  background-size: cover; background-position: center;
   aspect-ratio: 16 / 9;
 }
 .mascot-media img { width: 100%; height: 100%; object-fit: cover; }
@@ -224,7 +230,14 @@ button { font: inherit; cursor: pointer; }
 .showcase-bar i { width: 11px; height: 11px; border-radius: 50%; background: var(--navy-700); }
 .showcase-bar i:first-child { background: var(--teal-dim); }
 .showcase-bar span { margin-left: auto; color: var(--muted-2); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; }
-.showcase-media { position: relative; border-radius: var(--radius-sm); overflow: hidden; background: var(--navy-900); }
+.showcase-media {
+  position: relative; border-radius: var(--radius-sm); overflow: hidden;
+  /* O-1 (first load): same zero-network SVG placeholder as the hero, so the
+     showcase is never a blank dark box while its poster/GIF is in flight. */
+  background-color: var(--navy-900);
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22800%22%20height%3D%22450%22%20viewBox%3D%220%200%20800%20450%22%3E%3Crect%20width%3D%22800%22%20height%3D%22450%22%20fill%3D%22%230b1226%22%2F%3E%3Ccircle%20cx%3D%22400%22%20cy%3D%22225%22%20r%3D%22190%22%20fill%3D%22%235eead4%22%20opacity%3D%220.12%22%2F%3E%3Ccircle%20cx%3D%22400%22%20cy%3D%22200%22%20r%3D%2288%22%20fill%3D%22none%22%20stroke%3D%22%235eead4%22%20stroke-width%3D%228%22%20opacity%3D%220.7%22%2F%3E%3Ccircle%20cx%3D%22368%22%20cy%3D%22195%22%20r%3D%2211%22%20fill%3D%22%235eead4%22%2F%3E%3Ccircle%20cx%3D%22432%22%20cy%3D%22195%22%20r%3D%2211%22%20fill%3D%22%235eead4%22%2F%3E%3Cpath%20d%3D%22M360%20240%20Q400%20265%20440%20240%22%20stroke%3D%22%235eead4%22%20stroke-width%3D%228%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20opacity%3D%220.7%22%2F%3E%3Ctext%20x%3D%22400%22%20y%3D%22350%22%20font-family%3D%22sans-serif%22%20font-size%3D%2234%22%20font-weight%3D%22700%22%20fill%3D%22%235eead4%22%20text-anchor%3D%22middle%22%20opacity%3D%220.9%22%3EPIP%3C%2Ftext%3E%3C%2Fsvg%3E");
+  background-size: cover; background-position: center;
+}
 .showcase-media img { width: 100%; height: auto; }
 /* O-1: same poster-under-GIF layering as the mascot (see above). */
 .demo-poster { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -315,6 +328,14 @@ button { font: inherit; cursor: pointer; }
 }
 
 .pip-line { font-size: 18px; line-height: 1.55; margin: 0 0 16px; min-height: 56px; }
+/* Honest voice note: shown only when a speak was attempted but the browser
+   could not produce speech — the waveform is then text-only, and the demo
+   says so instead of looking like it spoke. */
+.voice-note {
+  color: var(--teal); font-size: 13px; line-height: 1.55; margin: 0 0 16px;
+  background: rgba(94, 234, 212, 0.08); border: 1px solid var(--teal-dim);
+  border-radius: var(--radius-sm); padding: 10px 14px;
+}
 .pip-line .pip-who {
   color: var(--teal); font-size: 12px; font-weight: 800; letter-spacing: 0.1em;
   display: block; margin-bottom: 4px;
