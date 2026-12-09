@@ -175,6 +175,11 @@ export default function DemoCall({
   const start = () => {
     setTranscript([{ who: "PIP", text: BEATS[0].pip(SLOTS[0]) }]);
     setBeat(0);
+    /* D-2: setBeat(0) is a no-op when beat is already 0, so the effect
+       above would not re-fire and the hero pill / states strip would keep
+       a previously clicked mood at call start. Sync them explicitly. */
+    onStateChange(0);
+    onFlowStep(BEATS[0].flow);
     setSlot(SLOTS[0]);
     setPreferred(null);
     setPaused(false);
