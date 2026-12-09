@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import DemoCall from "./demo";
+
 /* The two concept GIFs live in public/ in the repo. They are served from the
    GitHub repo's raw URLs on this Preview because the Vercel upload path used
    here caps a single file at ~90 KB (argv limit) and the GIFs are 600 KB /
@@ -80,6 +82,7 @@ function useGifFallback(poster: string) {
 
 export default function Home() {
   const [activeState, setActiveState] = useState(0);
+  const [flowStep, setFlowStep] = useState(0);
   const state = STATES[activeState];
   const mascotFallback = useGifFallback("/pip-mascot-poster.png");
   const demoFallback = useGifFallback("/pip-demo-poster.png");
@@ -197,11 +200,14 @@ export default function Home() {
           <div className="wrap">
             <div className="flow-track">
               <div className="flow-bar" aria-hidden="true">
-                <i />
+                <i style={{ width: `${((flowStep + 1) / FLOW.length) * 100}%` }} />
               </div>
               <div className="flow-steps">
                 {FLOW.map((step, i) => (
-                  <div key={step} className={`flow-step${i === 0 ? " active" : ""}`}>
+                  <div
+                    key={step}
+                    className={`flow-step${i === flowStep ? " active" : ""}${i < flowStep ? " done" : ""}`}
+                  >
                     <span className="n" aria-hidden="true">
                       {i + 1}
                     </span>
@@ -262,7 +268,10 @@ export default function Home() {
                 and PIP takes it from there.
               </p>
             </div>
-            <div className="showcase-frame">
+            <DemoCall onStateChange={setActiveState} onFlowStep={setFlowStep} />
+
+            <h3 className="concept-h">Concept demo — the same call, animated</h3>
+            <div className="showcase-frame concept">
               <div className="showcase-bar" aria-hidden="true">
                 <i />
                 <i />
@@ -292,8 +301,8 @@ export default function Home() {
                 <b>Concept demo.</b>
                 <span>
                   This animation shows the product concept with synthetic data. No real
-                  calls are placed, no real people are involved. The interactive demo —
-                  where you answer the call yourself — is coming next.
+                  calls are placed, no real people are involved. The interactive demo
+                  above lets you answer the call yourself.
                 </span>
               </p>
             </div>
