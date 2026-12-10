@@ -123,6 +123,16 @@ Live-browser UAT on the new Preview (tap-through, not headless) plus the user's 
 
 ---
 
+## Production merge (added after QA — same round)
+
+- **Method:** alias assignment only — no new deployment, no git-linking, no DNS change, no spending. `assign_alias` on deployment `dpl_AqZ5ZKb2KexGgDiDxDo8MPAXoCLL` for alias `pip-ai-reception-desk-rtumma756.vercel.app` (team `team_RioNrdga3Q1JDQxnbYBPW1HM`). The alias's previous deployment was `dpl_2yfsM1gZuWoPzEkS4QrzWFw1Yh2P` (the Phase 4 fix-round build, merged to production by the parallel Phase 4 agent) — removed from the alias and replaced by the Phase 5 deployment.
+- **Identity verified after the merge:** production HTML md5 `cb3261e3ac04d28b5f4021689964b5ab` == Preview HTML md5 (byte-identical); production serves app chunk `0cypb3ezp6b0a.js` md5 `ecd4e1415b3863c7fefe128e94e446bf` == Preview app chunk == clean `cee9928` build app chunk.
+- **Post-merge live smoke on production** (`/home/hatch/pip-qa-phase5/qa-merge.mjs`, `qa-merge.json`, fresh profile): **9/9 PASS** — tour auto-opens, Share button present, "Take the tour" present, share copies `https://pip-ai-reception-desk-rtumma756.vercel.app/?fresh=1#demo` (real clipboard read-back), Maya call files PIP-1001 and completes Resolved, zero console errors / page exceptions / failed local requests.
+- **Production URL:** https://pip-ai-reception-desk-rtumma756.vercel.app (deployment `dpl_AqZ5ZKb2KexGgDiDxDo8MPAXoCLL`, commit `cee9928`).
+- **Still open (unchanged):** live-browser UAT on production plus the user's phone test in real Safari — the standing final proof. PIP is now complete through Phase 5; no further phases are planned.
+
+---
+
 ## §9. First-run FAILs and their re-evidence (no FAIL waived)
 
 1. **C05/C06 (greeting plays / plays to ended) — probe artefact, re-probed green (F01/F02).** The first run drove the call with `el.click()`, which is not a user gesture: Chrome's autoplay policy rejects `play()` without user activation, so the line never started and the honest TTS fallback engaged. The same run's mp3 also arrived past the app's 5 s load timeout because the relay took ~9.5 s to first byte (see O-4). Re-probe (`qa-dbg3.mjs`): a real CDP mouse click on Answer (user gesture) with cache-warmed files → `playing:warm-us/b0.mp3` then `ended:warm-us/b0.mp3`, no fallback note. **PASS.**
