@@ -492,6 +492,48 @@ button { font: inherit; cursor: pointer; }
   .waveform .bar, .demo-bar .demo-live i, .incoming-avatar { animation: none !important; }
 }
 
+/* ---------- Phase 3: caller voice input + callback scheduling ---------- */
+.voice-input { margin-bottom: 16px; }
+.mic-btn {
+  background: var(--navy-800); border: 1px solid var(--teal-dim); color: var(--teal);
+  border-radius: 999px; padding: 11px 18px; font-size: 15px; font-weight: 700;
+  min-height: 44px; transition: border-color 0.2s, background 0.2s;
+}
+.mic-btn:hover { background: rgba(94, 234, 212, 0.08); }
+.mic-btn.listening {
+  background: rgba(94, 234, 212, 0.16); border-color: var(--teal);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.mic-hint { color: var(--muted); font-size: 13px; line-height: 1.45; margin-left: 10px; }
+.heard { color: var(--ink); font-size: 14px; line-height: 1.55; margin: 10px 0 0; }
+.voice-error {
+  color: #fda4af; font-size: 14px; line-height: 1.55; margin: 10px 0 0;
+  background: rgba(253, 164, 175, 0.08); border: 1px solid rgba(253, 164, 175, 0.4);
+  border-radius: var(--radius-sm); padding: 10px 14px;
+}
+.voice-diag { margin-top: 10px; color: var(--muted); font-size: 12px; }
+.voice-diag summary { cursor: pointer; color: var(--muted-2); }
+.voice-diag ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.6; }
+
+.callback-scheduler { margin: 16px 0; }
+.callback-label { color: var(--muted); font-size: 13px; font-weight: 700; margin: 0 0 10px; }
+.callback-done {
+  color: var(--teal); font-size: 14px; line-height: 1.55; margin: 0 0 10px;
+  background: rgba(94, 234, 212, 0.08); border: 1px solid var(--teal-dim);
+  border-radius: var(--radius-sm); padding: 10px 14px;
+}
+.callback-slots { display: flex; flex-wrap: wrap; gap: 10px; }
+.callback-chip { font-size: 14px; }
+.callback-chip[aria-pressed="true"] {
+  background: rgba(94, 234, 212, 0.12); border-color: var(--teal); color: var(--teal);
+}
+.callback-note { color: var(--muted-2); font-size: 13px; line-height: 1.55; margin: 10px 0 0; }
+.ticket-detail .callback-scheduler { margin-top: 20px; }
+
+@media (max-width: 720px) {
+  .mic-hint { display: block; margin: 8px 0 0; }
+}
+
 /* ---------- 390px ---------- */
 @media (max-width: 720px) {
   .section { padding: 56px 0; }
