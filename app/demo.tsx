@@ -674,7 +674,13 @@ export default function DemoCall({
         done(false);
       }, 5000);
       audio.onended = () => setSpeaking(false);
-      audio.onerror = () => done(false);
+      /* Same generation rule as the timeout below: a stale attempt (a
+         newer line took over the shared element) must not resolve false
+         — that would send the superseded speakLine down the TTS fallback
+         and re-speak the old line while the new line plays. */
+      audio.onerror = () => {
+        if (gen === audioGenRef.current) done(false);
+      };
       /* NOTE: 'playing', not 'play'. The 'play' event fires the moment
          play() un-pauses the element — even when the file then fails to
          load and nothing is ever heard. 'playing' fires only once audio
@@ -688,7 +694,16 @@ export default function DemoCall({
       audio.src = `/voices/${vid}/${lineId}.mp3`;
       audio.load();
       const p = audio.play();
-      if (p) p.catch(() => done(false));
+      /* Stale rejection: stopAudio() pauses + unloads the element when a
+         newer line takes over mid-load, so this attempt's play() rejects
+         with AbortError. Resolving false here would send the superseded
+         speakLine down the TTS fallback — the old line re-spoken in the
+         old voice while the new line plays (heard twice in full on a
+         mid-load voice switch). Same rule as the stale 5s timeout: a
+         superseded attempt stays silent and never settles. */
+      if (p) p.catch(() => {
+        if (gen === audioGenRef.current) done(false);
+      });
     });
   };
 
@@ -727,7 +742,10 @@ export default function DemoCall({
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    stopAudio();
+    /* stopSpeech, not just stopAudio: a previous line's TTS fallback may
+       still be speaking, and the new line must cut it — otherwise the old
+       line's voice would overlap the new line's recording. */
+    stopSpeech();
     const est = Math.max(1800, text.split(/\s+/).length * 420);
     const timedFallback = () => {
       setSpeaking(true);
@@ -741,6 +759,11 @@ export default function DemoCall({
       timerRef.current = window.setTimeout(() => setSpeaking(false), est + 8000);
       return;
     }
+    /* Generation of this speakLine's attempt: a voice switch / next beat
+       during the fallback wait below starts a newer line (and bumps the
+       generation). If that happened, this line is superseded and must
+       never speak — checked again right before synth.speak. */
+    const genAtFallback = audioGenRef.current;
     if (!synth) {
       setVoiceUnavailable(true);
       timedFallback();
@@ -796,6 +819,10 @@ export default function DemoCall({
       setSpeaking(false);
       timedFallback();
     };
+    /* Superseded while waiting for voices (voice switch / next beat
+       during the 1.5 s wait): a newer line owns the speech now. Stay
+       silent — speaking here would double up with the new line. */
+    if (genAtFallback !== audioGenRef.current) return;
     setSpeaking(true);
     synth.speak(u);
     /* If the utterance never starts (Chrome sometimes swallows it), fall
