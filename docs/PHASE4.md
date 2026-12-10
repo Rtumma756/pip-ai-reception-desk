@@ -184,8 +184,10 @@ a comma, quote, or newline).
 
 ## Deployments (Preview only — no production merge in this phase)
 
-- `dpl_…` — final, builder-verified build: <Preview URL — filled in
-  after deploy>
+- `dpl_8Fib7CgRApx3qKGmyrimPNRVpTRf` — final, builder-verified build:
+  https://pip-ai-reception-desk-m7syen1ou-rtumma756.vercel.app
+  (verified serving Phase 4: "Business dashboard", "Download CSV",
+  "Maplewood Family Clinic" in the served HTML)
 - Production alias verified untouched (still Phase 2 — Phase 3 is
   being merged in parallel by another worker; this phase adds no
   production change).
