@@ -212,9 +212,11 @@ export function exportFilename(ext: "csv" | "json"): string {
 /* ---------- ticket actions (inbox detail view) ----------
    Assign to a staff member (immediate — assignment is the action, no
    separate save), mark Resolved, add a note. Cancelled tickets get no
-   actions: a cancelled appointment is done. Resolved tickets keep
-   assign + notes (ownership and notes still matter after resolution)
-   but no second Resolve button. */
+   actions at all (Q4-1): no assign select, no note form — only the
+   "Cancelled — no further action" line and the read-only list of notes
+   already on the ticket. Resolved tickets keep assign + notes
+   (ownership and notes still matter after resolution) but no second
+   Resolve button. */
 export function TicketActions({
   ticket,
   onAssign,
@@ -242,62 +244,68 @@ export function TicketActions({
   return (
     <div className="ticket-actions" aria-label={`Actions for ticket ${ticket.id}`}>
       <h5>Ticket actions</h5>
-      <div className="action-row">
-        <label className="field field-inline">
-          <span>Assigned to</span>
-          <select
-            className="assign-select"
-            value={ticket.assignee ?? ""}
-            onChange={(e) => onAssign(ticket.id, e.target.value || null)}
-            aria-label={`Assign ticket ${ticket.id}`}
-          >
-            <option value="">Unassigned</option>
-            {STAFF.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-        {bucket === "Resolved" ? (
-          <span className="action-state">Resolved</span>
-        ) : bucket === "Cancelled" ? (
-          <span className="action-state">Cancelled — no further action</span>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => onResolve(ticket.id)}
-          >
-            Mark resolved
-          </button>
-        )}
-      </div>
-      <div className="note-form">
-        <label className="field" htmlFor={`note-${ticket.id}`}>
-          <span>Add a note</span>
-          <textarea
-            id={`note-${ticket.id}`}
-            value={noteDraft}
-            onChange={(e) => setNoteDraft(e.target.value)}
-            rows={2}
-            placeholder="e.g. Called back — confirmed Thursday 10:30 a.m."
-          />
-        </label>
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          onClick={addNote}
-          disabled={!noteDraft.trim()}
-        >
-          Add note
-        </button>
-        {noteSaved ? (
-          <span className="save-note" role="status">
-            Note saved.
-          </span>
-        ) : null}
-      </div>
+      {bucket === "Cancelled" ? (
+        /* Cancelled is terminal — no actions at all (Q4-1): no assign
+           select, no note form, so no write is possible from here. */
+        <p className="action-state">Cancelled — no further action</p>
+      ) : (
+        <>
+          <div className="action-row">
+            <label className="field field-inline">
+              <span>Assigned to</span>
+              <select
+                className="assign-select"
+                value={ticket.assignee ?? ""}
+                onChange={(e) => onAssign(ticket.id, e.target.value || null)}
+                aria-label={`Assign ticket ${ticket.id}`}
+              >
+                <option value="">Unassigned</option>
+                {STAFF.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {bucket === "Resolved" ? (
+              <span className="action-state">Resolved</span>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onResolve(ticket.id)}
+              >
+                Mark resolved
+              </button>
+            )}
+          </div>
+          <div className="note-form">
+            <label className="field" htmlFor={`note-${ticket.id}`}>
+              <span>Add a note</span>
+              <textarea
+                id={`note-${ticket.id}`}
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                rows={2}
+                placeholder="e.g. Called back — confirmed Thursday 10:30 a.m."
+              />
+            </label>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={addNote}
+              disabled={!noteDraft.trim()}
+            >
+              Add note
+            </button>
+            {noteSaved ? (
+              <span className="save-note" role="status">
+                Note saved.
+              </span>
+            ) : null}
+          </div>
+        </>
+      )}
       {notes.length > 0 ? (
         <ul className="note-list">
           {notes.map((n, i) => (

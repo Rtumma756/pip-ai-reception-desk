@@ -1111,6 +1111,14 @@ export default function DemoCall({
       if (e.error === "aborted") return;
       wantListeningRef.current = false;
       setListening(false);
+      /* Q4-2: clear the stale recognition ref (and disarm the watchdog)
+         so the next mic tap starts a fresh session instead of hitting
+         startSession's "a session is already live" early-return — and
+         so the watchdog can't later swap this error for a misleading
+         timeout message (O-2). The plain-language error stays visible
+         until the next attempt. */
+      clearWatchdog();
+      recogRef.current = null;
       if (msg) setVoiceError(msg);
     };
     recog.onend = () => {
@@ -1132,6 +1140,10 @@ export default function DemoCall({
       recog.start();
     } catch (e) {
       setDiag(logVoiceDiag("start-failed", e instanceof Error ? e.message : "unknown"));
+      /* Same stale-ref trap as onerror (Q4-2): a failed start must not
+         leave a dead session behind that blocks the next tap. */
+      clearWatchdog();
+      recogRef.current = null;
       setListening(false);
       setVoiceError("Voice input didn't start — tap a reply instead, or tap the mic to try again.");
     }
@@ -1196,6 +1208,10 @@ export default function DemoCall({
   };
 
   const assignTicket = (id: string, assignee: string | null) => {
+    /* Cancelled is terminal — refuse the write even if an assign is
+       invoked on a cancelled ticket from anywhere (Q4-1). */
+    const current = loadTickets().find((t) => t.id === id);
+    if (current && ticketBucket(current.status) === "Cancelled") return;
     updateTicketFields(id, { assignee: assignee ?? undefined });
   };
 
@@ -1209,6 +1225,8 @@ export default function DemoCall({
     const list = loadTickets();
     const idx = list.findIndex((t) => t.id === id);
     if (idx < 0) return;
+    /* Cancelled is terminal — refuse the write (Q4-1). */
+    if (ticketBucket(list[idx].status) === "Cancelled") return;
     const notes = [
       ...(list[idx].notes ?? []),
       { text: trimmed, at: new Date().toISOString() },

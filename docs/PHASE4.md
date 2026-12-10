@@ -182,6 +182,33 @@ a comma, quote, or newline).
   served from GitHub raw URLs by design (90 KB upload cap) with local
   poster fallbacks; see `app/page.tsx`.
 
+## Fix round — Q4-1 + Q4-2 (independent QA NO SHIP, `docs/QA-REPORT-PHASE4.md`)
+
+- **Q4-1 — Cancelled tickets offered assign + notes, and the writes
+  persisted.** `TicketActions` (`app/business.tsx`) now renders no
+  assign select and no note form for Cancelled tickets — only the
+  "Cancelled — no further action" line and the read-only list of notes
+  already on the ticket. Defence in depth: `assignTicket` and
+  `addTicketNote` (`app/demo.tsx`) refuse writes to Cancelled tickets.
+  Open/Resolved tickets are unchanged.
+- **Q4-2 — after any recognition error the mic was dead until the 15 s
+  watchdog fired.** `onerror` (`app/demo.tsx`) now clears the stale
+  recognition ref and disarms the watchdog, so the next mic tap starts
+  a fresh session — and the watchdog can no longer swap the error for a
+  misleading timeout message (O-2). Same one-line clear added to the
+  `recog.start()` catch, the same stale-ref trap. The plain-language
+  error stays visible until the next attempt.
+- Builder self-check (headless Chrome, `next start`, stubbed
+  recognition — no audio heard): Q4-1 11/11, Q4-2 15/15, including the
+  exact QA reproductions (Cancelled detail: no assign select, no note
+  form, ticket untouched across reload; network error → immediate
+  re-tap starts a fresh session, start-attempts 1 → 2, no watchdog-15s
+  event, fresh session matches and advances the beat). `npm run build`
+  exit 0; `npm run lint` exit 0, 0 errors, 6 pre-existing warnings.
+  `app/demo.tsx` 86,005 bytes, `app/business.tsx` 19,679 bytes — both
+  under the 90 KB upload cap. Independent re-QA still owed; this
+  Preview is not presented as done.
+
 ## Deployments (Preview only — no production merge in this phase)
 
 - `dpl_8Fib7CgRApx3qKGmyrimPNRVpTRf` — final, builder-verified build:
