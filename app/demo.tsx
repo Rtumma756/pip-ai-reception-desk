@@ -2009,8 +2009,8 @@ export default function DemoCall({
                         </button>
                         <span className="mic-hint">
                           {isIOSDevice()
-                            ? "Push-to-talk: one tap, one reply — say it like you&rsquo;d tap it."
-                            : "Speak a reply — e.g. “Thursday morning” or “Yes, that&rsquo;s perfect.”"}
+                            ? "Push-to-talk: one tap, one reply — say it like you'd tap it."
+                            : "Speak a reply — e.g. “Thursday morning” or “Yes, that's perfect.”"}
                         </span>
                       </>
                     )}
