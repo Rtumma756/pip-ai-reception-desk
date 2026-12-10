@@ -15,7 +15,19 @@ function check(name, ok, detail = "") {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const browser = await chromium.launch();
+const isHttps = BASE.startsWith("https://");
+const browser = await chromium.launch({
+  // Remote targets go through the local CONNECT relay (see
+  // /home/hatch/pip-qa-p5-ind/relay.mjs); the proxy MITMs TLS, so cert
+  // errors are ignored for the probe only. Localhost needs neither.
+  ...(isHttps
+    ? {
+        proxy: { server: "http://127.0.0.1:18401" },
+        ignoreHTTPSErrors: true,
+        args: ["--ignore-certificate-errors"],
+      }
+    : {}),
+});
 const context = await browser.newContext({
   permissions: ["clipboard-read", "clipboard-write"],
   viewport: { width: 1280, height: 900 },
