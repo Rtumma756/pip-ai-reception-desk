@@ -172,7 +172,7 @@ const RESCHEDULE_BEATS: Beat[] = [
   {
     flow: 2,
     pip: () =>
-      `Thanks, Sam. I found your appointment — ${EXISTING_APPT}. Would you like to move it, or cancel it?`,
+      `Thanks, Sam. I found your appointment — ${EXISTING_APPT} Would you like to move it, or cancel it?`,
     maya: () => [
       { label: "Move it to Thursday morning", reply: "Could we move it to Thursday morning?", slotId: "thu-am", action: "reschedule" },
       { label: "Move it to Thursday afternoon", reply: "Could we move it to Thursday afternoon?", slotId: "thu-pm", action: "reschedule" },
@@ -380,7 +380,9 @@ function ticketRowsFor(
               : "Scheduled"
             : beat === 4
               ? "Callback logged"
-              : "Resolved";
+              : isCancel
+                ? "Cancelled"
+                : "Resolved";
   const need =
     sc.id === "new-patient"
       ? "New-patient booking — first visit (check-up)"
@@ -479,7 +481,8 @@ function allocTicketNumber(): number {
   return next;
 }
 
-function ticketBucket(status: string): "Open" | "Scheduled" | "Resolved" {
+function ticketBucket(status: string): "Open" | "Scheduled" | "Resolved" | "Cancelled" {
+  if (status === "Cancelled") return "Cancelled";
   if (status === "Resolved") return "Resolved";
   if (status === "Scheduled" || status === "Callback logged") return "Scheduled";
   return "Open";
@@ -563,11 +566,19 @@ export default function DemoCall({
   const filedIdRef = useRef<string | null>(null);
   /* Tickets inbox: every ticket filed in this browser. */
   const [tickets, setTickets] = useState<SavedTicket[]>([]);
-  const [filter, setFilter] = useState<"All" | "Open" | "Scheduled" | "Resolved">("All");
+  const [filter, setFilter] = useState<"All" | "Open" | "Scheduled" | "Resolved" | "Cancelled">("All");
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
   /* One shared audio element for the pre-recorded lines. */
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  /* Generation of the audio line currently owned by the shared element.
+     tryAudioLine arms a 5 s load-timeout that outlives stopAudio (a timer,
+     not an element handler), so a voice switch / next beat / pause during
+     the load window used to let the OLD line's timeout fire into the NEW
+     line — pausing it mid-play and triggering a TTS re-speak of the old
+     line in the old voice. stopAudio bumps this; the timeout only acts
+     when its generation is still current. */
+  const audioGenRef = useRef(0);
 
   const ctx: Ctx = { slot, action };
   const pipLine = started ? scenario.beats[beat].pip(ctx) : "";
@@ -613,6 +624,9 @@ export default function DemoCall({
   /* Stop the pre-recorded line, if one is playing. Detaches handlers
      first so a stopped line can't fire onended/onerror into a later one. */
   const stopAudio = () => {
+    /* Invalidate any still-armed load-timeout from the stopped line, so
+       it can never fire into a later line (see tryAudioLine). */
+    audioGenRef.current += 1;
     const audio = audioRef.current;
     if (!audio) return;
     audio.onended = null;
@@ -632,6 +646,9 @@ export default function DemoCall({
     return new Promise((resolve) => {
       const audio = audioRef.current ?? new Audio();
       audioRef.current = audio;
+      /* This attempt's generation: the 5 s timeout below must be a no-op
+         once a newer line has taken over the shared element. */
+      const gen = ++audioGenRef.current;
       let settled = false;
       const done = (ok: boolean) => {
         if (settled) return;
@@ -646,6 +663,11 @@ export default function DemoCall({
          that simply started late). The waveform animates while waiting,
          and the honest fallback still engages right after. */
       const timer = window.setTimeout(() => {
+        /* Stale timeout: a newer line (voice switch, next beat, pause)
+           has taken over the shared element since this load started.
+           Do nothing — stopping here would pause the new line mid-play
+           and resolve false, triggering a TTS re-speak of the old line. */
+        if (gen !== audioGenRef.current) return;
         audio.pause();
         audio.removeAttribute("src");
         audio.load();
@@ -974,7 +996,7 @@ export default function DemoCall({
       : `You’re all set — see you ${slot.day}!`;
   const outcomeBody =
     scenario.id === "reschedule" && action === "cancel"
-      ? `Cancellation confirmed · Confirmation sent · Ticket ${ticketId} resolved. Every step of this call is filed on the same ticket.`
+      ? `Cancellation confirmed · Confirmation sent · Ticket ${ticketId} cancelled. Every step of this call is filed on the same ticket.`
       : scenario.id === "new-patient"
         ? `Confirmation sent · Reminder scheduled for the day before · New-patient forms ready on arrival · Ticket ${ticketId} resolved. Every step of this call is filed on the same ticket.`
         : `Confirmation sent · Reminder scheduled for the day before · Ticket ${ticketId} resolved. Every step of this call is filed on the same ticket.`;
@@ -982,7 +1004,7 @@ export default function DemoCall({
   const filteredTickets =
     filter === "All" ? tickets : tickets.filter((t) => ticketBucket(t.status) === filter);
   const selectedTicket = tickets.find((t) => t.id === selectedTicketId) ?? null;
-  const countFor = (f: "All" | "Open" | "Scheduled" | "Resolved") =>
+  const countFor = (f: "All" | "Open" | "Scheduled" | "Resolved" | "Cancelled") =>
     f === "All" ? tickets.length : tickets.filter((t) => ticketBucket(t.status) === f).length;
 
   return (
@@ -1204,7 +1226,7 @@ export default function DemoCall({
         </div>
 
         <div className="ticket-filters" role="group" aria-label="Filter tickets by status">
-          {(["All", "Open", "Scheduled", "Resolved"] as const).map((f) => (
+          {(["All", "Open", "Scheduled", "Resolved", "Cancelled"] as const).map((f) => (
             <button
               key={f}
               type="button"
