@@ -356,6 +356,10 @@ export function ProfileSettings({
     const cleanName = name.trim();
     if (!cleanName) {
       setError("Business name can't be empty.");
+      /* Fix round: revert the field to the saved name instead of
+         leaving it empty — the refusal used to strand a blank field
+         that no longer matched the saved profile. */
+      setName(profile.name);
       return;
     }
     setError(null);

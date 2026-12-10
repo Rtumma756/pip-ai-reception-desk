@@ -653,8 +653,14 @@ function ticketRowsFor(
           ? `Confirmed — see you ${slot.day}`
           : `Confirmed — see you ${slot.day}`;
   return {
+    /* Fix round: the caller is known from the incoming screen, and the
+       ticket is first filed on the first choice (beat 1) — so the filed
+       record (and the dashboard history row) names the caller from beat
+       1, not beat 2. Before this the history showed "—" for a call
+       still in progress until intake completed. Beat 0 is never filed,
+       so it keeps "—". */
     status,
-    caller: beat >= 2 ? sc.caller : "—",
+    caller: beat >= 1 ? sc.caller : "—",
     need: beat >= 1 ? need : "—",
     preferred: preferred ?? "—",
     slot: slotText,
@@ -1602,6 +1608,14 @@ export default function DemoCall({
   const decline = () => {
     if (listening) stopListening("call-declined");
     setDeclined(true);
+    /* Fix round: a decline must file its own ticket. filedIdRef still
+       holds the previous call's number when Decline is reached from
+       the picker after a completed call — reusing it overwrote that
+       ticket (a Decline after Sam's cancel re-filed PIP-1003 as an
+       Open message-taken ticket, destroying the Cancelled record).
+       Claim a fresh number, mirroring start(). */
+    filedIdRef.current = null;
+    setTicketId(`PIP-${peekTicketNumber()}`);
     persistTicket(scenario, 0, SLOTS[0], null, null, [], declinedRowsFor(scenario));
   };
 
@@ -1670,6 +1684,23 @@ export default function DemoCall({
       speakLine(pipLine, lineIdFor(scenario.id, beat, slot, action), id);
   };
 
+  /* Fix round: return to the scenario picker (incoming screen) without
+     starting a call. The picker is the hub for trying another scenario,
+     and Decline lives on the incoming screen — so after a call ends
+     (or the saved tickets are cleared) this is how the next scenario
+     is reached, with no storage-clearing by hand. Resetting beat to 0
+     re-fires the hero-pill / flow-strip effect for the picked scenario. */
+  const backToPicker = () => {
+    if (listening) stopListening("back-to-picker");
+    stopSpeech();
+    setStarted(false);
+    setDeclined(false);
+    setBeat(0);
+    setElapsed(0);
+    setCallbackScheduled(null);
+    setSelectedTicketId(null);
+  };
+
   const clearTickets = () => {
     try {
       localStorage.removeItem(TICKET_STORE_KEY);
@@ -1679,29 +1710,58 @@ export default function DemoCall({
     }
     setTickets([]);
     setSelectedTicketId(null);
+    /* Clearing also resets the demo / call state, so the scenario
+       picker returns immediately — clearing + reload used to leave the
+       call view in place with no way back to the picker. */
+    backToPicker();
+    setTicketId(`PIP-${peekTicketNumber()}`);
   };
 
+  /* Phase 4: the filed record for the current call's ticket — the same
+     store the inbox, dashboard, and export read. */
+  const liveTicketRecord = tickets.find((t) => t.id === ticketId) ?? null;
   const ticketBase = ticketRowsFor(scenario, beat, slot, action, preferred);
-  /* Phase 3: a callback scheduled for this call's ticket overrides the
-     live panel — status Scheduled, callback time shown — until the next
-     call starts (start() clears it). */
-  const ticket: TicketRows & { callbackAt?: string } = callbackScheduled
+  /* The live panel reads status / callback from the filed record, not
+     from the beat-derived rows alone: a change made from the inbox
+     (Mark resolved, schedule a callback) must show here too. The
+     beat-derived rows went stale — the panel kept "Scheduled" after the
+     inbox said Resolved. While the call is still live each choice
+     re-files the beat-derived status, so the stored status agrees with
+     the live call; only after the call ends can the inbox and the panel
+     diverge, and the store is the tie-breaker. The callbackScheduled
+     override survives only as a fallback for a filed record storage
+     failed to persist. */
+  const ticket: TicketRows & { callbackAt?: string } = liveTicketRecord
     ? {
         ...ticketBase,
-        status: "Scheduled",
-        callback: `Callback scheduled — ${callbackScheduled}`,
-        callbackAt: callbackScheduled,
+        status: liveTicketRecord.status,
+        callback: liveTicketRecord.callback,
+        callbackAt: liveTicketRecord.callbackAt,
       }
-    : ticketBase;
+    : callbackScheduled
+      ? {
+          ...ticketBase,
+          status: "Scheduled",
+          callback: `Callback scheduled — ${callbackScheduled}`,
+          callbackAt: callbackScheduled,
+        }
+      : ticketBase;
   const declinedBase = declinedRowsFor(scenario);
-  const declinedTicket: TicketRows & { callbackAt?: string } = callbackScheduled
+  const declinedTicket: TicketRows & { callbackAt?: string } = liveTicketRecord
     ? {
         ...declinedBase,
-        status: "Scheduled",
-        callback: `Callback scheduled — ${callbackScheduled}`,
-        callbackAt: callbackScheduled,
+        status: liveTicketRecord.status,
+        callback: liveTicketRecord.callback,
+        callbackAt: liveTicketRecord.callbackAt,
       }
-    : declinedBase;
+    : callbackScheduled
+      ? {
+          ...declinedBase,
+          status: "Scheduled",
+          callback: `Callback scheduled — ${callbackScheduled}`,
+          callbackAt: callbackScheduled,
+        }
+      : declinedBase;
 
   /* Outcome panel copy for the finished call. */
   const outcomeHeading =
@@ -1721,9 +1781,6 @@ export default function DemoCall({
     .filter((t) => filter === "All" || ticketBucket(t.status) === filter)
     .filter((t) => ticketMatches(t, ticketQuery));
   const selectedTicket = tickets.find((t) => t.id === selectedTicketId) ?? null;
-  /* Phase 4: the filed record for the current call's ticket, so the
-     live panel can show who it is assigned to. */
-  const liveTicketRecord = tickets.find((t) => t.id === ticketId) ?? null;
   const countFor = (f: "All" | "Open" | "Scheduled" | "Resolved" | "Cancelled") =>
     f === "All" ? tickets.length : tickets.filter((t) => ticketBucket(t.status) === f).length;
 
@@ -1958,6 +2015,15 @@ export default function DemoCall({
                   <button type="button" className="btn btn-primary" onClick={start}>
                     Run it again
                   </button>
+                  {/* Fix round: the picker used to be one-shot — after a
+                      call only "Run it again" / "Replay call" existed,
+                      both re-answering the same scenario, so a second
+                      scenario (or Decline) needed a fresh browser
+                      profile. This returns to the scenario picker, where
+                      any scenario — and Decline — is reachable again. */}
+                  <button type="button" className="btn btn-ghost" onClick={backToPicker}>
+                    Try another scenario
+                  </button>
                 </div>
               )}
 
@@ -1980,6 +2046,13 @@ export default function DemoCall({
                 </button>
                 <button type="button" className="ctl" onClick={start}>
                   Replay call
+                </button>
+                {/* Fix round: picker escape mid-call too — a restart
+                    ("Run it again" / "Replay call") must never strand
+                    the user in the same scenario with no way out until
+                    the call ends. */}
+                <button type="button" className="ctl" onClick={backToPicker}>
+                  Try another scenario
                 </button>
               </div>
 

@@ -215,6 +215,84 @@ a comma, quote, or newline).
   console errors / exceptions); production alias untouched (deployment
   created with no alias).
 
+## Fix round — live-browser UAT findings (Dec 10)
+
+Three findings from live-browser UAT on the Phase 4 Preview, fixed in
+this round (Preview only; production alias untouched).
+
+### F-1 — Stale demo-panel ticket status (real defect)
+After marking PIP-1001 Resolved in the inbox detail view, the live
+demo panel still showed "Scheduled" — and the inbox and dashboard
+correctly showed Resolved. Root cause: the live panel rendered
+beat-derived rows (`ticketRowsFor`) plus a `callbackScheduled` state
+override, never the filed record — so an inbox change (Mark resolved,
+schedule a callback) could not reach it. Fix (`app/demo.tsx`):
+the panel now reads `status` / `callback` / `callbackAt` from the
+filed record in `pip-tickets-v1` (`liveTicketRecord`, moved up to the
+panel derivation) whenever one exists; the beat-derived rows still
+supply caller / need / slot / outcome, and the `callbackScheduled`
+override survives only as a fallback for a record storage failed to
+persist. While a call is still live each choice re-files the
+beat-derived status, so the stored status agrees with the live call —
+the documented still-live-call overwrite rule stands; only after the
+call ends can inbox and panel diverge, and the store is the
+tie-breaker. Verified headless: outcome scheduler → Scheduled in
+panel + inbox + dashboard; inbox Mark resolved → Resolved in all
+three; inbox scheduler → Scheduled in all three; re-resolve →
+Resolved in all three; after reload, inbox detail + dashboard still
+Resolved (the live panel only renders for the current call, so after
+a reload it appears only once a new call starts — stated plainly,
+not claimed as checked).
+
+### F-2 — Scenario picker is one-shot (product limitation)
+After the first call the picker never reappeared: "Run it again" /
+"Replay call" re-answered the same scenario, "Clear saved tickets" +
+reload did not reset the demo/call state, and Decline existed only
+on the first-visit incoming screen — so UAT could not run Jordan,
+Decline, and Sam-cancel paths in one browser profile. Fix
+(`app/demo.tsx`): new `backToPicker()` helper (stops listening /
+speech, `started`/`declined` false, beat 0, callback + selection
+cleared) wired to a new "Try another scenario" button in the outcome
+view AND in the call-controls row (mid-call escape, so a restart by
+habit never strands the user in the same scenario until the call
+ends); "Clear saved tickets" now also calls `backToPicker()` and
+resets the provisional ticket number. "Run it again" and "Replay
+call" keep their long-verified restart-same-scenario behaviour.
+Decline is unchanged on the incoming screen — now reachable after
+every call via the picker. **Latent bug found by this fix while
+verifying it:** `decline()` reused `filedIdRef` from the previous
+call, so declining after a completed call overwrote that call's
+ticket (Sam's Cancelled PIP-1003 was re-filed as an Open
+message-taken ticket). `decline()` now claims a fresh number first,
+mirroring `start()`. Verified headless in ONE profile, no storage
+clearing by hand: Maya → "Try another scenario" → Jordan → "Run it
+again" (restart confirmed) → mid-call "Try another scenario" →
+Sam-cancel → "Try another scenario" → Decline (PIP-1004, Sam's
+Cancelled PIP-1003 intact) → "Clear saved tickets" returns to the
+picker with zeroed stats.
+
+### F-3 — minors
+- **(b)** A refused empty-name save left the profile name field
+  blank. Fix (`app/business.tsx`, `ProfileSettings.save`): the field
+  reverts to the saved name on refusal.
+- **(c)** A call-history row for a call still in progress showed "—"
+  for the caller until intake completed. Fix (`app/demo.tsx`,
+  `ticketRowsFor`): caller is named from beat 1 — the ticket is first
+  filed on the first choice, when the caller is already known from
+  the incoming screen. Beat 0 (never filed) keeps "—".
+
+Headless verification this round: 52/52 checks green (local
+`next start`, Playwright Chromium, one profile; voice muted —
+headless has no speakers/mic, so audio/TTS is not claimed). No
+Phase 1–4 behaviour changed besides the three fixes above:
+scenario paths, Decline, callback scheduling, voice picker,
+mute/pause, inbox filters incl. Cancelled, dashboard, search,
+export, persistence all re-checked in the same run; 390px shows no
+horizontal overflow on load or mid-call. `app/demo.tsx` is now
+89,718 bytes — still under the deploy script's 92,160-byte
+single-file upload cap, but close; the next change that grows it
+past the cap will need another split like Phase 4's `business.tsx`.
+
 ## Deployments (Preview only — no production merge in this phase)
 
 - `dpl_8Fib7CgRApx3qKGmyrimPNRVpTRf` — final, builder-verified build:
