@@ -106,6 +106,7 @@ export default function Home() {
             <a href="#how-it-works">How it works</a>
             <a href="#states">PIP&rsquo;s moods</a>
             <a href="#demo">See it in action</a>
+            <a href="#tickets">Tickets</a>
           </nav>
           <a className="btn btn-primary btn-sm nav-cta" href="#demo">
             Try the demo
@@ -270,7 +271,8 @@ export default function Home() {
               <h2 className="h2">A missed appointment, handled.</h2>
               <p className="lede">
                 Maya Patel missed her appointment. She calls the one business number —
-                and PIP takes it from there.
+                and PIP takes it from there. Pick a scenario — a missed appointment,
+                a new-patient booking, or a reschedule — then answer the call.
               </p>
             </div>
             <DemoCall onStateChange={setActiveState} onFlowStep={setFlowStep} />

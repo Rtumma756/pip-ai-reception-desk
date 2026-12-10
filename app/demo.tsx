@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-/* Interactive demo — a SIMULATED incoming call. No real calls, no mic:
+/* Interactive demo — SIMULATED incoming calls. No real calls, no mic:
    PIP's lines are spoken from pre-recorded neural-voice audio files
    (Kokoro-82M, generated offline — free, Apache-2.0, no keys, no runtime
    model download; each line is a small MP3 fetched on demand). If a
@@ -10,10 +10,9 @@ import { useEffect, useRef, useState } from "react";
    (window.speechSynthesis — free, no keys) reads the line instead, and if
    that fails too the demo still works with text + waveform only. The
    waveform is a visual of the spoken reply, never microphone input.
-   Maya Patel is synthetic demo data. See docs/VOICE-SMOOTHING.md for the
-   voice comparison that picked this design. */
-
-const TICKET_ID = "PIP-1001";
+   Maya Patel, Jordan Lee and Sam Rivera are synthetic demo data.
+   See docs/VOICE-SMOOTHING.md for the voice comparison that picked this
+   design, and docs/PHASE2.md for the Phase 2 scenarios + Tickets inbox. */
 
 const STATE_NAMES = ["Warm", "Empathetic", "Curious", "Calm", "Reassuring", "Delighted"] as const;
 
@@ -25,20 +24,27 @@ const SLOTS = [
 
 type Slot = (typeof SLOTS)[number];
 
-type Choice = { label: string; reply: string; slotId?: Slot["id"] };
+/* Reschedule/cancel (Scenario B) branches at beat 2: the caller either
+   moves the appointment (action "reschedule", with a new slot) or cancels
+   it (action "cancel", no new slot). The other scenarios never set it. */
+type Action = "reschedule" | "cancel" | null;
+
+type Ctx = { slot: Slot; action: Action };
+
+type Choice = { label: string; reply: string; slotId?: Slot["id"]; action?: Exclude<Action, null> };
 
 type Beat = {
   flow: number; // index into the six-step flow strip
-  pip: (slot: Slot) => string;
-  maya: Choice[];
+  pip: (ctx: Ctx) => string;
+  maya: (ctx: Ctx) => Choice[];
 };
 
-/* The six beats move PIP through its six states in order. */
-const BEATS: Beat[] = [
+/* ---- Scenario: Maya Patel — missed appointment, rebook (Phase 1) ---- */
+const MAYA_BEATS: Beat[] = [
   {
     flow: 0,
     pip: () => "Hi, this is Pip, your AI receptionist. How can I help today?",
-    maya: [
+    maya: () => [
       { label: "I missed my appointment", reply: "Hi — I missed my appointment today." },
       { label: "I need to rebook", reply: "Hello, I need to rebook my appointment." },
     ],
@@ -47,7 +53,7 @@ const BEATS: Beat[] = [
     flow: 1,
     pip: () =>
       "I'm so sorry you missed your appointment — let's get you rebooked. Can I take your name?",
-    maya: [
+    maya: () => [
       { label: "Maya Patel", reply: "Maya Patel." },
       { label: "It's Maya Patel", reply: "It's Maya Patel — M-A-Y-A." },
     ],
@@ -55,7 +61,7 @@ const BEATS: Beat[] = [
   {
     flow: 2,
     pip: () => "Thanks, Maya. What time works best for you this week — morning or afternoon?",
-    maya: [
+    maya: () => [
       { label: "Thursday morning works", reply: "Thursday morning works for me.", slotId: "thu-am" },
       { label: "Thursday afternoon", reply: "Thursday afternoon would be good.", slotId: "thu-pm" },
       { label: "I need something sooner", reply: "I need something sooner, if you have it.", slotId: "wed-am" },
@@ -63,25 +69,193 @@ const BEATS: Beat[] = [
   },
   {
     flow: 3,
-    pip: (slot) => `Let me confirm that for you — ${slot.label} — does that work?`,
-    maya: [
+    pip: (ctx) => `Let me confirm that for you — ${ctx.slot.label} — does that work?`,
+    maya: () => [
       { label: "Yes, that's perfect", reply: "Yes, that's perfect." },
       { label: "Yes — please book it", reply: "Yes — please book it." },
     ],
   },
   {
     flow: 4,
-    pip: (slot) =>
-      `You're all set. I'll send a confirmation and a reminder the day before your ${slot.day} appointment.`,
-    maya: [
+    pip: (ctx) =>
+      `You're all set. I'll send a confirmation and a reminder the day before your ${ctx.slot.day} appointment.`,
+    maya: () => [
       { label: "Thank you!", reply: "Thank you!" },
       { label: "Great, thanks so much", reply: "Great, thanks so much." },
     ],
   },
   {
     flow: 5,
-    pip: (slot) => `Wonderful — see you ${slot.day}!`,
-    maya: [],
+    pip: (ctx) => `Wonderful — see you ${ctx.slot.day}!`,
+    maya: () => [],
+  },
+];
+
+/* ---- Scenario A: Jordan Lee — new-patient booking, first visit ---- */
+const NEW_PATIENT_BEATS: Beat[] = [
+  {
+    flow: 0,
+    pip: () => "Hi, this is Pip, your AI receptionist. How can I help today?",
+    maya: () => [
+      { label: "I'd like to book a first visit", reply: "Hi — I'd like to book a first visit, please." },
+      { label: "I'm a new patient", reply: "Hello, I'm a new patient — I need an appointment." },
+    ],
+  },
+  {
+    flow: 1,
+    pip: () =>
+      "Welcome — I'd love to help you book your first visit. Could I take your name, please?",
+    maya: () => [
+      { label: "Jordan Lee", reply: "Jordan Lee." },
+      { label: "It's Jordan Lee", reply: "It's Jordan Lee — J-O-R-D-A-N." },
+    ],
+  },
+  {
+    flow: 2,
+    pip: () =>
+      "Thanks, Jordan. What brings you in — and is there a time that works best this week?",
+    maya: () => [
+      { label: "A check-up — Thursday morning", reply: "A check-up, please — Thursday morning works for me.", slotId: "thu-am" },
+      { label: "A check-up — Thursday afternoon", reply: "A check-up, please — Thursday afternoon would be good.", slotId: "thu-pm" },
+      { label: "Something sooner, if possible", reply: "Something sooner, if possible.", slotId: "wed-am" },
+    ],
+  },
+  {
+    flow: 3,
+    pip: (ctx) =>
+      `Let me confirm that for you — ${ctx.slot.label} — for your first visit. Does that work?`,
+    maya: () => [
+      { label: "Yes, that's perfect", reply: "Yes, that's perfect." },
+      { label: "Yes — please book it", reply: "Yes — please book it." },
+    ],
+  },
+  {
+    flow: 4,
+    pip: (ctx) =>
+      `You're all set. I'll send a confirmation and a reminder the day before your ${ctx.slot.day} visit.`,
+    maya: () => [
+      { label: "Thank you!", reply: "Thank you!" },
+      { label: "Great, thanks so much", reply: "Great, thanks so much." },
+    ],
+  },
+  {
+    flow: 5,
+    pip: (ctx) => `Wonderful — welcome aboard, and see you ${ctx.slot.day}!`,
+    maya: () => [],
+  },
+];
+
+/* ---- Scenario B: Sam Rivera — reschedule or cancel an existing appointment.
+   Sam's existing appointment is Friday at 11:00 a.m. Beat 2 branches:
+   reschedule picks a new slot; cancel ends the booking instead. Beats 3–5
+   (and the ticket) read the branch from ctx.action. ---- */
+const EXISTING_APPT = "Friday at 11:00 a.m.";
+
+const RESCHEDULE_BEATS: Beat[] = [
+  {
+    flow: 0,
+    pip: () => "Hi, this is Pip, your AI receptionist. How can I help today?",
+    maya: () => [
+      { label: "I need to change my appointment", reply: "Hi — I need to change my appointment." },
+      { label: "I need to reschedule", reply: "Hello, I need to reschedule — something came up." },
+    ],
+  },
+  {
+    flow: 1,
+    pip: () =>
+      "Of course — I'm sorry for the trouble. Could I take your name so I can find your appointment?",
+    maya: () => [
+      { label: "Sam Rivera", reply: "Sam Rivera." },
+      { label: "It's Sam Rivera", reply: "It's Sam Rivera." },
+    ],
+  },
+  {
+    flow: 2,
+    pip: () =>
+      `Thanks, Sam. I found your appointment — ${EXISTING_APPT}. Would you like to move it, or cancel it?`,
+    maya: () => [
+      { label: "Move it to Thursday morning", reply: "Could we move it to Thursday morning?", slotId: "thu-am", action: "reschedule" },
+      { label: "Move it to Thursday afternoon", reply: "Could we move it to Thursday afternoon?", slotId: "thu-pm", action: "reschedule" },
+      { label: "Cancel it, please", reply: "Please cancel it.", action: "cancel" },
+    ],
+  },
+  {
+    flow: 3,
+    pip: (ctx) =>
+      ctx.action === "cancel"
+        ? `Just to confirm — you'd like to cancel your ${EXISTING_APPT} appointment. Is that right?`
+        : `Let me confirm that for you — ${ctx.slot.label} — does that work?`,
+    maya: (ctx) =>
+      ctx.action === "cancel"
+        ? [
+            { label: "Yes, cancel it", reply: "Yes, cancel it." },
+            { label: "Yes, that's right", reply: "Yes, that's right." },
+          ]
+        : [
+            { label: "Yes, that's perfect", reply: "Yes, that's perfect." },
+            { label: "Yes — please move it", reply: "Yes — please move it." },
+          ],
+  },
+  {
+    flow: 4,
+    pip: (ctx) =>
+      ctx.action === "cancel"
+        ? "Done — your Friday appointment is cancelled. I'll send a confirmation so you have it in writing."
+        : `You're all set. I'll send a confirmation and a reminder the day before your ${ctx.slot.day} appointment.`,
+    maya: () => [
+      { label: "Thank you!", reply: "Thank you!" },
+      { label: "Great, thanks so much", reply: "Great, thanks so much." },
+    ],
+  },
+  {
+    flow: 5,
+    pip: (ctx) =>
+      ctx.action === "cancel"
+        ? "Take care — and call us any time you'd like to rebook."
+        : `Wonderful — see you ${ctx.slot.day}!`,
+    maya: () => [],
+  },
+];
+
+type ScenarioId = "maya" | "new-patient" | "reschedule";
+
+type Scenario = {
+  id: ScenarioId;
+  name: string;
+  caller: string;
+  initials: string;
+  tag: string;
+  incomingSub: string;
+  beats: Beat[];
+};
+
+const SCENARIOS: Scenario[] = [
+  {
+    id: "maya",
+    name: "Missed appointment",
+    caller: "Maya Patel",
+    initials: "MP",
+    tag: "Missed appointment",
+    incomingSub: "Missed appointment · Wants to rebook",
+    beats: MAYA_BEATS,
+  },
+  {
+    id: "new-patient",
+    name: "New-patient booking",
+    caller: "Jordan Lee",
+    initials: "JL",
+    tag: "New patient",
+    incomingSub: "First visit · Wants to book a check-up",
+    beats: NEW_PATIENT_BEATS,
+  },
+  {
+    id: "reschedule",
+    name: "Reschedule / cancel",
+    caller: "Sam Rivera",
+    initials: "SR",
+    tag: "Change appointment",
+    incomingSub: `Has ${EXISTING_APPT} · Wants to move or cancel it`,
+    beats: RESCHEDULE_BEATS,
   },
 ];
 
@@ -97,16 +271,32 @@ const VOICE_CHOICES: { id: VoiceId; label: string; hint: string }[] = [
   { id: "calm", label: "Calm", hint: "Soft, unhurried voice" },
 ];
 
-/* Which recording plays for a beat. Beats 3–5 depend on the booked slot:
-   b3-<slot id>, b4/b5-<wed|thu by day>. The spoken words are identical to
-   the on-screen line; only pause punctuation differs (see the generator
-   note in docs/VOICE-SMOOTHING.md). */
-const lineIdFor = (beat: number, slot: Slot): string => {
+/* Which recording plays for a beat. Maya keeps the Phase 1 files (b0–b5).
+   Scenario A uses a0/a1/a2 + slot variants; Scenario B uses r1/r2 + slot
+   and cancel variants. Beat 0 is the same greeting in every scenario, so
+   all three share b0. The spoken words are identical to the on-screen
+   line. */
+const lineIdFor = (scenarioId: ScenarioId, beat: number, slot: Slot, action: Action): string => {
+  const day = slot.day === "Wednesday" ? "wed" : "thu";
+  if (scenarioId === "new-patient") {
+    if (beat === 0) return "b0";
+    if (beat === 1) return "a1";
+    if (beat === 2) return "a2";
+    if (beat === 3) return `a3-${slot.id}`;
+    return beat === 4 ? `a4-${day}` : `a5-${day}`;
+  }
+  if (scenarioId === "reschedule") {
+    if (beat === 0) return "b0";
+    if (beat === 1) return "r1";
+    if (beat === 2) return "r2";
+    if (beat === 3) return action === "cancel" ? "r3-cancel" : `r3-${slot.id}`;
+    if (beat === 4) return action === "cancel" ? "r4-cancel" : `r4-${day}`;
+    return action === "cancel" ? "r5-cancel" : `r5-${day}`;
+  }
   if (beat === 0) return "b0";
   if (beat === 1) return "b1";
   if (beat === 2) return "b2";
   if (beat === 3) return `b3-${slot.id}`;
-  const day = slot.day === "Wednesday" ? "wed" : "thu";
   return beat === 4 ? `b4-${day}` : `b5-${day}`;
 };
 
@@ -150,7 +340,7 @@ const BARS = [
   0.5, 0.8, 0.35, 0.9, 0.6, 1, 0.4,
 ];
 
-type Turn = { who: "PIP" | "Maya"; text: string };
+type Turn = { who: string; text: string };
 
 function fmtElapsed(s: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -166,13 +356,142 @@ type TicketRows = {
   outcome: string;
 };
 
-/* Live ticket panel — every step references PIP-1001. Shared by the live
+/* Live ticket rows for a scenario at a beat. Maya's values are the Phase 1
+   values, unchanged. The cancel branch files "Cancelled (was Friday
+   11:00 a.m.)" as the slot, never a new slot. */
+function ticketRowsFor(
+  sc: Scenario,
+  beat: number,
+  slot: Slot,
+  action: Action,
+  preferred: string | null,
+): TicketRows {
+  const isCancel = sc.id === "reschedule" && action === "cancel";
+  const status =
+    beat === 0
+      ? "Call in progress"
+      : beat === 1
+        ? "Call in progress — intake"
+        : beat === 2
+          ? "Open — ticket created"
+          : beat === 3
+            ? isCancel
+              ? "Open — cancel requested"
+              : "Scheduled"
+            : beat === 4
+              ? "Callback logged"
+              : "Resolved";
+  const need =
+    sc.id === "new-patient"
+      ? "New-patient booking — first visit (check-up)"
+      : sc.id === "reschedule"
+        ? isCancel || action === "cancel"
+          ? "Cancel appointment"
+          : beat >= 2 && action === "reschedule"
+            ? "Reschedule appointment"
+            : "Change appointment (reschedule or cancel)"
+        : "Rebook missed appointment";
+  const slotText =
+    beat < 3
+      ? "—"
+      : isCancel
+        ? `Cancelled (was ${EXISTING_APPT})`
+        : slot.label;
+  const callback =
+    beat < 4
+      ? "—"
+      : isCancel
+        ? "Cancellation confirmation sent"
+        : sc.id === "new-patient"
+          ? "Confirmation sent · Reminder day before · New-patient forms ready on arrival"
+          : "Confirmation sent · Reminder day before";
+  const outcome =
+    beat < 5
+      ? "—"
+      : isCancel
+        ? "Cancelled — confirmation sent"
+        : sc.id === "new-patient"
+          ? `Confirmed — see you ${slot.day}`
+          : `Confirmed — see you ${slot.day}`;
+  return {
+    status,
+    caller: beat >= 2 ? sc.caller : "—",
+    need: beat >= 1 ? need : "—",
+    preferred: preferred ?? "—",
+    slot: slotText,
+    callback,
+    outcome,
+  };
+}
+
+/* Decline takes a message and opens the ticket: the caller is not lost,
+   PIP files the message and a callback is pending. */
+function declinedRowsFor(sc: Scenario): TicketRows {
+  return {
+    status: "Open — message taken",
+    caller: sc.caller,
+    need:
+      sc.id === "new-patient"
+        ? "New-patient booking — first visit"
+        : sc.id === "reschedule"
+          ? "Change appointment (reschedule or cancel)"
+          : "Rebook missed appointment",
+    preferred: "—",
+    slot: "—",
+    callback: "Message taken — callback pending",
+    outcome: "Message taken",
+  };
+}
+
+/* ---------- Tickets inbox store (browser only) ----------
+   Every answered or declined call files a ticket in localStorage, so the
+   inbox survives reload. Numbers continue from PIP-1001: the first ticket
+   this browser has ever filed is PIP-1001, the next PIP-1002, and so on.
+   The live ticket panel always shows the current call's number. */
+const TICKET_STORE_KEY = "pip-tickets-v1";
+const TICKET_COUNTER_KEY = "pip-ticket-counter-v1";
+
+type SavedTicket = TicketRows & {
+  id: string;
+  scenario: string;
+  transcript: Turn[];
+};
+
+function loadTickets(): SavedTicket[] {
+  try {
+    const raw = localStorage.getItem(TICKET_STORE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SavedTicket[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function peekTicketNumber(): number {
+  const raw = localStorage.getItem(TICKET_COUNTER_KEY);
+  return raw ? parseInt(raw, 10) || 1001 : 1001;
+}
+
+function allocTicketNumber(): number {
+  const next = peekTicketNumber();
+  localStorage.setItem(TICKET_COUNTER_KEY, String(next + 1));
+  return next;
+}
+
+function ticketBucket(status: string): "Open" | "Scheduled" | "Resolved" {
+  if (status === "Resolved") return "Resolved";
+  if (status === "Scheduled" || status === "Callback logged") return "Scheduled";
+  return "Open";
+}
+
+/* Live ticket panel — shows the current call's ticket. Shared by the live
    call view and the declined-call (message taken) view. */
-function TicketPanel({ rows }: { rows: TicketRows }) {
+function TicketPanel({ id, rows }: { id: string; rows: TicketRows }) {
   return (
-    <aside className="ticket-panel" aria-label={`Ticket ${TICKET_ID}`}>
+    <aside className="ticket-panel" aria-label={`Ticket ${id}`}>
       <div className="ticket-head">
-        <strong>Ticket {TICKET_ID}</strong>
+        <strong>Ticket {id}</strong>
         <span className="ticket-status">{rows.status}</span>
       </div>
       <dl>
@@ -218,8 +537,11 @@ export default function DemoCall({
 }) {
   const [started, setStarted] = useState(false);
   const [declined, setDeclined] = useState(false);
+  const [scenarioId, setScenarioId] = useState<ScenarioId>("maya");
+  const scenario = SCENARIOS.find((s) => s.id === scenarioId) ?? SCENARIOS[0];
   const [beat, setBeat] = useState(0);
   const [slot, setSlot] = useState<Slot>(SLOTS[0]);
+  const [action, setAction] = useState<Action>(null);
   const [preferred, setPreferred] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<Turn[]>([]);
   const [speaking, setSpeaking] = useState(false);
@@ -232,17 +554,36 @@ export default function DemoCall({
      never mistaken for audible speech. */
   const [voiceUnavailable, setVoiceUnavailable] = useState(false);
   const [voiceId, setVoiceId] = useState<VoiceId>("warm-us");
+  /* Current call's ticket number (PIP-1001 first, then PIP-1002, …).
+     Provisional until the call files its ticket (first choice, or
+     Decline): Answering alone must not file a blank ticket — otherwise
+     every Replay would litter the inbox with "Call in progress — —"
+     tickets. filedIdRef is the number this call actually filed under. */
+  const [ticketId, setTicketId] = useState<string>("PIP-1001");
+  const filedIdRef = useRef<string | null>(null);
+  /* Tickets inbox: every ticket filed in this browser. */
+  const [tickets, setTickets] = useState<SavedTicket[]>([]);
+  const [filter, setFilter] = useState<"All" | "Open" | "Scheduled" | "Resolved">("All");
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
   /* One shared audio element for the pre-recorded lines. */
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const pipLine = started ? BEATS[beat].pip(slot) : "";
+  const ctx: Ctx = { slot, action };
+  const pipLine = started ? scenario.beats[beat].pip(ctx) : "";
+
+  /* Load the inbox once (browser storage only). Deferred a microtask so
+     the state update is a callback, not a synchronous setState in the
+     effect body. */
+  useEffect(() => {
+    queueMicrotask(() => setTickets(loadTickets()));
+  }, []);
 
   /* Drive the hero mascot pill, the states strip and the flow strip live. */
   useEffect(() => {
     onStateChange(beat);
-    onFlowStep(BEATS[beat].flow);
-  }, [beat, onStateChange, onFlowStep]);
+    onFlowStep(scenario.beats[beat].flow);
+  }, [beat, onStateChange, onFlowStep, scenario]);
 
   /* Browser voices load ASYNCHRONOUSLY in Chrome: getVoices() returns []
      on first call and the list only arrives via the voiceschanged event.
@@ -478,41 +819,113 @@ export default function DemoCall({
     return () => window.clearInterval(id);
   }, [started, beat]);
 
+  /* File (or update) the current call's ticket in the inbox store, then
+     refresh the inbox list. Called on every choice and on Decline — never
+     on Answer alone, so a call that never gets past the greeting files
+     nothing. The number is claimed on first file and then stays fixed
+     for the rest of the call. */
+  const persistTicket = (
+    sc: Scenario,
+    b: number,
+    s: Slot,
+    a: Action,
+    pref: string | null,
+    turns: Turn[],
+    rowsOverride?: TicketRows,
+  ) => {
+    const id = filedIdRef.current ?? `PIP-${allocTicketNumber()}`;
+    if (!filedIdRef.current) {
+      filedIdRef.current = id;
+      setTicketId(id);
+    }
+    const rows = rowsOverride ?? ticketRowsFor(sc, b, s, a, pref);
+    const record: SavedTicket = {
+      ...rows,
+      id,
+      scenario: sc.name,
+      transcript: turns,
+    };
+    const list = loadTickets();
+    const idx = list.findIndex((t) => t.id === id);
+    if (idx >= 0) {
+      // Update in place, so a ticket keeps its position in the list.
+      list[idx] = record;
+    } else {
+      list.push(record);
+    }
+    try {
+      localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(list));
+    } catch {
+      /* Browser storage full or unavailable — the live ticket still works;
+         only the inbox persistence is lost. */
+    }
+    setTickets(list);
+  };
+
   const start = () => {
-    setTranscript([{ who: "PIP", text: BEATS[0].pip(SLOTS[0]) }]);
+    const firstTurn: Turn[] = [{ who: "PIP", text: scenario.beats[0].pip({ slot: SLOTS[0], action: null }) }];
+    /* Provisional number: the live panel shows the number this call will
+       file under, but nothing is filed (and the counter not advanced)
+       until the caller says something or the call is declined. */
+    filedIdRef.current = null;
+    setTicketId(`PIP-${peekTicketNumber()}`);
+    setTranscript(firstTurn);
     setBeat(0);
     /* D-2: setBeat(0) is a no-op when beat is already 0, so the effect
        above would not re-fire and the hero pill / states strip would keep
        a previously clicked mood at call start. Sync them explicitly. */
     onStateChange(0);
-    onFlowStep(BEATS[0].flow);
+    onFlowStep(scenario.beats[0].flow);
     setSlot(SLOTS[0]);
+    setAction(null);
     setPreferred(null);
     setPaused(false);
     setDeclined(false);
     setElapsed(0);
     setStarted(true);
-    if (voiceOn) speakLine(BEATS[0].pip(SLOTS[0]), "b0");
+    if (voiceOn) speakLine(scenario.beats[0].pip({ slot: SLOTS[0], action: null }), "b0");
+  };
+
+  const decline = () => {
+    setDeclined(true);
+    persistTicket(scenario, 0, SLOTS[0], null, null, [], declinedRowsFor(scenario));
   };
 
   const choose = (c: Choice) => {
     const nextSlot = c.slotId ? SLOTS.find((s) => s.id === c.slotId) ?? slot : slot;
+    const nextAction: Action = c.action ?? action;
     if (c.slotId) {
       setSlot(nextSlot);
       setPreferred(c.label);
     }
-    const next = Math.min(beat + 1, BEATS.length - 1);
+    if (c.action) setAction(nextAction);
+    const next = Math.min(beat + 1, scenario.beats.length - 1);
+    const nextCtx: Ctx = { slot: nextSlot, action: nextAction };
     const pipTurn: Turn | null =
-      next > beat ? { who: "PIP", text: BEATS[next].pip(nextSlot) } : null;
-    setTranscript((t) => [...t, { who: "Maya", text: c.reply }, ...(pipTurn ? [pipTurn] : [])]);
+      next > beat ? { who: "PIP", text: scenario.beats[next].pip(nextCtx) } : null;
+    const newTranscript: Turn[] = [
+      ...transcript,
+      { who: scenario.caller, text: c.reply },
+      ...(pipTurn ? [pipTurn] : []),
+    ];
+    setTranscript(newTranscript);
     setBeat(next);
-    if (pipTurn && voiceOn && !paused) speakLine(pipTurn.text, lineIdFor(next, nextSlot));
+    persistTicket(
+      scenario,
+      next,
+      nextSlot,
+      nextAction,
+      c.slotId ? c.label : preferred,
+      newTranscript,
+    );
+    if (pipTurn && voiceOn && !paused)
+      speakLine(pipTurn.text, lineIdFor(scenario.id, next, nextSlot, nextAction));
   };
 
   const togglePause = () => {
     if (paused) {
       setPaused(false);
-      if (voiceOn) speakLine(pipLine, lineIdFor(beat, slot));
+      if (voiceOn) speakLine(pipLine, lineIdFor(scenario.id, beat, slot, action));
     } else {
       setPaused(true);
       stopSpeech();
@@ -525,7 +938,7 @@ export default function DemoCall({
       stopSpeech();
     } else {
       setVoiceOn(true);
-      if (!paused) speakLine(pipLine, lineIdFor(beat, slot));
+      if (!paused) speakLine(pipLine, lineIdFor(scenario.id, beat, slot, action));
     }
   };
 
@@ -536,209 +949,330 @@ export default function DemoCall({
      this handler, so speakLine's default would still be the old voice. */
   const changeVoice = (id: VoiceId) => {
     setVoiceId(id);
-    if (started && voiceOn && !paused) speakLine(pipLine, lineIdFor(beat, slot), id);
+    if (started && voiceOn && !paused)
+      speakLine(pipLine, lineIdFor(scenario.id, beat, slot, action), id);
   };
 
-  const ticket: TicketRows = {
-    status: !started
-      ? "Waiting for call"
-      : beat === 0
-        ? "Call in progress"
-        : beat === 1
-          ? "Call in progress — intake"
-          : beat === 2
-            ? "Open — ticket created"
-            : beat === 3
-              ? "Scheduled"
-              : beat === 4
-                ? "Callback logged"
-                : "Resolved",
-    caller: beat >= 2 ? "Maya Patel" : "—",
-    need: beat >= 1 ? "Rebook missed appointment" : "—",
-    preferred: preferred ?? "—",
-    slot: beat >= 3 ? slot.label : "—",
-    callback: beat >= 4 ? "Confirmation sent · Reminder day before" : "—",
-    outcome: beat >= 5 ? `Confirmed — see you ${slot.day}` : "—",
+  const clearTickets = () => {
+    try {
+      localStorage.removeItem(TICKET_STORE_KEY);
+      localStorage.removeItem(TICKET_COUNTER_KEY);
+    } catch {
+      /* Storage unavailable — nothing to clear. */
+    }
+    setTickets([]);
+    setSelectedTicketId(null);
   };
 
-  /* Decline takes a message and opens the ticket: the caller is not lost,
-     PIP files the message on PIP-1001 and a callback is pending. */
-  const declinedTicket: TicketRows = {
-    status: "Open — message taken",
-    caller: "Maya Patel",
-    need: "Rebook missed appointment",
-    preferred: "—",
-    slot: "—",
-    callback: "Message taken — callback pending",
-    outcome: "Message taken",
-  };
+  const ticket = ticketRowsFor(scenario, beat, slot, action, preferred);
+  const declinedTicket = declinedRowsFor(scenario);
+
+  /* Outcome panel copy for the finished call. */
+  const outcomeHeading =
+    scenario.id === "reschedule" && action === "cancel"
+      ? "All done — your Friday appointment is cancelled."
+      : `You’re all set — see you ${slot.day}!`;
+  const outcomeBody =
+    scenario.id === "reschedule" && action === "cancel"
+      ? `Cancellation confirmed · Confirmation sent · Ticket ${ticketId} resolved. Every step of this call is filed on the same ticket.`
+      : scenario.id === "new-patient"
+        ? `Confirmation sent · Reminder scheduled for the day before · New-patient forms ready on arrival · Ticket ${ticketId} resolved. Every step of this call is filed on the same ticket.`
+        : `Confirmation sent · Reminder scheduled for the day before · Ticket ${ticketId} resolved. Every step of this call is filed on the same ticket.`;
+
+  const filteredTickets =
+    filter === "All" ? tickets : tickets.filter((t) => ticketBucket(t.status) === filter);
+  const selectedTicket = tickets.find((t) => t.id === selectedTicketId) ?? null;
+  const countFor = (f: "All" | "Open" | "Scheduled" | "Resolved") =>
+    f === "All" ? tickets.length : tickets.filter((t) => ticketBucket(t.status) === f).length;
 
   return (
-    <div className="demo-frame" aria-label="Interactive demo: simulated incoming call">
-      <div className="demo-bar">
-        <span className="demo-live">
-          <i aria-hidden="true" /> INTERACTIVE DEMO
-        </span>
-        <span>Simulated — no real calls, synthetic data only</span>
-      </div>
+    <>
+      <div className="demo-frame" aria-label="Interactive demo: simulated incoming call">
+        <div className="demo-bar">
+          <span className="demo-live">
+            <i aria-hidden="true" /> INTERACTIVE DEMO
+          </span>
+          <span>Simulated — no real calls, synthetic data only</span>
+        </div>
 
-      {!started ? (
-        declined ? (
-          <div className="demo-grid">
-            <div className="call-panel">
-              <div className="outcome">
-                <h3>Message taken — ticket {TICKET_ID} is open</h3>
-                <p>
-                  PIP took a message — Maya Patel called about a missed appointment and
-                  wants to rebook. PIP will call back.
-                </p>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => setDeclined(false)}
-                >
-                  Back to incoming call
-                </button>
-              </div>
-              <p className="demo-fineprint">
-                Simulated demo — no real calls, synthetic data only.
-              </p>
-            </div>
-            <TicketPanel rows={declinedTicket} />
-          </div>
-        ) : (
-          <div className="incoming">
-            <div className="incoming-avatar" aria-hidden="true">
-              MP
-            </div>
-            <p className="incoming-label">Incoming call</p>
-            <h3>Maya Patel</h3>
-            <p className="incoming-sub">Missed appointment · Wants to rebook</p>
-            <VoicePicker voiceId={voiceId} onChange={changeVoice} centered />
-            <div className="incoming-actions">
-              <button type="button" className="btn btn-primary" onClick={start}>
-                Answer the call
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={() => setDeclined(true)}>
-                Decline
-              </button>
-            </div>
-            <p className="demo-fineprint">
-              Simulated demo — no real calls, synthetic data only. PIP speaks
-              with a natural pre-recorded voice; no microphone is used. If the
-              recording can&rsquo;t play, your browser&rsquo;s built-in voice
-              reads the line instead.
-            </p>
-          </div>
-        )
-      ) : (
-        <div className="demo-grid">
-          {/* ---------- call panel ---------- */}
-          <div className="call-panel">
-            <div className="call-head">
-              <div className="caller">
-                <span className="caller-avatar" aria-hidden="true">
-                  MP
-                </span>
-                <div>
-                  <strong>Maya Patel</strong>
-                  <span>
-                    {beat >= 5 ? "Call ended" : "On the call"} · {fmtElapsed(elapsed)}
-                  </span>
+        {!started ? (
+          declined ? (
+            <div className="demo-grid">
+              <div className="call-panel">
+                <div className="outcome">
+                  <h3>Message taken — ticket {ticketId} is open</h3>
+                  <p>
+                    PIP took a message — {scenario.caller} called about{" "}
+                    {scenario.id === "new-patient"
+                      ? "booking a first visit"
+                      : scenario.id === "reschedule"
+                        ? "changing an appointment"
+                        : "a missed appointment"}{" "}
+                    and wants us to call back.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => setDeclined(false)}
+                  >
+                    Back to incoming call
+                  </button>
                 </div>
+                <p className="demo-fineprint">
+                  Simulated demo — no real calls, synthetic data only.
+                </p>
               </div>
-              <span className="state-pill">{STATE_NAMES[beat]}</span>
+              <TicketPanel id={ticketId} rows={declinedTicket} />
             </div>
-
-            <div
-              className={`waveform${speaking ? " speaking" : ""}`}
-              aria-hidden="true"
-              title="Waveform of PIP's spoken reply — a visual, not a microphone"
-            >
-              {BARS.map((h, i) => (
-                <span
-                  key={i}
-                  className="bar"
-                  style={
-                    {
-                      "--h": h,
-                      animationDelay: `${(i % 6) * 0.09}s`,
-                    } as React.CSSProperties
-                  }
-                />
-              ))}
-            </div>
-
-            <p className="pip-line" aria-live="polite">
-              <span className="pip-who">PIP · {STATE_NAMES[beat]}</span>
-              {pipLine}
-            </p>
-
-            {voiceUnavailable && (
-              <p className="voice-note" role="status">
-                Voice unavailable in this browser — showing text + waveform.
-              </p>
-            )}
-
-            <VoicePicker voiceId={voiceId} onChange={changeVoice} />
-
-            {beat < 5 ? (
-              <div className="choices" role="group" aria-label="Choose Maya's reply">
-                <p className="choices-label">Maya replies — tap one to continue the call:</p>
-                {BEATS[beat].maya.map((c) => (
-                  <button key={c.label} type="button" className="chip" onClick={() => choose(c)}>
-                    {c.label}
+          ) : (
+            <div className="incoming">
+              <div
+                className="scenario-picker"
+                role="group"
+                aria-label="Choose a call scenario"
+              >
+                <p className="scenario-label">Choose a scenario — simulated</p>
+                {SCENARIOS.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className="scenario-card"
+                    aria-pressed={scenarioId === s.id}
+                    onClick={() => setScenarioId(s.id)}
+                  >
+                    <span className="scenario-tag">{s.tag}</span>
+                    <b>{s.name}</b>
+                    <small>
+                      {s.caller} · {s.incomingSub}
+                    </small>
                   </button>
                 ))}
               </div>
-            ) : (
-              <div className="outcome">
-                <h3>You’re all set — see you {slot.day}!</h3>
-                <p>
-                  Confirmation sent · Reminder scheduled for the day before · Ticket {TICKET_ID}{" "}
-                  resolved. Every step of this call is filed on the same ticket.
-                </p>
+              <div className="incoming-avatar" aria-hidden="true">
+                {scenario.initials}
+              </div>
+              <p className="incoming-label">Incoming call</p>
+              <h3>{scenario.caller}</h3>
+              <p className="incoming-sub">{scenario.incomingSub}</p>
+              <VoicePicker voiceId={voiceId} onChange={changeVoice} centered />
+              <div className="incoming-actions">
                 <button type="button" className="btn btn-primary" onClick={start}>
-                  Run it again
+                  Answer the call
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={decline}>
+                  Decline
                 </button>
               </div>
-            )}
-
-            <div className="call-controls">
-              <button
-                type="button"
-                className="ctl"
-                onClick={togglePause}
-                aria-pressed={paused}
-              >
-                {paused ? "Play voice" : "Pause voice"}
-              </button>
-              <button
-                type="button"
-                className="ctl"
-                onClick={toggleVoice}
-                aria-pressed={voiceOn}
-              >
-                {voiceOn ? "Voice on" : "Voice muted"}
-              </button>
-              <button type="button" className="ctl" onClick={start}>
-                Replay call
-              </button>
+              <p className="demo-fineprint">
+                Simulated demo — no real calls, synthetic data only. PIP speaks
+                with a natural pre-recorded voice; no microphone is used. If the
+                recording can&rsquo;t play, your browser&rsquo;s built-in voice
+                reads the line instead.
+              </p>
             </div>
+          )
+        ) : (
+          <div className="demo-grid">
+            {/* ---------- call panel ---------- */}
+            <div className="call-panel">
+              <div className="call-head">
+                <div className="caller">
+                  <span className="caller-avatar" aria-hidden="true">
+                    {scenario.initials}
+                  </span>
+                  <div>
+                    <strong>{scenario.caller}</strong>
+                    <span>
+                      {beat >= 5 ? "Call ended" : "On the call"} · {fmtElapsed(elapsed)}
+                    </span>
+                  </div>
+                </div>
+                <span className="state-pill">{STATE_NAMES[beat]}</span>
+              </div>
 
-            <div className="transcript" role="log" aria-label="Call transcript so far">
-              {transcript.map((t, i) => (
-                <p key={i} className={t.who === "PIP" ? "t-pip" : "t-maya"}>
-                  <b>{t.who}:</b> {t.text}
+              <div
+                className={`waveform${speaking ? " speaking" : ""}`}
+                aria-hidden="true"
+                title="Waveform of PIP's spoken reply — a visual, not a microphone"
+              >
+                {BARS.map((h, i) => (
+                  <span
+                    key={i}
+                    className="bar"
+                    style={
+                      {
+                        "--h": h,
+                        animationDelay: `${(i % 6) * 0.09}s`,
+                      } as React.CSSProperties
+                    }
+                  />
+                ))}
+              </div>
+
+              <p className="pip-line" aria-live="polite">
+                <span className="pip-who">PIP · {STATE_NAMES[beat]}</span>
+                {pipLine}
+              </p>
+
+              {voiceUnavailable && (
+                <p className="voice-note" role="status">
+                  Voice unavailable in this browser — showing text + waveform.
                 </p>
-              ))}
-            </div>
-          </div>
+              )}
 
-          {/* ---------- live ticket panel ---------- */}
-          <TicketPanel rows={ticket} />
+              <VoicePicker voiceId={voiceId} onChange={changeVoice} />
+
+              {beat < 5 ? (
+                <div className="choices" role="group" aria-label={`Choose ${scenario.caller.split(" ")[0]}'s reply`}>
+                  <p className="choices-label">
+                    {scenario.caller.split(" ")[0]} replies — tap one to continue the call:
+                  </p>
+                  {scenario.beats[beat].maya(ctx).map((c) => (
+                    <button key={c.label} type="button" className="chip" onClick={() => choose(c)}>
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="outcome">
+                  <h3>{outcomeHeading}</h3>
+                  <p>{outcomeBody}</p>
+                  <button type="button" className="btn btn-primary" onClick={start}>
+                    Run it again
+                  </button>
+                </div>
+              )}
+
+              <div className="call-controls">
+                <button
+                  type="button"
+                  className="ctl"
+                  onClick={togglePause}
+                  aria-pressed={paused}
+                >
+                  {paused ? "Play voice" : "Pause voice"}
+                </button>
+                <button
+                  type="button"
+                  className="ctl"
+                  onClick={toggleVoice}
+                  aria-pressed={voiceOn}
+                >
+                  {voiceOn ? "Voice on" : "Voice muted"}
+                </button>
+                <button type="button" className="ctl" onClick={start}>
+                  Replay call
+                </button>
+              </div>
+
+              <div className="transcript" role="log" aria-label="Call transcript so far">
+                {transcript.map((t, i) => (
+                  <p key={i} className={t.who === "PIP" ? "t-pip" : "t-maya"}>
+                    <b>{t.who}:</b> {t.text}
+                  </p>
+                ))}
+              </div>
+            </div>
+
+            {/* ---------- live ticket panel ---------- */}
+            <TicketPanel id={ticketId} rows={ticket} />
+          </div>
+        )}
+      </div>
+
+      {/* ---------- Tickets inbox ---------- */}
+      <section
+        className="tickets"
+        id="tickets"
+        aria-label="Tickets inbox — every ticket filed in this browser"
+      >
+        <div className="tickets-head">
+          <div>
+            <p className="eyebrow">Tickets inbox</p>
+            <h3>Every call, filed on a ticket.</h3>
+            <p className="tickets-sub">
+              Tickets from this browser&rsquo;s demo calls — Maya Patel, Jordan Lee
+              and Sam Rivera — in the order they were filed. Saved in this browser
+              only; simulated demo data, no real calls.
+            </p>
+          </div>
+          {tickets.length > 0 && (
+            <button type="button" className="ctl" onClick={clearTickets}>
+              Clear saved tickets
+            </button>
+          )}
         </div>
-      )}
-    </div>
+
+        <div className="ticket-filters" role="group" aria-label="Filter tickets by status">
+          {(["All", "Open", "Scheduled", "Resolved"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              className="filter-chip"
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
+            >
+              {f} ({countFor(f)})
+            </button>
+          ))}
+        </div>
+
+        {filteredTickets.length === 0 ? (
+          <p className="ticket-empty">
+            {tickets.length === 0
+              ? "No tickets yet — answer a call above and PIP will file the ticket here."
+              : `No ${filter.toLowerCase()} tickets — try another filter.`}
+          </p>
+        ) : (
+          <ul className="ticket-list">
+            {filteredTickets.map((t) => (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  className="ticket-item"
+                  aria-pressed={selectedTicketId === t.id}
+                  onClick={() => setSelectedTicketId(selectedTicketId === t.id ? null : t.id)}
+                >
+                  <span className="ticket-item-id">{t.id}</span>
+                  <span className="ticket-item-caller">{t.caller}</span>
+                  <span className="ticket-item-need">{t.need}</span>
+                  <span className="ticket-status">{t.status}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {selectedTicket && (
+          <div className="ticket-detail">
+            <div className="ticket-detail-head">
+              <h4>
+                Ticket {selectedTicket.id} — {selectedTicket.caller}
+              </h4>
+              <button
+                type="button"
+                className="ctl"
+                onClick={() => setSelectedTicketId(null)}
+              >
+                Close detail
+              </button>
+            </div>
+            <TicketPanel id={selectedTicket.id} rows={selectedTicket} />
+            <h5>Call transcript</h5>
+            {selectedTicket.transcript.length === 0 ? (
+              <p className="ticket-empty">No transcript — the call was declined, so PIP took a message instead.</p>
+            ) : (
+              <div className="transcript" role="log" aria-label={`Transcript for ticket ${selectedTicket.id}`}>
+                {selectedTicket.transcript.map((turn, i) => (
+                  <p key={i} className={turn.who === "PIP" ? "t-pip" : "t-maya"}>
+                    <b>{turn.who}:</b> {turn.text}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    </>
   );
 }
