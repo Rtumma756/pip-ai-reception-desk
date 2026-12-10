@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import DemoCall from "./demo";
 import { DEFAULT_PROFILE } from "./business";
+import { TOUR_SEEN_KEY, TourOverlay } from "./tour";
 
 /* The two concept GIFs live in public/ in the repo. They are served from the
    GitHub repo's raw URLs on this Preview because the Vercel upload path used
@@ -88,6 +89,21 @@ export default function Home() {
      the demo after mount) — shown in the hero note. Starts as the
      default, so the server render and the first client render agree. */
   const [practiceName, setPracticeName] = useState(DEFAULT_PROFILE.name);
+  /* Phase 5: first-visit onboarding tour — opens once, on first visit
+     only (the overlay writes pip-tour-seen-v1 on any close). The hero
+     "Take the tour" button re-opens it on demand. Initial state is
+     closed on server and first client render alike, so no hydration
+     mismatch; the effect opens it after mount. */
+  const [tourOpen, setTourOpen] = useState(false);
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        if (!localStorage.getItem(TOUR_SEEN_KEY)) setTourOpen(true);
+      } catch {
+        /* Storage unavailable — no tour this visit. */
+      }
+    });
+  }, []);
   const state = STATES[activeState];
   const mascotFallback = useGifFallback("/pip-mascot-poster.png");
   const demoFallback = useGifFallback("/pip-demo-poster.png");
@@ -142,6 +158,13 @@ export default function Home() {
                 <a className="btn btn-ghost" href="#how-it-works">
                   How it works
                 </a>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setTourOpen(true)}
+                >
+                  Take the tour
+                </button>
               </div>
               <p className="hero-note">
                 Simulated demo for {practiceName} — no real calls, synthetic
@@ -348,6 +371,9 @@ export default function Home() {
           <p className="spacer">One business number. Every callback tied to its ticket.</p>
         </div>
       </footer>
+
+      {/* Phase 5: first-visit onboarding tour (3 steps, dismissible). */}
+      <TourOverlay open={tourOpen} onClose={() => setTourOpen(false)} />
     </>
   );
 }

@@ -15,6 +15,7 @@ import {
   type BusinessProfile,
   type SavedTicket,
 } from "./business";
+import { ShareDemoButton } from "./share";
 
 /* Interactive demo — SIMULATED incoming calls. No real calls, no mic
    unless the caller taps it: PIP's lines are spoken from pre-recorded
@@ -728,11 +729,15 @@ function TicketPanel({
   id,
   rows,
   assignee,
+  hint,
 }: {
   id: string;
   rows: TicketRows;
   /* Phase 4: who owns this ticket, when the filed record has one. */
   assignee?: string | null;
+  /* Phase 5: a visible note when the filed record was changed from the
+     inbox while this call is still live (see liveStatusHint below). */
+  hint?: string | null;
 }) {
   return (
     <aside className="ticket-panel" aria-label={`Ticket ${id}`}>
@@ -782,6 +787,11 @@ function TicketPanel({
         Intake, schedule, callback and outcome — all filed on the same ticket. Nothing
         falls through the cracks.
       </p>
+      {hint ? (
+        <p className="ticket-hint" role="status">
+          {hint}
+        </p>
+      ) : null}
     </aside>
   );
 }
@@ -895,6 +905,9 @@ export default function DemoCall({
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   /* ---------- Phase 4: ticket search + business profile ---------- */
   const [ticketQuery, setTicketQuery] = useState("");
+  /* Phase 5: increments every time saved tickets are cleared, so the
+     dashboard search clears with them (see Dashboard searchResetKey). */
+  const [clearCount, setClearCount] = useState(0);
   /* The profile starts as the default and is replaced from storage
      after mount (same deferred-load pattern as the inbox, so the
      server-rendered default and the first client render agree). */
@@ -934,6 +947,18 @@ export default function DemoCall({
      effect body. */
   useEffect(() => {
     queueMicrotask(() => setTickets(loadTickets()));
+  }, []);
+
+  /* Phase 5: a shared demo link (?fresh=1) opens at the incoming-call
+     picker — never mid-call. Call state is in-memory, so a fresh load
+     already lands on the picker; this makes the guarantee explicit and
+     strips the param so the address bar stays clean. */
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("fresh") === "1") {
+      url.searchParams.delete("fresh");
+      window.history.replaceState(null, "", url.toString());
+    }
   }, []);
 
   /* ---------- Phase 3: caller voice input ----------
@@ -1710,6 +1735,10 @@ export default function DemoCall({
     }
     setTickets([]);
     setSelectedTicketId(null);
+    /* Phase 5: clearing also clears the search boxes (inbox + dashboard
+       via clearCount) — a stale query must never filter an empty list. */
+    setTicketQuery("");
+    setClearCount((c) => c + 1);
     /* Clearing also resets the demo / call state, so the scenario
        picker returns immediately — clearing + reload used to leave the
        call view in place with no way back to the picker. */
@@ -1763,6 +1792,18 @@ export default function DemoCall({
         }
       : declinedBase;
 
+  /* Phase 5 (O-1, Phase 4 QA): a ticket marked Resolved from the inbox
+     while its call is still live is re-filed with the call's status on
+     the next reply. The re-file rule is UNCHANGED — this only makes the
+     behaviour visible while it can still happen, so staff don't think
+     the app lost their work. After the call ends nothing re-files, so
+     the hint shows only while the call is live and the filed status
+     differs from the beat-derived status. */
+  const liveStatusHint =
+    started && beat < 5 && liveTicketRecord && liveTicketRecord.status !== ticketBase.status
+      ? "Changed from the inbox — while this call is still live, the next reply re-files the ticket with the call's status."
+      : null;
+
   /* Outcome panel copy for the finished call. */
   const outcomeHeading =
     scenario.id === "reschedule" && action === "cancel"
@@ -1791,7 +1832,8 @@ export default function DemoCall({
           <span className="demo-live">
             <i aria-hidden="true" /> INTERACTIVE DEMO
           </span>
-          <span>
+          <ShareDemoButton />
+          <span className="demo-note">
             {profile.name} · Simulated — no real calls, synthetic data only
           </span>
         </div>
@@ -2070,6 +2112,7 @@ export default function DemoCall({
               id={ticketId}
               rows={ticket}
               assignee={liveTicketRecord?.assignee ?? null}
+              hint={liveStatusHint}
             />
           </div>
         )}
@@ -2219,6 +2262,7 @@ export default function DemoCall({
         tickets={tickets}
         profile={profile}
         onProfileSave={handleProfileSave}
+        searchResetKey={clearCount}
         onSelectTicket={(id) => {
           setSelectedTicketId(id);
           document

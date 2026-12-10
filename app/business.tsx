@@ -442,13 +442,26 @@ export function Dashboard({
   profile,
   onProfileSave,
   onSelectTicket,
+  searchResetKey,
 }: {
   tickets: SavedTicket[];
   profile: BusinessProfile;
   onProfileSave: (p: BusinessProfile) => void;
   onSelectTicket: (id: string) => void;
+  /* Phase 5: increments when "Clear saved tickets" runs — the
+     dashboard search clears with the tickets, so a stale query never
+     filters an empty list. */
+  searchResetKey?: number;
 }) {
   const [query, setQuery] = useState("");
+  /* Phase 5: "Clear saved tickets" clears the dashboard search too.
+     Deferred a microtask so the update is a callback, not a synchronous
+     setState in the effect body (same pattern as the profile sync). */
+  useEffect(() => {
+    queueMicrotask(() => {
+      if (searchResetKey) setQuery("");
+    });
+  }, [searchResetKey]);
   const countFor = (f: "All" | "Open" | "Scheduled" | "Resolved" | "Cancelled") =>
     f === "All"
       ? tickets.length

@@ -276,7 +276,7 @@ button { font: inherit; cursor: pointer; }
   width: 8px; height: 8px; border-radius: 50%; background: var(--teal);
   animation: pulse 1.6s ease-in-out infinite;
 }
-.demo-bar span:last-child {
+.demo-bar .demo-note {
   margin-left: auto; color: var(--muted-2); font-size: 12px; font-weight: 600;
 }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
@@ -658,3 +658,85 @@ button { font: inherit; cursor: pointer; }
   .concept-h { margin-top: 40px; }
   .footer-inner .spacer { margin-left: 0; }
 }
+
+/* ---------- Phase 5: visible keyboard focus ----------
+   Every control — buttons, links, chips, cards, inputs — shows the same
+   teal outline when reached by keyboard. Inputs keep their teal border
+   as well (their :focus rules set outline: none, so :focus-visible is
+   restated here, after those rules, to win the tie). */
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.search-input:focus-visible, .assign-select:focus-visible,
+.field input:focus-visible, .field textarea:focus-visible {
+  outline: 2px solid var(--teal); outline-offset: 2px; border-color: var(--teal);
+}
+
+/* ---------- Phase 5: shareable demo link ---------- */
+.share-btn { flex: none; }
+.share-status {
+  color: var(--teal); font-size: 12px; font-weight: 700; flex: none;
+}
+.share-status.share-failed { color: #fda4af; }
+
+/* ---------- Phase 5: live-ticket re-file hint (O-1, Phase 4 QA) ---------- */
+.ticket-hint {
+  color: var(--teal); font-size: 13px; line-height: 1.55; margin: 12px 0 0;
+  background: rgba(94, 234, 212, 0.08); border: 1px solid var(--teal-dim);
+  border-radius: var(--radius-sm); padding: 10px 14px;
+}
+
+/* ---------- Phase 5: first-visit onboarding tour ----------
+   P1 onboarding pattern (see ~/workspace/design-templates/TEMPLATES.md):
+   one step at a time, own background + visual per step, progress dots,
+   primary button names the next step ("Next" / "Try the demo"), a Skip
+   link visible on every screen. Fixed overlay, 390px-safe: the card is
+   min(420px, viewport − 32px) and never overflows. Step change animates
+   with fadeSlide — the global prefers-reduced-motion rule collapses it
+   to instant, and the tour visuals carry no animation of their own. */
+.tour-overlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(10, 15, 30, 0.82);
+  backdrop-filter: blur(6px);
+  display: grid; place-items: center; padding: 16px;
+}
+.tour-card {
+  width: min(420px, 100%);
+  background: var(--navy-800); border: 1px solid var(--line);
+  border-radius: var(--radius); overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  animation: fadeSlide 0.25s ease;
+  position: relative;
+}
+.tour-card:focus { outline: none; }
+.tour-close {
+  position: absolute; top: 10px; right: 10px; z-index: 2;
+  width: 36px; height: 36px; border-radius: 50%;
+  background: rgba(10, 15, 30, 0.7); border: 1px solid var(--line);
+  color: var(--ink); font-size: 20px; line-height: 1;
+  display: grid; place-items: center;
+}
+.tour-close:hover { border-color: var(--teal); color: var(--teal); }
+.tour-visual {
+  display: grid; place-items: center; padding: 36px 16px 28px;
+}
+.tour-tint-1 { background: linear-gradient(160deg, rgba(94, 234, 212, 0.22), rgba(94, 234, 212, 0.04)); }
+.tour-tint-2 { background: linear-gradient(160deg, rgba(110, 231, 183, 0.22), rgba(110, 231, 183, 0.04)); }
+.tour-tint-3 { background: linear-gradient(160deg, rgba(45, 212, 191, 0.25), rgba(45, 212, 191, 0.05)); }
+.tour-body { padding: 4px 24px 24px; text-align: center; }
+.tour-step-label {
+  color: var(--teal); font-size: 12px; font-weight: 800;
+  letter-spacing: 0.14em; text-transform: uppercase; margin: 0 0 8px;
+}
+.tour-body h2 { margin: 0 0 8px; font-size: 24px; letter-spacing: -0.01em; }
+.tour-body #tour-line { color: var(--muted); font-size: 15px; line-height: 1.55; margin: 0 0 20px; }
+.tour-dots { display: flex; gap: 8px; justify-content: center; margin-bottom: 20px; }
+.tour-dot {
+  width: 10px; height: 10px; border-radius: 50%; border: none; padding: 0;
+  background: var(--navy-700); min-height: 0;
+}
+.tour-dot[aria-current="step"] { background: var(--teal); }
+.tour-actions {
+  display: flex; gap: 12px; justify-content: center; align-items: center;
+  flex-wrap: wrap;
+}
+.tour-skip { color: var(--muted); }
+.tour-fineprint { color: var(--muted-2); font-size: 12px; line-height: 1.55; margin: 18px 0 0; }
