@@ -469,6 +469,11 @@ export function Dashboard({
   /* Newest first — history reads backwards from the inbox's filing
      order. The same search matcher as the inbox. */
   const history = [...tickets].reverse().filter((t) => ticketMatches(t, query));
+  /* Phase 5 fix: the hours string already ends in a period ("…1:00
+     p.m.") — appending one more rendered "p.m.." in the subtitle. Add
+     the sentence period only when the hours text does not end in one. */
+  const hoursText = profile.hours || "Hours not set";
+  const hoursPeriod = hoursText.endsWith(".") ? "" : ".";
   const stats: { label: string; value: number }[] = [
     { label: "Total calls", value: countFor("All") },
     { label: "Open", value: countFor("Open") },
@@ -488,9 +493,9 @@ export function Dashboard({
           <p className="eyebrow">Business dashboard</p>
           <h3>The business side, at a glance.</h3>
           <p className="tickets-sub">
-            {profile.name} · {profile.hours || "Hours not set"}. Every call
-            that filed a ticket in this browser, newest first. Simulated demo
-            data, no real calls.
+            {profile.name} · {hoursText}
+            {hoursPeriod} Every call that filed a ticket in this browser,
+            newest first. Simulated demo data, no real calls.
           </p>
         </div>
         <div className="export-row">

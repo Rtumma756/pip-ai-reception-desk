@@ -10,7 +10,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      {/* Phase 5 fix round: ?fresh=1 clears stored tickets; dashboard
+          subtitle single period. Marker for deploy verification. */}
+      <body data-pip-build="phase5-fix1">{children}</body>
     </html>
   );
 }

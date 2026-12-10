@@ -712,6 +712,16 @@ function loadTickets(): SavedTicket[] {
   }
 }
 
+/* Phase 5 fix: clear the ticket store as one unit (?fresh=1 and Clear). */
+function clearTicketStore() {
+  try {
+    localStorage.removeItem(TICKET_STORE_KEY);
+    localStorage.removeItem(TICKET_COUNTER_KEY);
+  } catch {
+    /* Storage unavailable — nothing to clear. */
+  }
+}
+
 function peekTicketNumber(): number {
   const raw = localStorage.getItem(TICKET_COUNTER_KEY);
   return raw ? parseInt(raw, 10) || 1001 : 1001;
@@ -942,20 +952,25 @@ export default function DemoCall({
   const ctx: Ctx = { slot, action };
   const pipLine = started ? scenario.beats[beat].pip(ctx) : "";
 
-  /* Load the inbox once (browser storage only). Deferred a microtask so
-     the state update is a callback, not a synchronous setState in the
-     effect body. */
+  /* Load the inbox once (browser storage only), deferred a microtask
+     so the set is a callback, not a synchronous setState in the effect
+     body. Phase 5 fix: ?fresh=1 must start with an empty inbox — the
+     flag is read synchronously here, BEFORE the param is stripped
+     below, and the store is cleared before the deferred load runs.
+     Plain loads keep tickets; a fresh load lands on the picker. */
   useEffect(() => {
-    queueMicrotask(() => setTickets(loadTickets()));
-  }, []);
-
-  /* Phase 5: a shared demo link (?fresh=1) opens at the incoming-call
-     picker — never mid-call. Call state is in-memory, so a fresh load
-     already lands on the picker; this makes the guarantee explicit and
-     strips the param so the address bar stays clean. */
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("fresh") === "1") {
+    const fresh =
+      new URL(window.location.href).searchParams.get("fresh") === "1";
+    queueMicrotask(() => {
+      if (fresh) {
+        clearTicketStore();
+        setTickets([]);
+      } else {
+        setTickets(loadTickets());
+      }
+    });
+    if (fresh) {
+      const url = new URL(window.location.href);
       url.searchParams.delete("fresh");
       window.history.replaceState(null, "", url.toString());
     }
@@ -1727,12 +1742,7 @@ export default function DemoCall({
   };
 
   const clearTickets = () => {
-    try {
-      localStorage.removeItem(TICKET_STORE_KEY);
-      localStorage.removeItem(TICKET_COUNTER_KEY);
-    } catch {
-      /* Storage unavailable — nothing to clear. */
-    }
+    clearTicketStore();
     setTickets([]);
     setSelectedTicketId(null);
     /* Phase 5: clearing also clears the search boxes (inbox + dashboard

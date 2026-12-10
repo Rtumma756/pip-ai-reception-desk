@@ -3,14 +3,16 @@
 import { useState } from "react";
 
 /* ---------- Phase 5: shareable demo link ----------
-   Copies a clean URL that opens the demo fresh: no hash state, no
-   ticket state — `?fresh=1` tells the demo to start at the incoming-call
-   picker (see the mount effect in app/demo.tsx), and `#demo` lands the
-   visitor on the demo itself. Call state is in-memory only, so a fresh
-   load always lands on the picker; the param makes the guarantee
-   explicit and is stripped from the address bar on load. Tickets are
-   per-browser localStorage, so a shared link never carries the sharer's
-   tickets with it. */
+   Copies a clean URL that opens the demo fresh: no hash state — `?fresh=1`
+   tells the demo to start at the incoming-call picker AND to clear this
+   browser's stored tickets before the picker renders (see the mount
+   effect in app/demo.tsx), and `#demo` lands the visitor on the demo
+   itself. Call state is in-memory only, so a fresh load always lands on
+   the picker; the param makes the guarantee explicit and is stripped
+   from the address bar on load. Tickets are per-browser localStorage,
+   so a shared link never carries the sharer's tickets with it — and
+   ?fresh=1 also clears the opener's own stored tickets, so a shared
+   link never shows the opener's old tickets either. */
 export function ShareDemoButton() {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
