@@ -41,7 +41,24 @@ function listFiles(dir, out = []) {
   return out;
 }
 
-function callTool(name, args) {
+/* The connector's transient grants can fail mid-run ("query connector
+   grant" / "check for expired transient grants" killed two full runs
+   after ~8–12 min of sequential uploads, Dec 10). Retry each call a
+   few times with backoff — a fresh CLI invocation usually gets a fresh
+   grant — instead of dying on the first blip. */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function callTool(name, args, attempt = 1) {
+  try {
+    return await callToolOnce(name, args);
+  } catch (e) {
+    if (attempt >= 3) throw e;
+    console.log(`  ${name} attempt ${attempt} failed (${e.message.slice(0, 120)}) — retrying in ${attempt * 10}s...`);
+    await sleep(attempt * 10000);
+    return callTool(name, args, attempt + 1);
+  }
+}
+
+function callToolOnce(name, args) {
   return new Promise((resolve, reject) => {
     execFile(
       VERCEL_CLI,
@@ -61,6 +78,19 @@ function callTool(name, args) {
   });
 }
 
+/* Resume: a killed run re-uploads all 136 files from scratch (~10 min of
+   grant exposure). Record each successful upload by sha in a progress
+   file OUTSIDE the repo (so it is never uploaded itself); a re-run
+   skips shas already staged and only uploads the rest. Cleared after a
+   successful create_deployment. */
+const PROGRESS_PATH = "/home/hatch/workspace/pip-deploy-progress.json";
+const progress = (() => {
+  try { return JSON.parse(fs.readFileSync(PROGRESS_PATH, "utf-8")); }
+  catch { return {}; }
+})();
+const saveProgress = () =>
+  fs.writeFileSync(PROGRESS_PATH, JSON.stringify(progress, null, 2) + "\n");
+
 const saved = (() => {
   try { return JSON.parse(fs.readFileSync(path.join(ROOT, ".vercel-project.json"), "utf-8")); }
   catch { return null; }
@@ -69,6 +99,8 @@ const saved = (() => {
 const files = listFiles(ROOT).sort();
 console.log(`Uploading ${files.length} files...`);
 const deploymentFiles = [];
+let uploaded = 0;
+let resumed = 0;
 for (const rel of files) {
   const buf = fs.readFileSync(path.join(ROOT, rel));
   if (buf.length > UPLOAD_CAP_BYTES) {
@@ -76,16 +108,26 @@ for (const rel of files) {
     continue;
   }
   const sha = createHash("sha1").update(buf).digest("hex");
-  const res = await callTool("upload_file", {
-    teamId: TEAM_ID,
-    xVercelDigest: sha,
-    contentLength: buf.length,
-    requestBody: buf.toString("base64"),
-  });
-  if (res?.error) throw new Error(`upload_file failed for ${rel}: ${JSON.stringify(res).slice(0, 300)}`);
+  if (progress[sha]) {
+    resumed++;
+  } else {
+    const res = await callTool("upload_file", {
+      teamId: TEAM_ID,
+      xVercelDigest: sha,
+      contentLength: buf.length,
+      requestBody: buf.toString("base64"),
+    });
+    if (res?.error) throw new Error(`upload_file failed for ${rel}: ${JSON.stringify(res).slice(0, 300)}`);
+    progress[sha] = { file: rel, size: buf.length, at: new Date().toISOString() };
+    saveProgress();
+    uploaded++;
+  }
   deploymentFiles.push({ file: rel, sha, size: buf.length });
+  if (deploymentFiles.length % 20 === 0) {
+    console.log(`  ... ${deploymentFiles.length}/${files.length} files staged (${uploaded} uploaded, ${resumed} resumed).`);
+  }
 }
-console.log(`Uploaded ${deploymentFiles.length} files.`);
+console.log(`Uploaded ${deploymentFiles.length} files (${uploaded} new, ${resumed} resumed).`);
 
 console.log("Creating PREVIEW deployment...");
 // NOTE: the Vercel API rejects target:"preview" (400: target must be
@@ -111,3 +153,7 @@ if (projectId && !saved) {
 }
 console.log("deployment:", depId);
 console.log("url:", url ? `https://${url}` : "(see above)");
+/* Deployment created — the staged shas are now referenced by it, so the
+   resume file is stale for the next deploy (changed files get new
+   shas). Remove it so the next run stages everything fresh. */
+try { fs.unlinkSync(PROGRESS_PATH); } catch { /* already gone */ }
