@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import DemoCall from "./demo";
+import { DEFAULT_PROFILE } from "./business";
 
 /* The two concept GIFs live in public/ in the repo. They are served from the
    GitHub repo's raw URLs on this Preview because the Vercel upload path used
@@ -83,6 +84,10 @@ function useGifFallback(poster: string) {
 export default function Home() {
   const [activeState, setActiveState] = useState(0);
   const [flowStep, setFlowStep] = useState(0);
+  /* Phase 4: the business name from the profile (loaded from storage in
+     the demo after mount) — shown in the hero note. Starts as the
+     default, so the server render and the first client render agree. */
+  const [practiceName, setPracticeName] = useState(DEFAULT_PROFILE.name);
   const state = STATES[activeState];
   const mascotFallback = useGifFallback("/pip-mascot-poster.png");
   const demoFallback = useGifFallback("/pip-demo-poster.png");
@@ -107,6 +112,7 @@ export default function Home() {
             <a href="#states">PIP&rsquo;s moods</a>
             <a href="#demo">See it in action</a>
             <a href="#tickets">Tickets</a>
+            <a href="#dashboard">Dashboard</a>
           </nav>
           <a className="btn btn-primary btn-sm nav-cta" href="#demo">
             Try the demo
@@ -138,7 +144,8 @@ export default function Home() {
                 </a>
               </div>
               <p className="hero-note">
-                Simulated demo — no real calls, synthetic data only. Always free.
+                Simulated demo for {practiceName} — no real calls, synthetic
+                data only. Always free.
               </p>
             </div>
 
@@ -275,7 +282,11 @@ export default function Home() {
                 a new-patient booking, or a reschedule — then answer the call.
               </p>
             </div>
-            <DemoCall onStateChange={setActiveState} onFlowStep={setFlowStep} />
+            <DemoCall
+              onStateChange={setActiveState}
+              onFlowStep={setFlowStep}
+              onProfileName={setPracticeName}
+            />
 
             <h3 className="concept-h">Concept demo — the same call, animated</h3>
             <div className="showcase-frame concept">

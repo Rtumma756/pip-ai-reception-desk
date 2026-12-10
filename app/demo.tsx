@@ -2,6 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import {
+  Dashboard,
+  DEFAULT_PROFILE,
+  TicketActions,
+  loadProfile,
+  saveProfile,
+  ticketBucket,
+  ticketMatches,
+  ticketsToCsv,
+  ticketsToJson,
+  type BusinessProfile,
+  type SavedTicket,
+} from "./business";
+
 /* Interactive demo — SIMULATED incoming calls. No real calls, no mic
    unless the caller taps it: PIP's lines are spoken from pre-recorded
    neural-voice audio files (Kokoro-82M, generated offline — free,
@@ -344,6 +358,12 @@ declare global {
     webkitSpeechRecognition?: SpeechRecognitionCtor;
     __pipMatchSpeech?: (spoken: string) => string | null;
     __pipCallbackSlots?: () => { id: string; label: string }[];
+    /* Phase 4 test hooks (headless probing only, read-only views of the
+       ticket list): the export generators and the stored tickets, so QA
+       can verify export content without driving a browser download. */
+    __pipExportCsv?: () => string;
+    __pipExportJson?: () => string;
+    __pipTickets?: () => SavedTicket[];
   }
 }
 
@@ -557,13 +577,13 @@ const BARS = [
   0.5, 0.8, 0.35, 0.9, 0.6, 1, 0.4,
 ];
 
-type Turn = { who: string; text: string };
+export type Turn = { who: string; text: string };
 
 function fmtElapsed(s: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-type TicketRows = {
+export type TicketRows = {
   status: string;
   caller: string;
   need: string;
@@ -670,15 +690,9 @@ function declinedRowsFor(sc: Scenario): TicketRows {
 const TICKET_STORE_KEY = "pip-tickets-v1";
 const TICKET_COUNTER_KEY = "pip-ticket-counter-v1";
 
-type SavedTicket = TicketRows & {
-  id: string;
-  scenario: string;
-  transcript: Turn[];
-  /* Phase 3: the callback time picked for this ticket, e.g.
-     "Tomorrow · Thu Dec 10 · 10:00 AM (morning)". Shown in the Callback
-     row; the status is what drives the Scheduled filter bucket. */
-  callbackAt?: string;
-};
+/* SavedTicket (the stored ticket, with Phase 3 callbackAt and the Phase 4
+   createdAt / assignee / notes fields) and ticketBucket live in
+   app/business.tsx — the dashboard shares them. */
 
 function loadTickets(): SavedTicket[] {
   try {
@@ -702,16 +716,18 @@ function allocTicketNumber(): number {
   return next;
 }
 
-function ticketBucket(status: string): "Open" | "Scheduled" | "Resolved" | "Cancelled" {
-  if (status === "Cancelled") return "Cancelled";
-  if (status === "Resolved") return "Resolved";
-  if (status === "Scheduled" || status === "Callback logged") return "Scheduled";
-  return "Open";
-}
-
 /* Live ticket panel — shows the current call's ticket. Shared by the live
    call view and the declined-call (message taken) view. */
-function TicketPanel({ id, rows }: { id: string; rows: TicketRows }) {
+function TicketPanel({
+  id,
+  rows,
+  assignee,
+}: {
+  id: string;
+  rows: TicketRows;
+  /* Phase 4: who owns this ticket, when the filed record has one. */
+  assignee?: string | null;
+}) {
   return (
     <aside className="ticket-panel" aria-label={`Ticket ${id}`}>
       <div className="ticket-head">
@@ -749,6 +765,12 @@ function TicketPanel({ id, rows }: { id: string; rows: TicketRows }) {
           <dt>Outcome</dt>
           <dd>{rows.outcome}</dd>
         </div>
+        {assignee ? (
+          <div className="ticket-row">
+            <dt>Assigned to</dt>
+            <dd>{assignee}</dd>
+          </div>
+        ) : null}
       </dl>
       <p className="ticket-note">
         Intake, schedule, callback and outcome — all filed on the same ticket. Nothing
@@ -804,9 +826,12 @@ function CallbackScheduler({
 export default function DemoCall({
   onStateChange,
   onFlowStep,
+  onProfileName,
 }: {
   onStateChange: (i: number) => void;
   onFlowStep: (i: number) => void;
+  /* Phase 4: the business name, for the hero note in page.tsx. */
+  onProfileName?: (name: string) => void;
 }) {
   const [started, setStarted] = useState(false);
   const [declined, setDeclined] = useState(false);
@@ -862,6 +887,27 @@ export default function DemoCall({
   const [tickets, setTickets] = useState<SavedTicket[]>([]);
   const [filter, setFilter] = useState<"All" | "Open" | "Scheduled" | "Resolved" | "Cancelled">("All");
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  /* ---------- Phase 4: ticket search + business profile ---------- */
+  const [ticketQuery, setTicketQuery] = useState("");
+  /* The profile starts as the default and is replaced from storage
+     after mount (same deferred-load pattern as the inbox, so the
+     server-rendered default and the first client render agree). */
+  const [profile, setProfile] = useState<BusinessProfile>(DEFAULT_PROFILE);
+  useEffect(() => {
+    /* Deferred a microtask so the state update is a callback, not a
+       synchronous setState in the effect body (same pattern as the
+       inbox load below). */
+    queueMicrotask(() => {
+      const p = loadProfile();
+      setProfile(p);
+      onProfileName?.(p.name);
+    });
+  }, [onProfileName]);
+  const handleProfileSave = (p: BusinessProfile) => {
+    saveProfile(p);
+    setProfile(p);
+    onProfileName?.(p.name);
+  };
   const timerRef = useRef<number | null>(null);
   /* One shared audio element for the pre-recorded lines. */
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -903,6 +949,16 @@ export default function DemoCall({
       return m ? m.label : null;
     };
   }, [scenario, beat, ctx]);
+
+  /* ---------- Phase 4: export test hooks ----------
+     Read-only views of the ticket list for headless probing: the same
+     generators the Download CSV / JSON buttons use, so the export
+     content can be verified without driving a browser download. */
+  useEffect(() => {
+    window.__pipExportCsv = () => ticketsToCsv(tickets);
+    window.__pipExportJson = () => ticketsToJson(tickets);
+    window.__pipTickets = () => tickets;
+  }, [tickets]);
 
   const clearWatchdog = () => {
     if (watchdogRef.current !== null) {
@@ -1116,6 +1172,48 @@ export default function DemoCall({
     setTickets(list);
     if (filedIdRef.current === id) setCallbackScheduled(slot.label);
     setInboxScheduled((prev) => ({ ...prev, [id]: slot.label }));
+  };
+
+  /* ---------- Phase 4: ticket actions ----------
+     Assign / mark Resolved / add a note, from the inbox detail view.
+     Each writes the same localStorage store as the inbox and refreshes
+     the list, so the detail view, the dashboard, and the export all
+     read the same record. Assigning to "Unassigned" clears the field. */
+  const updateTicketFields = (
+    id: string,
+    patch: Partial<Pick<SavedTicket, "assignee" | "status" | "notes">>,
+  ) => {
+    const list = loadTickets();
+    const idx = list.findIndex((t) => t.id === id);
+    if (idx < 0) return;
+    list[idx] = { ...list[idx], ...patch };
+    try {
+      localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(list));
+    } catch {
+      /* Storage unavailable — the in-memory list still updates. */
+    }
+    setTickets(list);
+  };
+
+  const assignTicket = (id: string, assignee: string | null) => {
+    updateTicketFields(id, { assignee: assignee ?? undefined });
+  };
+
+  const resolveTicket = (id: string) => {
+    updateTicketFields(id, { status: "Resolved" });
+  };
+
+  const addTicketNote = (id: string, text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const list = loadTickets();
+    const idx = list.findIndex((t) => t.id === id);
+    if (idx < 0) return;
+    const notes = [
+      ...(list[idx].notes ?? []),
+      { text: trimmed, at: new Date().toISOString() },
+    ];
+    updateTicketFields(id, { notes });
   };
 
   /* Drive the hero mascot pill, the states strip and the flow strip live. */
@@ -1431,10 +1529,20 @@ export default function DemoCall({
     const list = loadTickets();
     const idx = list.findIndex((t) => t.id === id);
     if (idx >= 0) {
-      // Update in place, so a ticket keeps its position in the list.
-      list[idx] = record;
+      /* Update in place, so a ticket keeps its position in the list —
+         and keep the Phase 4 fields a later step may have set (assignee,
+         notes, filed time, callback time): the live call re-filing must
+         never wipe work done on the ticket from the inbox. */
+      const prev = list[idx];
+      list[idx] = {
+        ...record,
+        assignee: prev.assignee,
+        notes: prev.notes,
+        createdAt: prev.createdAt ?? new Date().toISOString(),
+        callbackAt: prev.callbackAt,
+      };
     } else {
-      list.push(record);
+      list.push({ ...record, createdAt: new Date().toISOString() });
     }
     try {
       localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(list));
@@ -1589,9 +1697,15 @@ export default function DemoCall({
         ? `Confirmation sent · Reminder scheduled for the day before · New-patient forms ready on arrival · Ticket ${ticketId} resolved. Every step of this call is filed on the same ticket.`
         : `Confirmation sent · Reminder scheduled for the day before · Ticket ${ticketId} resolved. Every step of this call is filed on the same ticket.`;
 
-  const filteredTickets =
-    filter === "All" ? tickets : tickets.filter((t) => ticketBucket(t.status) === filter);
+  /* Phase 4: the status filter and the search query combine — the
+     search matches caller, ticket number, need, and keywords. */
+  const filteredTickets = tickets
+    .filter((t) => filter === "All" || ticketBucket(t.status) === filter)
+    .filter((t) => ticketMatches(t, ticketQuery));
   const selectedTicket = tickets.find((t) => t.id === selectedTicketId) ?? null;
+  /* Phase 4: the filed record for the current call's ticket, so the
+     live panel can show who it is assigned to. */
+  const liveTicketRecord = tickets.find((t) => t.id === ticketId) ?? null;
   const countFor = (f: "All" | "Open" | "Scheduled" | "Resolved" | "Cancelled") =>
     f === "All" ? tickets.length : tickets.filter((t) => ticketBucket(t.status) === f).length;
 
@@ -1602,7 +1716,9 @@ export default function DemoCall({
           <span className="demo-live">
             <i aria-hidden="true" /> INTERACTIVE DEMO
           </span>
-          <span>Simulated — no real calls, synthetic data only</span>
+          <span>
+            {profile.name} · Simulated — no real calls, synthetic data only
+          </span>
         </div>
 
         {!started ? (
@@ -1639,7 +1755,11 @@ export default function DemoCall({
                   Simulated demo — no real calls, synthetic data only.
                 </p>
               </div>
-              <TicketPanel id={ticketId} rows={declinedTicket} />
+              <TicketPanel
+                id={ticketId}
+                rows={declinedTicket}
+                assignee={liveTicketRecord?.assignee ?? null}
+              />
             </div>
           ) : (
             <div className="incoming">
@@ -1671,6 +1791,7 @@ export default function DemoCall({
               <p className="incoming-label">Incoming call</p>
               <h3>{scenario.caller}</h3>
               <p className="incoming-sub">{scenario.incomingSub}</p>
+              <p className="incoming-practice">Answering for {profile.name}</p>
               <VoicePicker voiceId={voiceId} onChange={changeVoice} centered />
               <div className="incoming-actions">
                 <button type="button" className="btn btn-primary" onClick={start}>
@@ -1854,7 +1975,11 @@ export default function DemoCall({
             </div>
 
             {/* ---------- live ticket panel ---------- */}
-            <TicketPanel id={ticketId} rows={ticket} />
+            <TicketPanel
+              id={ticketId}
+              rows={ticket}
+              assignee={liveTicketRecord?.assignee ?? null}
+            />
           </div>
         )}
       </div>
@@ -1882,6 +2007,24 @@ export default function DemoCall({
           )}
         </div>
 
+        {/* Phase 4: search across tickets — caller, ticket number,
+            need, keyword. Combines with the status filter above. */}
+        <div className="ticket-search">
+          <input
+            className="search-input"
+            type="search"
+            value={ticketQuery}
+            onChange={(e) => setTicketQuery(e.target.value)}
+            placeholder="Search tickets — caller, ticket number, or keyword"
+            aria-label="Search tickets by caller, ticket number, or keyword"
+          />
+          {ticketQuery ? (
+            <button type="button" className="ctl" onClick={() => setTicketQuery("")}>
+              Clear
+            </button>
+          ) : null}
+        </div>
+
         <div className="ticket-filters" role="group" aria-label="Filter tickets by status">
           {(["All", "Open", "Scheduled", "Resolved", "Cancelled"] as const).map((f) => (
             <button
@@ -1900,7 +2043,9 @@ export default function DemoCall({
           <p className="ticket-empty">
             {tickets.length === 0
               ? "No tickets yet — answer a call above and PIP will file the ticket here."
-              : `No ${filter.toLowerCase()} tickets — try another filter.`}
+              : ticketQuery.trim()
+                ? `No tickets match “${ticketQuery.trim()}” — try another search, or clear the search.`
+                : `No ${filter.toLowerCase()} tickets — try another filter.`}
           </p>
         ) : (
           <ul className="ticket-list">
@@ -1936,7 +2081,19 @@ export default function DemoCall({
                 Close detail
               </button>
             </div>
-            <TicketPanel id={selectedTicket.id} rows={selectedTicket} />
+            <TicketPanel
+              id={selectedTicket.id}
+              rows={selectedTicket}
+              assignee={selectedTicket.assignee ?? null}
+            />
+            {/* Phase 4: assign, mark resolved, add a note. Cancelled
+                tickets get no actions (see TicketActions). */}
+            <TicketActions
+              ticket={selectedTicket}
+              onAssign={assignTicket}
+              onResolve={resolveTicket}
+              onAddNote={addTicketNote}
+            />
             {/* Phase 3: schedule a callback for this ticket from the inbox.
                 Cancelled tickets are never scheduled. */}
             {selectedTicket.status !== "Cancelled" && (
@@ -1963,6 +2120,21 @@ export default function DemoCall({
           </div>
         )}
       </section>
+
+      {/* ---------- Phase 4: business dashboard ----------
+          Call history, ticket counts, export, and the business profile —
+          all from the same ticket list as the inbox above. */}
+      <Dashboard
+        tickets={tickets}
+        profile={profile}
+        onProfileSave={handleProfileSave}
+        onSelectTicket={(id) => {
+          setSelectedTicketId(id);
+          document
+            .getElementById("tickets")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+      />
     </>
   );
 }

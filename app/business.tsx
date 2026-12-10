@@ -1,0 +1,581 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import type { TicketRows, Turn } from "./demo";
+
+/* ---------- Phase 4: the business side ----------
+   Dashboard, ticket actions, business profile, search, export — all
+   in-browser, localStorage, simulated, free, honest labelling. The
+   ticket store itself still lives in app/demo.tsx; this module owns the
+   Phase 4 data model on top of it (assignee / notes / filed time), the
+   business profile, the search matcher, the export generators, and the
+   dashboard + actions UI. See docs/PHASE4.md. */
+
+export type TicketNote = { text: string; at: string };
+
+export type SavedTicket = TicketRows & {
+  id: string;
+  scenario: string;
+  transcript: Turn[];
+  /* Phase 3: the callback time picked for this ticket. */
+  callbackAt?: string;
+  /* Phase 4: when the ticket was first filed (ISO). Tickets filed before
+     Phase 4 have none — the dashboard shows "—" for them. */
+  createdAt?: string;
+  /* Phase 4: who owns this ticket, or undefined = Unassigned. */
+  assignee?: string;
+  /* Phase 4: staff notes, oldest first. */
+  notes?: TicketNote[];
+};
+
+/* Same buckets as Phases 2–3 (moved here so the dashboard can share
+   them): Scheduled covers the live "Callback logged" status too. */
+export function ticketBucket(status: string): "Open" | "Scheduled" | "Resolved" | "Cancelled" {
+  if (status === "Cancelled") return "Cancelled";
+  if (status === "Resolved") return "Resolved";
+  if (status === "Scheduled" || status === "Callback logged") return "Scheduled";
+  return "Open";
+}
+
+/* ---------- staff ----------
+   Fixed list, kept consistent everywhere an assignee appears (inbox
+   detail, dashboard history, CSV/JSON export). "Nurse Alex" — not
+   "Nurse Sam" — so staff are never confused with caller Sam Rivera. */
+export const STAFF = ["Priya — Reception", "Dr. Lee", "Nurse Alex"] as const;
+
+/* ---------- business profile ----------
+   Business name, hours, services — editable, persisted in localStorage,
+   reflected in the demo header, the hero note, and the dashboard. The
+   defaults describe the small clinic the demo scenarios imply. The
+   greeting line ("Hi, this is Pip, your AI receptionist…") has no
+   business reference in it, so there is nothing to reflect there — the
+   pre-recorded greeting audio says the same words as the on-screen
+   line, and changing the words would make the audio lie. */
+export type BusinessProfile = { name: string; hours: string; services: string[] };
+
+export const PROFILE_STORE_KEY = "pip-profile-v1";
+
+export const DEFAULT_PROFILE: BusinessProfile = {
+  name: "Maplewood Family Clinic",
+  hours: "Mon–Fri 9:00 a.m.–5:00 p.m. · Sat 9:00 a.m.–1:00 p.m.",
+  services: ["Check-ups", "New-patient visits", "Prescription renewals"],
+};
+
+export function loadProfile(): BusinessProfile {
+  try {
+    const raw = localStorage.getItem(PROFILE_STORE_KEY);
+    if (!raw) return DEFAULT_PROFILE;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return DEFAULT_PROFILE;
+    const p = parsed as Partial<BusinessProfile>;
+    return {
+      name:
+        typeof p.name === "string" && p.name.trim()
+          ? p.name.trim()
+          : DEFAULT_PROFILE.name,
+      hours: typeof p.hours === "string" ? p.hours : DEFAULT_PROFILE.hours,
+      services: Array.isArray(p.services)
+        ? p.services.filter((s): s is string => typeof s === "string")
+        : DEFAULT_PROFILE.services,
+    };
+  } catch {
+    return DEFAULT_PROFILE;
+  }
+}
+
+export function saveProfile(p: BusinessProfile): void {
+  try {
+    localStorage.setItem(PROFILE_STORE_KEY, JSON.stringify(p));
+  } catch {
+    /* Storage unavailable — the in-memory profile still works. */
+  }
+}
+
+/* ---------- ticket search ----------
+   Matches caller name, ticket number, need/keyword (need, outcome,
+   slot, callback, assignee, scenario, note text). Every word must
+   match somewhere, so "maya thursday" narrows instead of widening. */
+export function ticketMatches(t: SavedTicket, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const hay = [
+    t.id,
+    t.caller,
+    t.scenario,
+    t.need,
+    t.outcome,
+    t.slot,
+    t.callback,
+    t.callbackAt ?? "",
+    t.assignee ?? "",
+    t.createdAt ?? "",
+    ...(t.notes ?? []).map((n) => n.text),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return q
+    .split(/\s+/)
+    .every((tok) => hay.includes(tok));
+}
+
+export function fmtTicketTime(iso?: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/* ---------- export ----------
+   CSV and JSON of the same tickets, same columns. The download buttons
+   use these generators; the headless test hooks in demo.tsx expose them
+   so QA can verify the content without driving a browser download. */
+const EXPORT_COLUMNS = [
+  "Ticket",
+  "Caller",
+  "Scenario",
+  "Need",
+  "Status",
+  "Slot booked",
+  "Outcome",
+  "Callback time",
+  "Assigned to",
+  "Notes",
+  "Filed at",
+] as const;
+
+export function ticketsToCsv(list: SavedTicket[]): string {
+  const esc = (v: string) =>
+    /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  const rows = list.map((t) =>
+    [
+      t.id,
+      t.caller,
+      t.scenario,
+      t.need,
+      t.status,
+      t.slot,
+      t.outcome,
+      t.callbackAt ?? "",
+      t.assignee ?? "Unassigned",
+      (t.notes ?? [])
+        .map((n) => `${n.text} (${fmtTicketTime(n.at)})`)
+        .join(" | "),
+      t.createdAt ?? "",
+    ]
+      .map(esc)
+      .join(","),
+  );
+  return [EXPORT_COLUMNS.join(","), ...rows].join("\r\n");
+}
+
+export function ticketsToJson(list: SavedTicket[]): string {
+  const rows = list.map((t) => ({
+    ticket: t.id,
+    caller: t.caller,
+    scenario: t.scenario,
+    need: t.need,
+    status: t.status,
+    slot: t.slot,
+    outcome: t.outcome,
+    callbackTime: t.callbackAt ?? null,
+    assignee: t.assignee ?? null,
+    notes: (t.notes ?? []).map((n) => ({ text: n.text, at: n.at })),
+    filedAt: t.createdAt ?? null,
+  }));
+  return JSON.stringify(rows, null, 2);
+}
+
+export function downloadFile(filename: string, content: string, mime: string): void {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function exportFilename(ext: "csv" | "json"): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `pip-tickets-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.${ext}`;
+}
+
+/* ---------- ticket actions (inbox detail view) ----------
+   Assign to a staff member (immediate — assignment is the action, no
+   separate save), mark Resolved, add a note. Cancelled tickets get no
+   actions: a cancelled appointment is done. Resolved tickets keep
+   assign + notes (ownership and notes still matter after resolution)
+   but no second Resolve button. */
+export function TicketActions({
+  ticket,
+  onAssign,
+  onResolve,
+  onAddNote,
+}: {
+  ticket: SavedTicket;
+  onAssign: (id: string, assignee: string | null) => void;
+  onResolve: (id: string) => void;
+  onAddNote: (id: string, text: string) => void;
+}) {
+  const [noteDraft, setNoteDraft] = useState("");
+  const [noteSaved, setNoteSaved] = useState(false);
+  const bucket = ticketBucket(ticket.status);
+  const notes = ticket.notes ?? [];
+
+  const addNote = () => {
+    if (!noteDraft.trim()) return;
+    onAddNote(ticket.id, noteDraft.trim());
+    setNoteDraft("");
+    setNoteSaved(true);
+    window.setTimeout(() => setNoteSaved(false), 3000);
+  };
+
+  return (
+    <div className="ticket-actions" aria-label={`Actions for ticket ${ticket.id}`}>
+      <h5>Ticket actions</h5>
+      <div className="action-row">
+        <label className="field field-inline">
+          <span>Assigned to</span>
+          <select
+            className="assign-select"
+            value={ticket.assignee ?? ""}
+            onChange={(e) => onAssign(ticket.id, e.target.value || null)}
+            aria-label={`Assign ticket ${ticket.id}`}
+          >
+            <option value="">Unassigned</option>
+            {STAFF.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        {bucket === "Resolved" ? (
+          <span className="action-state">Resolved</span>
+        ) : bucket === "Cancelled" ? (
+          <span className="action-state">Cancelled — no further action</span>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => onResolve(ticket.id)}
+          >
+            Mark resolved
+          </button>
+        )}
+      </div>
+      <div className="note-form">
+        <label className="field" htmlFor={`note-${ticket.id}`}>
+          <span>Add a note</span>
+          <textarea
+            id={`note-${ticket.id}`}
+            value={noteDraft}
+            onChange={(e) => setNoteDraft(e.target.value)}
+            rows={2}
+            placeholder="e.g. Called back — confirmed Thursday 10:30 a.m."
+          />
+        </label>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={addNote}
+          disabled={!noteDraft.trim()}
+        >
+          Add note
+        </button>
+        {noteSaved ? (
+          <span className="save-note" role="status">
+            Note saved.
+          </span>
+        ) : null}
+      </div>
+      {notes.length > 0 ? (
+        <ul className="note-list">
+          {notes.map((n, i) => (
+            <li key={`${n.at}-${i}`}>
+              <span>{n.text}</span>
+              <small>{fmtTicketTime(n.at)}</small>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="ticket-empty">No notes yet.</p>
+      )}
+    </div>
+  );
+}
+
+/* ---------- business profile settings (dashboard section) ----------
+   Name is required — an empty name is refused inline and the saved
+   profile is untouched, so valid work is never lost to one bad field
+   (P9). Hours and services are optional; services are one per line. */
+export function ProfileSettings({
+  profile,
+  onSave,
+}: {
+  profile: BusinessProfile;
+  onSave: (p: BusinessProfile) => void;
+}) {
+  const [name, setName] = useState(profile.name);
+  const [hours, setHours] = useState(profile.hours);
+  const [servicesText, setServicesText] = useState(profile.services.join("\n"));
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  /* The saved profile can arrive after mount (loaded from storage in an
+     effect in the demo) — sync the draft when it changes. Deferred a
+     microtask so the update is a callback, not a synchronous setState in
+     the effect body. Edits only ever leave through Save, so syncing
+     never clobbers in-progress work. */
+  useEffect(() => {
+    queueMicrotask(() => {
+      setName(profile.name);
+      setHours(profile.hours);
+      setServicesText(profile.services.join("\n"));
+    });
+  }, [profile]);
+
+  const save = () => {
+    const cleanName = name.trim();
+    if (!cleanName) {
+      setError("Business name can't be empty.");
+      return;
+    }
+    setError(null);
+    onSave({
+      name: cleanName,
+      hours: hours.trim(),
+      services: servicesText
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    });
+    setSaved(true);
+    window.setTimeout(() => setSaved(false), 4000);
+  };
+
+  return (
+    <div className="profile-settings" aria-label="Business profile settings">
+      <h4>Business profile</h4>
+      <p className="tickets-sub">
+        The name shows in the demo header and the hero; hours and services
+        show here on the dashboard. Saved in this browser only.
+      </p>
+      <div className="profile-form">
+        <label className="field">
+          <span>Business name</span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Maplewood Family Clinic"
+            aria-label="Business name"
+          />
+        </label>
+        <label className="field">
+          <span>Hours</span>
+          <input
+            value={hours}
+            onChange={(e) => setHours(e.target.value)}
+            placeholder="Mon–Fri 9:00 a.m.–5:00 p.m."
+            aria-label="Business hours"
+          />
+        </label>
+        <label className="field field-wide">
+          <span>Services — one per line</span>
+          <textarea
+            value={servicesText}
+            onChange={(e) => setServicesText(e.target.value)}
+            rows={3}
+            aria-label="Services, one per line"
+          />
+        </label>
+      </div>
+      {error ? (
+        <p className="voice-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="action-row">
+        <button type="button" className="btn btn-primary btn-sm" onClick={save}>
+          Save profile
+        </button>
+        {saved ? (
+          <span className="save-note" role="status">
+            Saved — the demo header and dashboard now show &ldquo;{profile.name}
+            &rdquo;.
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- dashboard ----------
+   P3/W1 pattern: 3–5 stat cards above the fold, then the history list
+   (count line, compact rows, status as a labelled pill), then the
+   profile settings. Every figure derives from the same ticket list as
+   the inbox — no second ledger. Empty state first: with no calls the
+   stats read 0 and the history says where calls come from. */
+export function Dashboard({
+  tickets,
+  profile,
+  onProfileSave,
+  onSelectTicket,
+}: {
+  tickets: SavedTicket[];
+  profile: BusinessProfile;
+  onProfileSave: (p: BusinessProfile) => void;
+  onSelectTicket: (id: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const countFor = (f: "All" | "Open" | "Scheduled" | "Resolved" | "Cancelled") =>
+    f === "All"
+      ? tickets.length
+      : tickets.filter((t) => ticketBucket(t.status) === f).length;
+  /* Newest first — history reads backwards from the inbox's filing
+     order. The same search matcher as the inbox. */
+  const history = [...tickets].reverse().filter((t) => ticketMatches(t, query));
+  const stats: { label: string; value: number }[] = [
+    { label: "Total calls", value: countFor("All") },
+    { label: "Open", value: countFor("Open") },
+    { label: "Scheduled", value: countFor("Scheduled") },
+    { label: "Resolved", value: countFor("Resolved") },
+    { label: "Cancelled", value: countFor("Cancelled") },
+  ];
+
+  return (
+    <section
+      className="dashboard"
+      id="dashboard"
+      aria-label="Business dashboard — call history, ticket counts, and practice profile"
+    >
+      <div className="tickets-head">
+        <div>
+          <p className="eyebrow">Business dashboard</p>
+          <h3>The business side, at a glance.</h3>
+          <p className="tickets-sub">
+            {profile.name} · {profile.hours || "Hours not set"}. Every call
+            that filed a ticket in this browser, newest first. Simulated demo
+            data, no real calls.
+          </p>
+        </div>
+        <div className="export-row">
+          <button
+            type="button"
+            className="ctl"
+            disabled={tickets.length === 0}
+            title={tickets.length === 0 ? "No tickets to export yet" : undefined}
+            onClick={() =>
+              downloadFile(exportFilename("csv"), ticketsToCsv(tickets), "text/csv")
+            }
+          >
+            Download CSV
+          </button>
+          <button
+            type="button"
+            className="ctl"
+            disabled={tickets.length === 0}
+            title={tickets.length === 0 ? "No tickets to export yet" : undefined}
+            onClick={() =>
+              downloadFile(
+                exportFilename("json"),
+                ticketsToJson(tickets),
+                "application/json",
+              )
+            }
+          >
+            Download JSON
+          </button>
+        </div>
+      </div>
+
+      <div className="stat-grid" role="group" aria-label="Ticket counts">
+        {stats.map((s) => (
+          <div key={s.label} className="stat-card">
+            <span className="stat-num">{s.value}</span>
+            <span className="stat-label">{s.label}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="practice-line" aria-label="Practice services">
+        <span className="practice-label">Services</span>
+        {profile.services.length > 0 ? (
+          profile.services.map((s) => (
+            <span key={s} className="service-chip">
+              {s}
+            </span>
+          ))
+        ) : (
+          <span className="ticket-empty">No services listed yet.</span>
+        )}
+      </div>
+
+      <div className="history-head">
+        <h4>
+          Call history
+          {query.trim()
+            ? ` — ${history.length} of ${tickets.length}`
+            : ` — ${tickets.length} call${tickets.length === 1 ? "" : "s"}`}
+        </h4>
+        <input
+          className="search-input"
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search — caller, ticket number, or keyword"
+          aria-label="Search call history by caller, ticket number, or keyword"
+        />
+      </div>
+
+      {tickets.length === 0 ? (
+        <p className="ticket-empty">
+          No calls yet — answer a call above and PIP will file the ticket
+          here, and the history will fill in.
+        </p>
+      ) : history.length === 0 ? (
+        <p className="ticket-empty">
+          No calls match &ldquo;{query.trim()}&rdquo;.{" "}
+          <button type="button" className="link-btn" onClick={() => setQuery("")}>
+            Clear search
+          </button>
+        </p>
+      ) : (
+        <ul className="history-list">
+          {history.map((t) => (
+            <li key={t.id}>
+              <button
+                type="button"
+                className="history-item"
+                onClick={() => onSelectTicket(t.id)}
+                aria-label={`Open ticket ${t.id} for ${t.caller}`}
+              >
+                <span className="history-id">{t.id}</span>
+                <span className="history-main">
+                  <b>{t.caller}</b>
+                  <small>
+                    {t.scenario} · {t.outcome}
+                    {t.assignee ? ` · Assigned: ${t.assignee}` : ""} ·{" "}
+                    {fmtTicketTime(t.createdAt)}
+                  </small>
+                </span>
+                <span className="ticket-status">{t.status}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <ProfileSettings profile={profile} onSave={onProfileSave} />
+    </section>
+  );
+}
