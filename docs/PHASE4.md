@@ -208,6 +208,20 @@ a comma, quote, or newline).
   `app/demo.tsx` 86,005 bytes, `app/business.tsx` 19,679 bytes — both
   under the 90 KB upload cap. Independent re-QA still owed; this
   Preview is not presented as done.
+- **Fix-round Preview (Dec 10, commit `f4fff18`):**
+  `dpl_2yfsM1gZuWoPzEkS4QrzWFw1Yh2P` —
+  https://pip-ai-reception-desk-95jwmio56-rtumma756.vercel.app
+  (deployment created with no alias). Builder re-verified all three
+  UAT findings headless on the local build of the same commit (52/52
+  checks, one profile, Maya → Jordan → Sam-cancel → Decline) and
+  confirmed the Preview serves the new code ("Try another scenario"
+  in the served JS chunk; "Business dashboard" / "Maplewood" in the
+  served HTML). Production alias verified untouched (still Phase 3:
+  Maya Patel / PIP, no dashboard or profile markers). Headless
+  Chromium could not reach the Preview URL directly in this sandbox
+  (egress proxy `ERR_TUNNEL_CONNECTION_FAILED`), so no live-browser
+  tap-through ran on the Preview itself — the live-browser UAT
+  re-check is still owed.
 - **New Preview deployment:** `dpl_EQFtsX23fQeWxMq5gFbzUxZh2on5` —
   https://pip-ai-reception-desk-4glnl7afe-rtumma756.vercel.app
   (commit `4554015`). Builder re-verified both fixes live on this
