@@ -208,6 +208,12 @@ a comma, quote, or newline).
   `app/demo.tsx` 86,005 bytes, `app/business.tsx` 19,679 bytes — both
   under the 90 KB upload cap. Independent re-QA still owed; this
   Preview is not presented as done.
+- **New Preview deployment:** `dpl_EQFtsX23fQeWxMq5gFbzUxZh2on5` —
+  https://pip-ai-reception-desk-4glnl7afe-rtumma756.vercel.app
+  (commit `4554015`). Builder re-verified both fixes live on this
+  Preview with fresh headless probes (Q4-1 11/11, Q4-2 15/15, zero
+  console errors / exceptions); production alias untouched (deployment
+  created with no alias).
 
 ## Deployments (Preview only — no production merge in this phase)
 
