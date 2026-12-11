@@ -481,3 +481,73 @@ distinct stated alternative after a ruled-out value is picked
 consistently at every beat. Builder probe
 `scripts/verify-phase8-d14-fixround.mjs`; independent re-QA
 required before any production merge.
+
+## 16. D-15 fix round (Dec 11, 2026)
+
+Independent D-14 re-QA (`docs/QA-REPORT-PHASE8-D14-INDEPENDENT.md`,
+CONDITIONAL SHIP, 771 cases) found the residue backstop working
+(fresh-hedge leaks 49/114 → 5/187) plus D-15: residual leak frames
+whose words the benign frames wrongly explained ("confirm with
+work", "so to speak", "up to me", "I take it", "could/would suit",
+"on the whole", trailing "is over/done/gone", name-beat "calling
+for Maya Patel"), one wrong-value commit (self-correction
+"Thursday morning no afternoon" booked the rejected morning — the
+bare-"no" stripper removed "no afternoon" as a negated value),
+over-clarification of clear speech with novel vocabulary (fresh
+clear speech committed only 236/315, 75%), and distinct
+alternatives after novel rejection predicates ("is toast / won't
+fly / is kaput, Thursday afternoon") clarifying instead of picking
+the stated alternative. Fix in `app/voice.tsx`, extending the §15
+residue principle by class, never by leaked phrase:
+
+**Self-correction resolves to the final value only.** A correction
+pattern (value + marker + value; marker = no / no wait / wait /
+actually / I mean / sorry / hang on / scratch that / or rather …)
+rewrites the utterance to the final value in place before any rule
+or residue check runs, keeping day context for a bare part/hour
+("Thursday morning no afternoon" → "Thursday afternoon",
+"tomorrow at ten no three" → "tomorrow at three") and dropping a
+negation that scoped the rejected value. A strong trailing marker
+with no final value ("Thursday morning no wait") and a bare
+trailing "no" ("book it no") never commit the rejected value;
+"Thursday morning, not afternoon" is not a correction and still
+commits the morning. Case-reference mentions are negated only when
+a cue directly precedes them, so "not 1042, 1043" commits 1043.
+
+**Leak classes closed structurally:** dependency verb + with + any
+party (confirm/verify/check/consult/discuss/clear with …; "with
+you" stays clear), let-me-confirm/check/see, ask-<party>,
+check-my-diary/calendar, get-back; qualifier frames (so to speak /
+as it were / loosely speaking / quote unquote); hypothetical
+frames (were-inversion, up to me/us, given the choice, choice
+would be); epistemic benign-verb frames (I take it / leading take
+it / I make it / I gather / I presume); modal suitability
+(could/would/might/should + suit/work/fit — present "works/suits"
+and "would be perfect" still commit); partial frames (on the
+whole / all in all / in the main); trailing rejection predicates
+extended (is over/done/gone/finished/history/toast/kaput/a goner/
+off the cards, won't fly, doesn't cut it) plus rejection verbs
+(scratch/scrap/forget/ditch/skip <value>), so a distinct stated
+alternative after any of them is picked consistently; third-party
+mediation extended (calling for / on behalf of / in place of a
+named or possessive person, a slot/name for a named person, a
+named person's possessive appointment).
+
+**Benign vocabulary expanded by class** so clear direct speech
+commits: direct-choice verbs (choose/picking/opting for/reserve/
+save/secure/fix/plan/organize/grab/claim/…), affirmation
+adjectives and emotions (cool/amazing/sweet/handy/ideal/
+marvellous/splendid/smashing/…), discourse fillers (alright/
+cheers/ta/erm/basically/listen/…), emphatic idioms (without a
+doubt / hands down / beyond doubt / rest assured), polite modals
+(may/could/can I have/book…, would/could/can you book…), and exact
+clock expressions ("half past ten Thursday" = the 10:30 slot,
+"quarter past nine" = 9:15; any other half/quarter/past time
+clarifies). Affirmation alone ("cool", "sounds amazing",
+"alright") confirms where a yes chip is on offer; a bare first
+name commits where that name is on offer. The residue backstop
+still clarifies everything unexplained. Builder probe
+`scripts/verify-phase8-d15-fixround.mjs` 404/404 (clear speech
+154/154 committed, vs 75% in the D-14 re-QA battery); D-14 probe
+441/441 and D-13 probe 233/233 on the same build. Independent
+re-QA required before any production merge.

@@ -119,11 +119,11 @@ type NegationStrip = {
 const NEG_CUE_SRC =
   "(?:not|dont|do not|doesnt|does not|cant|cannot|can not|wont|will not|isnt|is not|didnt|did not|never)";
 const NEG_VALUE_SRC =
-  "(?:(?:today|tomorrow|thursday|wednesday|monday|tuesday|friday|saturday|sunday)(?: (?:morning|afternoon))?(?: at (?:ten|three|four|10|3|4)(?: (?:am|pm|oclock))?)?|(?:morning|afternoon)|ten thirty|10 30|nine fifteen|9 15|(?:at )?(?:ten|three|four|10|3|4|two|2 00)(?: (?:am|pm|oclock))?|sooner|earlier)";
+  "(?:half past ten|quarter past nine|half ten|(?:today|tomorrow|thursday|wednesday|monday|tuesday|friday|saturday|sunday)(?: (?:morning|afternoon))?(?: at (?:ten|three|four|10|3|4)(?: (?:am|pm|oclock))?)?|(?:morning|afternoon)|ten thirty|10 30|nine fifteen|9 15|(?:at )?(?:ten|three|four|10|3|4|two|2 00)(?: (?:am|pm|oclock))?|sooner|earlier)";
 const NEG_ACTION_SRC =
-  "(?:cancel|book|move|rebook|change|reschedule|confirm|add|call|help|missed|miss|perfect|right|correct|great|yes|yeah|yep|okay|ok|fine|new patient|first visit|check up|maya patel|maya|jordan lee|jordan|sam rivera|sam|person|human|someone|callback)";
+  "(?:cancel|book|move|rebook|change|reschedule|confirm|add|call|help|choose|pick|reserve|grab|claim|missed|miss|perfect|right|correct|great|yes|yeah|yep|okay|ok|fine|new patient|first visit|check up|maya patel|maya|jordan lee|jordan|sam rivera|sam|person|human|someone|callback)";
 const NEG_FILLER_SRC =
-  "(?:please|really|actually|just|in|on|at|the|a|an|to|for|it|that|this|do|make|want|need|like|go|come|have|take|pick|choose|select|set|put|be|available|fit|fits|suit|suits|manage|get|keep|use|try|going|gonna|able|think|know|sure|ever|way|chance|all|any|anything|me|my|us|again|back|about|with|from|into|onto|i|we|you|can|could|will|would|am|is|are|was|were|see|myself|making|doing|getting|coming|attending|seem|seems)";
+  "(?:please|really|actually|just|in|on|at|the|a|an|to|for|it|that|this|do|make|want|need|like|go|come|have|take|pick|choose|select|set|put|be|available|fit|fits|suit|suits|manage|get|keep|use|try|going|gonna|able|think|know|sure|ever|way|chance|all|any|anything|me|my|us|again|back|about|with|from|into|onto|i|we|you|can|could|will|would|am|is|are|was|were|see|myself|making|doing|getting|coming|attending|seem|seems|reserve|save|secure|grab|claim|fix|plan|organize|organise|opt|choosing|picking|opting|reserving|grabbing|claiming)";
 /* D-13 noun mediation: the negated action's object may be a full noun
    phrase — determiner/possessive + adjective + appointment-class OR
    person-class noun ("my daughter", "the appointment") — optionally
@@ -153,9 +153,9 @@ function parseNegatedSpan(span: string): NegatedCombo[] {
       const part = seg.match(/\b(morning|afternoon)\b/)?.[1];
       if (day) combo.day = day;
       if (part) combo.part = part;
-      if (/\bten thirty\b|\b10 30\b/.test(seg)) {
+      if (/\bten thirty\b|\b10 30\b|\bhalf past ten\b|\bhalf ten\b/.test(seg)) {
         combo.day = "thursday"; combo.part = "morning"; combo.hour = 10; combo.slot = "thu-am";
-      } else if (/\bnine fifteen\b|\b9 15\b|\bsooner\b|\bearlier\b/.test(seg)) {
+      } else if (/\bnine fifteen\b|\b9 15\b|\bquarter past nine\b|\bsooner\b|\bearlier\b/.test(seg)) {
         combo.day = "wednesday"; combo.part = "morning"; combo.slot = "wed-am";
       } else if (/\btwo\b|\b2 00\b/.test(seg)) {
         combo.day = "thursday"; combo.part = "afternoon"; combo.slot = "thu-pm";
@@ -191,9 +191,9 @@ function parseNegatedSpan(span: string): NegatedCombo[] {
    shelved, off-limits/out-of-the-question/non-starter/write-off,
    impossible/unavailable/unworkable/impractical/inconvenient. */
 const REJECTION_PRED_SRC =
-  "(?:out|off|impossible|not possible|unavailable|not available|not an option|off the table|off limits|out of the question|a no go|a non starter|non starter|not happening|not going to happen|not on|a no|dead in the water|ruled out|crossed off|crossed out|struck off|a write off|write off|vetoed|rejected|excluded|eliminated|discounted|dismissed|scrapped|shelved|binned|canned|unworkable|infeasible|not feasible|not viable|not doable|impractical|inconvenient|unsuitable|bad|terrible|awful|dead)";
+  "(?:out|off|impossible|not possible|unavailable|not available|not an option|off the table|off limits|out of the question|a no go|a non starter|non starter|not happening|not going to happen|not on|a no|dead in the water|ruled out|crossed off|crossed out|struck off|a write off|write off|vetoed|rejected|excluded|eliminated|discounted|dismissed|scrapped|shelved|binned|canned|unworkable|infeasible|not feasible|not viable|not doable|impractical|inconvenient|unsuitable|bad|terrible|awful|dead|over|done|gone|finished|past|history|toast|kaput|a goner|off the cards|not on the cards|a non runner|non runner|not a runner|a dud|dud|bust|a bust|washout|hopeless|pointless|useless|no use)";
 const PREDICATIVE_NEG_SRC =
-  `(?:(?:is|are|was|were) ${REJECTION_PRED_SRC}|(?:ruled out|crossed off|crossed out|struck off|a write off|off limits|out of the question|dead in the water))`;
+  `(?:(?:is|are|was|were) ${REJECTION_PRED_SRC}|(?:ruled out|crossed off|crossed out|struck off|a write off|off limits|out of the question|dead in the water|toast|kaput|off the cards))`;
 
 /* Source phrases name where a move/counter-offer comes FROM, not
    the target ("move it from Friday to Thursday morning", "Thursday
@@ -215,7 +215,7 @@ function stripNegatedExplicit(text: string): NegationStrip {
     return " ";
   };
   const trailingVerb =
-    "(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available|help|do)?";
+    "(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available|help|do|fly|cut it)?";
   /* D-13 trailing predicative negation: "ten is out", "Thursday
      afternoon is off", "Thursday morning move is impossible", "a
      different time is not an option" — a copula + rejection
@@ -244,6 +244,17 @@ function stripNegatedExplicit(text: string): NegationStrip {
      the alternative ("don't cancel, Thursday morning"; "no cancel,
      Thursday afternoon"). Only the cue+action span is removed. */
   positive = positive.replace(/\b(?:not|dont|do not|no) (cancel|change)\b/g, record);
+  positive = positive.replace(/\s+/g, " ");
+  /* D-15 rejection verbs: "scratch/scrap/forget/ditch/skip <value>"
+     negates that value exactly as a cue does, so a distinct stated
+     alternative after it is picked ("scratch Thursday morning,
+     Thursday afternoon instead") and the rejected value alone
+     clarifies. "Scratch that, Thursday afternoon" is a correction
+     (pronoun object), not a negation of the alternative. */
+  positive = positive.replace(
+    new RegExp(`\\b(?:scratch|scrap|forget|ditch|nix|bin|drop|skip) (?:the )?${NEG_TARGET_SRC}\\b${NEG_OR_SRC}`, "g"),
+    record,
+  );
   positive = positive.replace(/\s+/g, " ");
   /* Pre-negation with verb/filler mediation. */
   positive = positive.replace(
@@ -332,7 +343,7 @@ const DIGIT_WORDS: Record<string, string> = {
    Thursday") and positive idioms ("no doubt", "can't wait") are
    commitments, not hedges, and are stripped before the test. */
 const HEDGE_EXEMPT =
-  /\b(as soon as possible|if possible|if available|if you have it|if you can|if you could|if you dont mind|if you would|when you can|how about|no doubt|without doubt|no question|without question|without fail|come what may|why not|one hundred percent|a hundred percent|hundred percent|sounds like a plan|changed my mind|trust me|believe me|hand on heart|cross my heart|mark my words|final answer|end of story|no ifs or buts|rain or shine|come rain or shine|hell or high water|no matter what|whatever happens|sure thing|you bet|crystal clear|lock it in|sign me up|count me in|put me down|done deal|full stop|bottom line|truth be told|no two ways about it|signed sealed delivered|signed sealed and delivered|done and dusted|you have my word|no problem|not a problem|no worries|cant wait|no complaints|sounds good|sounds great|sounds perfect|sounds fine)\b/g;
+  /\b(as soon as possible|if possible|if available|if you have it|if you can|if you could|if you dont mind|if you would|when you can|how about|no doubt|without doubt|no question|without question|without fail|come what may|why not|one hundred percent|a hundred percent|hundred percent|sounds like a plan|changed my mind|trust me|believe me|hand on heart|cross my heart|mark my words|final answer|end of story|no ifs or buts|rain or shine|come rain or shine|hell or high water|no matter what|whatever happens|sure thing|you bet|crystal clear|lock it in|sign me up|count me in|put me down|done deal|full stop|bottom line|truth be told|no two ways about it|signed sealed delivered|signed sealed and delivered|done and dusted|you have my word|no problem|not a problem|no worries|cant wait|no complaints|sounds good|sounds great|sounds perfect|sounds fine|without a doubt|hands down|beyond doubt|beyond a doubt|for certain|for definite|dead certain|in no uncertain terms|make no mistake|rest assured|take my word|top notch|first class|first rate|no rush|if you please|may i (?:have|book|take|get|reserve|choose|pick|grab|claim|secure|save|fix|plan|organise|organize)|might i (?:have|book|take)|(?:could|can) i (?:have|book|take|get|reserve|choose|pick|grab|claim|secure|save|fix)|(?:would|could|can) you (?:please )?(?:book|put|add|confirm|reserve|schedule|arrange|move))\b/g;
 const HEDGE_CLASS: RegExp[] = [
   /* hedge adverbs / modals / approximators */
   /\b(maybe|perhaps|possibly|probably|likely|might|may|perchance|sort of|kind of|more or less|not sure|dont know|not really|or so|give or take)\b/,
@@ -345,7 +356,7 @@ const HEDGE_CLASS: RegExp[] = [
   /\b(were|had) (i|it|that) to\b/,
   /\b(hinges|hinging|rests|resting|reliant|relies|relying) on\b/,
   /\b(awaiting|waiting on|waiting for) (confirmation|approval|my|the|a|an)\b/,
-  /\b(need|have|got) to check\b|\bcheck with\b|\bask (my|the) (boss|wife|husband|partner|manager|team|daughter|son|mother|father)\b/,
+  /\b(need|have|got) to check\b|\bcheck with (?!you\b|pip\b)|\bask (my|the) (boss|wife|husband|partner|manager|team|daughter|son|mother|father)\b/,
   /* epistemic-verb frames */
   /\b(i|we)( would| d| will)? (say|guess|suppose|reckon|think|believe|suspect|assume|imagine|feel|fear|hope|expect|wonder|bet|dare say)\b/,
   /\b(id|wed) (say|guess|reckon|think|suppose|imagine)\b/,
@@ -384,6 +395,35 @@ const HEDGE_CLASS: RegExp[] = [
   /\b(shooting for|gunning for|cross my fingers|crossing my fingers|crossed fingers|i wish|we wish|praying|i pray|ish|approx|approximately|roughly|ballpark|in the region of|second thoughts|cold feet|rethinking|reconsidering|wavering|dithering|flip flopping|not certain|not convinced|an option|is an option|confirmation|dependent|preference only|just a preference|only a preference|not my call|not up to me|on hold|around then|about then|let you know|get back to you|check back)\b/,
   /\bnot (yet )?(confirmed|agreed|sorted|decided|finalised|finalized)\b/,
   /\b(will|ill) confirm\b|\bconfirm (later|soon|shortly)\b/,
+  /* D-15 dependency frames: a dependency verb + with + any party
+     ("confirm with work", "verify with my boss", "discuss with my
+     partner") is pending someone else, whoever the party is —
+     confirming/checking WITH PIP ("with you") is the commitment
+     itself and stays clear. "Let me confirm/check/see…" and
+     "ask <party>" are the same pending-dependency class. */
+  /\b(confirm|verify|check|consult|discuss|clear) (it |that |this )?with (?!you\b|pip\b)/,
+  /\b(speak|talk) (to|with) (my|the|a|an|work|him|her|them|someone|anyone)\b/,
+  /\blet (me|us) (confirm|verify|check|ask|consult|see|look|think|discuss)\b/,
+  /\bask (my|the|a|an|work|him|her|them|someone|anyone|around)\b/,
+  /\bcheck (my|the) (diary|calendar|schedule|rota|roster)\b|\blook (at|in) (my|the) (diary|calendar|schedule)\b|\b(see|check|verify) if\b/,
+  /\bget back\b|\btouch base\b|\bcheck in with\b/,
+  /* D-15 qualifier frames: the value is offered only loosely */
+  /\b(so to speak|as it were|in a manner of speaking|loosely speaking|broadly speaking|strictly speaking|generally speaking|in quotes|quote unquote|so called)\b/,
+  /* D-15 hypothetical frames: were-inversion, up-to-me, given the
+     choice — the caller describes a preference they do not control */
+  /\bup to (me|us|mine|my|the|you|him|her|them|work|fate|chance)\b/,
+  /\bwere (it|that|this|the choice|i|we)\b|\b(choice|pick|preference) (were|was) mine\b|\b(choice|pick|preference) would be\b|\bgiven (the|a) choice\b|\bin a perfect world\b|\bmine to (choose|decide|pick)\b/,
+  /* D-15 epistemic frames built from benign verbs: "I take it…",
+     leading "take it…", "I make it…" estimate rather than commit
+     ("I'll take it" / "make it Thursday" accept and stay clear) */
+  /\bi take it\b|^\s*take it\b|\bi make it\b|\b(i|we) (gather|presume|understand that|trust that)\b|\bfrom what i (see|tell)\b|\bas i (see|understand) it\b/,
+  /* D-15 modal suitability: could/would/might/should + suit/work/
+     fit is tentative ("Thursday morning could suit"); present
+     "works/suits/fits" commits, and "would be perfect" accepts */
+  /\b(could|would|might|may|should|ought to) (suit|work|fit)\b|\b(could|might) be (ok|okay|fine|good|perfect|great|suitable|convenient)\b/,
+  /* D-15 partial-commitment frames */
+  /\b(on the whole|all in all|in the main|more often than not|as often as not|in large part|to a large extent)\b/,
+  /\bopt(ing|ed)? out\b|\b(plan|intention) is\b/,
 ];
 const LY_OK = new Set([
   "really", "actually", "definitely", "certainly", "absolutely",
@@ -393,7 +433,12 @@ const LY_OK = new Set([
   "readily", "kindly", "eagerly", "firmly", "warmly", "fully",
   "completely", "entirely", "totally", "truly", "please",
   "literally", "honestly", "frankly", "perfectly", "lovely",
-  "shortly", "immediately", "instantly", "wonderfully", "precisely",
+   "shortly", "immediately", "instantly", "wonderfully", "precisely",
+  "basically", "obviously", "simply", "firstly", "secondly",
+  "thirdly", "lastly", "undoubtedly", "unquestionably",
+  "indubitably", "assuredly", "marvellously", "splendidly",
+  "amazingly", "fabulously", "terrifically", "superbly",
+  "delightfully", "pleasantly", "sweetly", "neatly", "handily", "fly",
 ]);
 function hasHedge(text: string): boolean {
   const t = ` ${text.trim().replace(HEDGE_EXEMPT, " ").replace(/\s+/g, " ").trim()} `;
@@ -427,6 +472,16 @@ function hasThirdPartyBooking(text: string): boolean {
     /\b(he|she|they) (needs|need|wants|want|would like|likes|prefers|missed)\b/.test(t) ||
     /* any possessive person mediated with a value/action in the
        same utterance clarifies rather than guessing whose it is */
+    /* D-15 name-beat mediation: calling FOR / on behalf of / in
+       place of a named or possessive person is a third-party
+       caller, never the named caller ("I'm calling for Maya
+       Patel"); a slot/name FOR a named person is theirs, not the
+       caller's; a named person's possessive appointment likewise */
+    /\bon behalf of\b/.test(t) ||
+    /\b(calling|ringing|phoning|speaking|booking|here|asking) (for|in place of|instead of) (maya|jordan|sam|my|his|her|their|our|him|them)\b/.test(t) ||
+    /\b(calling|ringing|speaking) about (maya|jordan|sam|my|his|her|their)\b/.test(t) ||
+    /\bfor (maya patel|jordan lee|sam rivera|maya|jordan|sam)\b/.test(t) ||
+    /\b(maya|patel|jordan|lee|sam|rivera)s (appointment|visit|booking|slot|callback|check up)\b/.test(t) ||
     (new RegExp(`\\b(my|his|her|their|our) ${PERSON_NOUN_SRC}\\b`).test(t) &&
       /\b(thursday|wednesday|today|tomorrow|morning|afternoon|ten|three|four|book|move|cancel|reschedule|rebook|change|call|ring|phone|help|confirm|missed|1042|1043)\b/.test(t))
   );
@@ -454,20 +509,105 @@ function matchCaseReference(spoken: string, choices: Choice[]): Choice | null | 
      -> 1043); anything else clarifies. */
   const text = tokens.join(" ").replace(HEDGE_EXEMPT, " ");
   if (hasHedge(text)) return null;
-  if (/\b(not|dont|do not|never|no|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not)\b/.test(text)) {
-    const asserted = refChoices.filter((c) => {
-      const ref = c.caseRef as string;
-      const last = ref.slice(-1);
-      const word = Object.keys(DIGIT_WORDS).find((k) => DIGIT_WORDS[k] === last);
-      return new RegExp(
-        `\\b(ends in|last digit( is)?|digit is|its|it is) (${last}|${word}|${ref})\\b`,
-      ).test(text);
-    });
-    return asserted.length === 1 && !new RegExp(`\\b(not|dont|do not|never|no|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not) (its |it is )?(${asserted[0]?.caseRef})\\b`).test(text)
-      ? asserted[0]
-      : null;
+  /* D-15: mention-level negation. Each reference mention is negated
+     only when a cue directly precedes it ("not 1042"), so a distinct
+     positively-asserted reference commits however it is phrased —
+     "not 1042, 1043", "1042 not 1043", "not 1042, it ends in
+     three" all pick the asserted reference, never the rejected
+     one. Two positive references, a reference both asserted and
+     negated, or only a negated reference clarifies. */
+  const mentions: { ref: string; negated: boolean }[] = [];
+  const mentionRe =
+    /(1042|1043)|ends in (two|three|2|3)|last digit(?: is)? (two|three|2|3)|digit is (two|three|2|3)|\b(two|three|2|3)\b/g;
+  for (let m = mentionRe.exec(text); m; m = mentionRe.exec(text)) {
+    const raw = m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5];
+    const ref = raw === "1042" || raw === "two" || raw === "2" ? "1042" : "1043";
+    const before = text.slice(Math.max(0, m.index - 16), m.index);
+    mentions.push({ ref, negated: /\b(not|no|never|dont|isnt|doesnt)\s+$/.test(before) });
+  }
+  if (mentions.length > 0) {
+    const positive = [...new Set(mentions.filter((x) => !x.negated).map((x) => x.ref))];
+    const negated = new Set(mentions.filter((x) => x.negated).map((x) => x.ref));
+    if (positive.length === 1 && !negated.has(positive[0]))
+      return refChoices.find((c) => c.caseRef === positive[0]) ?? null;
+    return null;
   }
   return mentioned.length === 1 ? mentioned[0] : null;
+}
+
+
+/* D-15 self-correction: "Thursday morning no afternoon (please)"
+   used to book the REJECTED first value — the bare-"no" stripper
+   removed "no afternoon" as a negated value and the morning
+   committed. A correction pattern (value + marker + value, where
+   the marker is no / no wait / wait / actually / I mean / sorry /
+   hang on / scratch that / or rather …) commits the FINAL value
+   only: the utterance is rewritten to the final value in place,
+   keeping day context for a bare part/hour ("Thursday morning no
+   afternoon" -> "Thursday afternoon", "tomorrow at ten no three"
+   -> "tomorrow at three") and dropping a negation that scoped the
+   rejected value ("not Thursday morning, actually Thursday
+   afternoon" -> "Thursday afternoon"). A strong trailing marker
+   with no final value ("Thursday morning no wait", "book it
+   scratch that") is ambiguous and clarifies — the rejected value
+   is never committed. "Thursday morning, not afternoon" is NOT a
+   correction (not negates the second value) and is untouched, as
+   are leading fillers ("sorry/actually/wait Thursday morning")
+   and "rather than" source phrases. Leading compound markers
+   ("no wait Thursday morning") name the final value directly. */
+const CORRECTION_VALUE_SRC =
+  "(?:(?:today|tomorrow|thursday|wednesday|monday|tuesday|friday|saturday|sunday)(?: (?:morning|afternoon|evening))?(?: at (?:ten thirty|nine fifteen|ten|three|four|two|nine|eleven|twelve|10|3|4|2|9)(?: (?:am|pm|oclock))?)?|ten thirty|10 30|nine fifteen|9 15|half past ten|quarter past nine|1042|1043|maya patel|jordan lee|sam rivera|book it|move it|cancel it|get someone|keep going|new patient|first visit|sooner|earlier|morning|afternoon|evening|ten|three|four|two|nine|eleven|twelve|10|3|4|2|9|maya|jordan|sam|rebook|missed|cancel|yes|yeah|yep)";
+const CORRECTION_MARKER_SRC =
+  "(?:no wait|wait no|no actually|actually no|no sorry|sorry no|i mean|i meant|hang on|hold on|scratch that|strike that|let me rephrase|correction|or rather|actually|sorry|wait|no)";
+function applySelfCorrection(text: string): string | null {
+  let t = text.trim();
+  t = t.replace(
+    /^(no wait|wait no|hang on|hold on|scratch that|strike that|actually no|no actually) /,
+    "",
+  );
+  const re = new RegExp(
+    `\\b(${CORRECTION_VALUE_SRC})(?: please| thanks| (?:my|the|your) (?:appointment|visit|booking|slot)| (?:appointment|visit|booking|slot))? ${CORRECTION_MARKER_SRC}(?: (?:make it|lets do|let us do|do|book|it is|its|i meant|meant|please|i need to|i want to|need to|want to))? (${CORRECTION_VALUE_SRC}|no callback|dont add it|dont call me|no(?= please|$))\\b`,
+  );
+  for (let pass = 0; pass < 3; pass++) {
+    const m = re.exec(t);
+    if (!m) break;
+    const [whole, first, final] = m;
+    let prefix = t.slice(0, m.index);
+    const suffix = t.slice(m.index + whole.length);
+    /* A negation scoping the rejected value must not scope the
+       final one ("don't book Thursday morning, actually Thursday
+       afternoon" -> "Thursday afternoon"). */
+    prefix = prefix.replace(
+      /\b(not|no|dont|do not|never|cant|cannot|wont)( (?:book|move|cancel|do|make|want|need|like|get|take|pick|choose|reserve|grab|claim))?\s*$/,
+      "",
+    );
+    const firstDay = first.match(
+      /^(today|tomorrow|thursday|wednesday|monday|tuesday|friday|saturday|sunday)\b/,
+    )?.[1];
+    let replacement = final;
+    if (firstDay && /^(morning|afternoon|evening)$/.test(final))
+      replacement = `${firstDay} ${final}`;
+    else if (
+      firstDay &&
+      / at /.test(first) &&
+      /^(ten|three|four|two|nine|eleven|twelve|10|3|4|2|9)( (?:am|pm|oclock))?$/.test(final)
+    )
+      replacement = `${firstDay} at ${final}`;
+    t = `${prefix}${replacement}${suffix}`.replace(/\s+/g, " ").trim();
+  }
+  if (
+    new RegExp(`\\b${CORRECTION_VALUE_SRC}\\b.*\\b(no wait|wait no|scratch that|strike that|hang on|hold on|correction)( please)?$`).test(t)
+  )
+    return null;
+  /* A bare trailing "no" rejects the value before it ("book it no",
+     "Thursday morning no", "yes no") — resolve to the final "no",
+     never commit the rejected value. "No problem/doubt/thanks"
+     do not end in bare "no" and are untouched. */
+  if (new RegExp(`\\b${CORRECTION_VALUE_SRC}( please)? no( please)?$`).test(t))
+    return "no";
+  if (new RegExp(`\\b${CORRECTION_VALUE_SRC}( please)? not$`).test(t))
+    return null;
+  return t;
 }
 
 function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
@@ -503,7 +643,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
     const wantsPerson = !negatedPerson &&
       /\b(person|human|someone|get someone|someone on the line)\b/.test(n);
     const bareNo = /^\s*(no|nope|nah)\b/.test(n) && !/\b(no problem|not a problem|no worries|no doubt)\b/.test(n);
-    const yesWord = /\b(no problem|not a problem|no worries|go ahead|lock it in|done deal)\b/.test(n) || /\b(yes|yeah|yep)\b/.test(n) ||
+    const yesWord = /\b(no problem|not a problem|no worries|go ahead|lock it in|done deal|cool|amazing|sweet|neat|handy|ideal|marvellous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|sorted|alright)\b/.test(n) || /\b(yes|yeah|yep)\b/.test(n) ||
       (/\bsure\b/.test(n) && !/\bnot sure\b/.test(n)) ||
       (/\bplease\b/.test(n) && !/\bplease (dont|do not|not)\b/.test(n) && !/\b(dont|do not) please\b/.test(n));
     const clearNegatedPerson =
@@ -559,6 +699,9 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
        "maybe no callback") — and a callback for a third party
        ("call my wife at ten") is never guessed. */
     if (hasHedge(n) || hasThirdPartyBooking(n)) return null;
+    /* D-15 exact clock: callback chips are on the hour, so a
+       half/quarter/past time is a different time — clarify. */
+    if (/\b(half|quarter|past)\b/.test(n)) return null;
     /* D-9 scoped negation: remove negated day/time phrases however
        the negation is phrased — verb/filler-mediated ("don't do
        tomorrow morning", "not in the morning", "can't make it today
@@ -608,7 +751,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
     const ambiguousNegation = !noProblem &&
       /\b(not|dont|do not|doesnt|does not|wont|will not|isnt|is not|didnt|did not|never|nope|nah|cant|cannot|can not|maybe)\b/.test(n);
     const yes = noProblem ||
-      /\b(yes|yeah|yep|sure|works|perfect|ok|okay|fine|great|good|add it|add that|that works|sounds good|lock it in|done deal|sign me up|go ahead)\b/.test(positive);
+      /\b(yes|yeah|yep|sure|works|perfect|ok|okay|fine|great|good|cool|amazing|sweet|neat|handy|ideal|marvellous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|sorted|alright|add it|add that|that works|sounds good|lock it in|done deal|sign me up|go ahead)\b/.test(positive);
     /* Explicit time counter-offer / exact time answer first — before
        any bare-"no" decline and before the yes rules, so "yes but
        tomorrow morning" picks the alternative, not the offer. A
@@ -658,6 +801,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
        clarifies instead of guessing. */
     const text = n.trim();
     if (hasHedge(n) || hasThirdPartyBooking(n)) return null;
+    if (/\b(half|quarter|past)\b/.test(n)) return null;
     if (/\b(didnt|did not) say\b/.test(n)) return null;
     const bookedScene = !!(byTag("callback-confirm") || byTag("callback-change"));
     /* D-9 scoped negation: a cue within three words before the
@@ -687,7 +831,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
     if (explicitNeg(/\b(book|thursday)\b/) && explicitNeg(/\b(help|person|human|someone|something else)\b/)) return null;
     const helpWords = /\b(help|person|human|someone|something else)\b/;
     const bookWords = /\b(book|thursday|ten thirty|10\s*30)\b/;
-    const confirmWords = /\b(yes|yeah|yep|sure|works|confirm|still|perfect|ok|okay|fine|no problem|lock it in|done deal|go ahead)\b/;
+    const confirmWords = /\b(yes|yeah|yep|sure|works|confirm|still|perfect|ok|okay|fine|cool|amazing|sweet|neat|handy|ideal|marvellous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|sorted|alright|no problem|lock it in|done deal|go ahead)\b/;
     const ambiguous = hasHedge(n) || /\b(not perfect|not ok|not okay|not fine)\b/.test(n);
     const changePos = changeWords.test(n) && !neg(changeWords);
     const helpPos = helpWords.test(n) && !neg(helpWords);
@@ -760,8 +904,8 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
       (slot === "thu-pm" && ((c.day === "thursday" && !c.part) || (c.part === "afternoon" && !c.day))) ||
       (slot === "wed-am" && c.day === "wednesday"));
   const positiveSlots = [
-    /\bwednesday\b|\bsooner\b|\bearlier\b|as soon as possible|\b9:?\s*15\b|\bnine fifteen\b/.test(p) ? "wed-am" : null,
-    (/\bthursday\b/.test(p) && /\bmorning\b/.test(p)) || /\b10:?\s*30\b/.test(p) || /\bten thirty\b/.test(p) ? "thu-am" : null,
+    /\bwednesday\b|\bsooner\b|\bearlier\b|as soon as possible|\b9:?\s*15\b|\bnine fifteen\b|\bquarter past nine\b/.test(p) ? "wed-am" : null,
+    (/\bthursday\b/.test(p) && /\bmorning\b/.test(p)) || /\b10:?\s*30\b/.test(p) || /\bten thirty\b/.test(p) || /\bhalf past ten\b/.test(p) || /\bhalf ten\b/.test(p) ? "thu-am" : null,
     (/\bthursday\b/.test(p) && /\bafternoon\b/.test(p)) || /\btwo\b/.test(p) || /\b2:?\s*00\b/.test(p) ? "thu-pm" : null,
   ].filter((x): x is string => x !== null);
   if (positiveSlots.some((slot) => slotRuledOut(slot))) return null;
@@ -783,11 +927,21 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
   /* Two different slot signals with neither negated is ambiguous
      ("Thursday morning or afternoon") — clarify, never guess. */
   const slotSignals = [
-    /\bwednesday\b|\bsooner\b|\bearlier\b|as soon as possible|\b9:?\s*15\b|\bnine fifteen\b/.test(p),
-    (/\bthursday\b/.test(p) && /\bmorning\b/.test(p)) || /\b10:?\s*30\b/.test(p) || /\bten thirty\b/.test(p),
+    /\bwednesday\b|\bsooner\b|\bearlier\b|as soon as possible|\b9:?\s*15\b|\bnine fifteen\b|\bquarter past nine\b/.test(p),
+    (/\bthursday\b/.test(p) && /\bmorning\b/.test(p)) || /\b10:?\s*30\b/.test(p) || /\bten thirty\b/.test(p) || /\bhalf past ten\b/.test(p) || /\bhalf ten\b/.test(p),
     (/\bthursday\b/.test(p) && /\bafternoon\b/.test(p)) || /\btwo\b/.test(p) || /\b2:?\s*00\b/.test(p),
   ].filter(Boolean).length;
   if (slotSignals > 1) return null;
+  /* D-15 exact clock: "half past ten Thursday" is the 10:30 slot
+     and "quarter past nine" the 9:15 slot; any other half/quarter/
+     past time is a different time from every chip — clarify. */
+  if (
+    (bySlot("thu-am") || bySlot("wed-am")) &&
+    /\b(half|quarter|past)\b/.test(
+      p.replace(/\b(half past ten|quarter past nine|half ten)\b/g, " "),
+    )
+  )
+    return null;
   // Slot picks: "Thursday morning" / "Thursday afternoon" / "Wednesday"
   // / "sooner". "Sooner" is the Wednesday slot in every scenario.
   if (
@@ -796,12 +950,13 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
     /\bearlier\b/.test(p) ||
     /as soon as possible/.test(p) ||
     /\b9:?\s*15\b/.test(p) ||
-    /\bnine fifteen\b/.test(p)
+    /\bnine fifteen\b/.test(p) ||
+    /\bquarter past nine\b/.test(p)
   )
     return bySlot("wed-am");
   if (/\bthursday\b/.test(p) && /\bmorning\b/.test(p)) return bySlot("thu-am");
   if (/\bthursday\b/.test(p) && /\bafternoon\b/.test(p)) return bySlot("thu-pm");
-  if (/\b10:?\s*30\b/.test(p) || /\bten thirty\b/.test(p)) return bySlot("thu-am");
+  if (/\b10:?\s*30\b/.test(p) || /\bten thirty\b/.test(p) || /\bhalf past ten\b/.test(p) || /\bhalf ten\b/.test(p)) return bySlot("thu-am");
   if (/\b2:?\s*00\b/.test(p) || /\btwo (o'clock|pm)\b/.test(p) || /\btwo\b/.test(p))
     return bySlot("thu-pm");
   // Confirmation: "yes" / "that's perfect" / "please book it" / "move it".
@@ -823,6 +978,19 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
   if (/\bcancel it\b/.test(p)) return byLabel(/cancel it/) ?? byLabel(/^yes/);
   if (/^(yes|yeah|yep|yup|sure|correct|absolutely)\b/.test(p.trim()))
     return byLabel(/^yes/);
+  /* D-15 clear affirmation alone ("cool", "sounds amazing",
+     "alright thanks") confirms where a yes chip is on offer, and
+     thanks where only thank-you chips are; at beats with neither
+     it carries no value and clarifies. */
+  if (
+    /^(?:(alright|okay|ok)( please| thanks| thank you)?|((alright|okay|ok|yeah|yes|basically|obviously|simply|actually|literally|honestly|frankly) )?(that |thats )?(sounds )?(cool|amazing|sweet|neat|handy|ideal|marvellous|marvelous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|great|perfect|fine|good|sound|sorted|glad|happy|pleased|delighted|thrilled|chuffed|yes|yeah|yep)( please| thanks| thank you)?)$/.test(p.trim())
+  ) {
+    const affirm = byLabel(/^yes/) ??
+      (choices.every((c) => /thank|great/i.test(c.label))
+        ? byLabel(/great/) ?? byLabel(/^thank/)
+        : null);
+    if (affirm) return affirm;
+  }
   // Names. "It's Maya" picks the "It's Maya Patel" chip; a bare name
   // picks the bare-name chip.
   if (/\bit'?s maya\b/.test(p)) return byLabel(/^it'?s maya/) ?? byLabel(/maya patel/);
@@ -831,6 +999,13 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
   if (/\bjordan lee\b/.test(p)) return byLabel(/jordan lee/);
   if (/\bit'?s sam\b/.test(p)) return byLabel(/^it'?s sam/) ?? byLabel(/sam rivera/);
   if (/\bsam rivera\b/.test(p)) return byLabel(/sam rivera/);
+  /* D-15 bare first name where that name is on offer ("Maya",
+     "my name is Maya", "Jordan speaking") — guarded by the chip
+     existing, so a name mentioned at other beats never blocks
+     the slot/intent rules. */
+  if (/\bmaya\b/.test(p) && byLabel(/maya/)) return byLabel(/maya/);
+  if (/\bjordan\b/.test(p) && byLabel(/jordan/)) return byLabel(/jordan/);
+  if (/\bsam\b/.test(p) && byLabel(/sam/)) return byLabel(/sam/);
   // Intents at beat 0 / beat 2. Rebook is checked before "missed":
   // "I need to rebook" contains neither "missed" nor "rebook" in the
   // other chip, but the shared /missed|rebook/ pattern used to return
@@ -905,7 +1080,15 @@ const BENIGN_TOKENS = new Set(
     /* domain nouns / values */
     "appointment appointments visit visits check checkup callback callbacks booking bookings slot slots meeting session person human someone anyone somebody anybody line name reference digit digits number case ending ends end last first second patient new other another different same next early late regular routine existing current upcoming follow usual own whole real true certain confident positive clear free open available possible suitable convenient suit suits suited fit fits time times day days week morning afternoon evening thursday wednesday sooner earlier later soon asap oclock am pm noon midday something anything everything else problem problems worries wait cant doctor dentist nurse clinic team staff reception dental medical " +
     /* names / number words (digits are always benign) */
-    "maya patel jordan lee sam rivera zero oh one two three four five six seven eight nine ten eleven twelve fifteen thirty hundred"
+    "maya patel jordan lee sam rivera zero oh one two three four five six seven eight nine ten eleven twelve fifteen thirty hundred " +
+    /* D-15 benign expansion, by class — direct-choice verbs,
+       affirmation adjectives/emotions, discourse fillers, polite
+       words, exact-clock words, rejection verbs (explained, like
+       ruled/crossed), and -ly affirmations whitelisted in LY_OK.
+       None can carry uncertainty, negation, or dependency; hedge
+       frames built from them (opt out, plan is, check my diary,
+       ask <party>) are guarded in HEDGE_CLASS. */
+    "choose choosing chose picking opt opting opts reserve reserved reserving save saved saving secure secured securing fix fixed fixing plan planned planning organize organised organized organise arranging grab grabbed grabbing claim claimed claiming elect elected settle settling finalize finalise finalized finalised locking holding sticking attend attending attends arrive arriving show turn stick mark marked note noted ink inked nail nailed snap snapped scoop bag bagged nab diary calendar cool amazing sweet neat handy ideal marvellous marvelous splendid smashing fabulous terrific superb delightful pleasant cracking ace magic glad happy pleased delighted thrilled chuffed alright cheers ta erm listen aha mhm hmm mm huh anyway anyhow besides righto okey dokey aye obliged appreciated appreciate grateful pleasure honest fair enough thing things ticket tickets spot voila job crack forward onward onwards thatll stuff half past quarter ask asked asking scratch scratched scrap scrapped forget forgot ditch ditched nix nixed bin binned drop dropped roger copy affirmative opening openings consultation reception reminder basically obviously simply firstly secondly thirdly lastly undoubtedly unquestionably indubitably assuredly marvellously splendidly amazingly fabulously terrifically superbly delightfully pleasantly sweetly neatly handily"
   ).split(" "),
 );
 function residueTokens(spoken: string, choices: Choice[]): string[] {
@@ -929,9 +1112,13 @@ function residueTokens(spoken: string, choices: Choice[]): string[] {
 }
 
 export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice | null {
-  const match = matchSpeechInner(spoken, choices);
+  /* D-15: self-corrections resolve to the final value before any
+     rule or residue check runs; an ambiguous correction clarifies. */
+  const corrected = applySelfCorrection(normSpeech(spoken));
+  if (corrected === null) return null;
+  const match = matchSpeechInner(corrected, choices);
   if (!match) return null;
-  return residueTokens(spoken, choices).length === 0 ? match : null;
+  return residueTokens(corrected, choices).length === 0 ? match : null;
 }
 
 /* ---------- On-device voice diagnostics ----------
