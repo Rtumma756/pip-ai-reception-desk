@@ -377,3 +377,23 @@ still resolves). Builder probe
 `scripts/verify-phase8-d11-fixround.mjs` 244/244, D-10 probe
 244/244, build clean, lint 0 errors. Independent re-QA required
 before any production merge.
+
+## 13. D-12 fix round (Dec 11, 2026)
+
+Independent D-11 re-QA (`docs/QA-REPORT-PHASE8-D11-INDEPENDENT.md`,
+CONDITIONAL SHIP) found D-11 25/27 — the two "in for a …" phrases
+still committed — plus D-12: hedge synonyms beyond the list
+(tentatively/provisionally/hypothetically/conceivably/in theory/
+presumably/apparently/seems like/I reckon), possessive/adjective
+noun mediation ("don't move my appointment to Thursday afternoon",
+"don't book me any/early appointment …"), trailing stacked nouns.
+Fix in `app/voice.tsx`: structural hedge guard `hasHedge` — phrase
+lexicon plus any unrecognised -ly adverbial clarifies at every beat
+(clear/emphatic -ly words whitelisted: really, definitely,
+certainly, exactly, only, early, family, …); stacked prepositions
+("in for a …"), possessive/determiner/adjective object noun phrases
+in the negated target; stacked trailing nouns; callback-scene
+trailing stacked nouns. Builder probe
+`scripts/verify-phase8-d12-fixround.mjs` 244/244, D-11 probe
+244/244, build clean, lint 0 errors. Independent re-QA required
+before any production merge.

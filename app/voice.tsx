@@ -125,7 +125,7 @@ const NEG_ACTION_SRC =
 const NEG_FILLER_SRC =
   "(?:please|really|actually|just|in|on|at|the|a|an|to|for|it|that|this|do|make|want|need|like|go|come|have|take|pick|choose|select|set|put|be|available|fit|fits|suit|suits|manage|get|keep|use|try|going|gonna|able|think|know|sure|ever|way|chance|all|any|anything|me|my|us|again|back|about|with|from|into|onto)";
 const NEG_TARGET_SRC =
-  `(?:${NEG_ACTION_SRC} (?:me|us|him|her|them|it|that|this)? ?(?:in|for|to|on|at)? ?(?:a|an|the)? ?(?:appointment|check up|checkup|callback|call|visit|slot|booking|meeting|session)? ?(?:in|for|to|on|at)? ?(?:for|to|on|at)? ?${NEG_VALUE_SRC}|${NEG_VALUE_SRC}|${NEG_ACTION_SRC})`;
+  `(?:${NEG_ACTION_SRC} (?:me|us|him|her|them|it|that|this|my|your|his|their|our)? ?(?:in|for|to|on|at)? ?(?:in|for|to|on|at)? ?(?:a|an|the|any|my|your|his|her|their|our)? ?(?:early|late|new|next|first|follow up|regular|routine)? ?(?:appointment|check up|checkup|callback|call|visit|slot|booking|meeting|session)? ?(?:in|for|to|on|at)? ?(?:for|to|on|at)? ?${NEG_VALUE_SRC}|${NEG_VALUE_SRC}|${NEG_ACTION_SRC})`;
 const NEG_OR_SRC = `(?: (?:or|nor) ${NEG_TARGET_SRC})*`;
 
 function parseNegatedSpan(span: string): NegatedCombo[] {
@@ -181,7 +181,7 @@ function stripNegatedExplicit(text: string): NegationStrip {
      alternative ("today at three doesn't work, tomorrow at ten"). */
   positive = positive.replace(
     new RegExp(
-      `\\b(?:${NEG_ACTION_SRC} (?:me|us|him|her|them|it|that|this)? ?(?:in|for|to|on|at)? ?(?:a|an|the)? ?(?:appointment|check up|checkup|callback|call|visit|slot|booking|meeting|session)? ?(?:in|for|to|on|at)? ?)?${NEG_VALUE_SRC} ?(?:move|appointment|slot|booking|callback|call|visit)? ?(?:is|are|was|were)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?${trailingVerb}\\b${NEG_OR_SRC}`,
+      `\\b(?:${NEG_ACTION_SRC} (?:me|us|him|her|them|it|that|this|my|your|his|their|our)? ?(?:in|for|to|on|at)? ?(?:in|for|to|on|at)? ?(?:a|an|the|any|my|your|his|her|their|our)? ?(?:early|late|new|next|first|follow up|regular|routine)? ?(?:appointment|check up|checkup|callback|call|visit|slot|booking|meeting|session)? ?(?:in|for|to|on|at)? ?)?${NEG_VALUE_SRC} ?(?:(?:move|appointment|slot|booking|callback|call|visit) ?){0,3}(?:is|are|was|were)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?${trailingVerb}\\b${NEG_OR_SRC}`,
       "g",
     ),
     record,
@@ -195,7 +195,7 @@ function stripNegatedExplicit(text: string): NegationStrip {
   );
   positive = positive.replace(
     new RegExp(
-      `\\b(?:${NEG_ACTION_SRC} (?:me|us|him|her|them|it|that|this)? ?(?:in|for|to|on|at)? ?(?:a|an|the)? ?(?:appointment|check up|checkup|callback|call|visit|slot|booking|meeting|session)? ?(?:in|for|to|on|at)? ?)?${NEG_VALUE_SRC} ?(?:move|appointment|slot|booking|callback|call|visit)? ?(?:is|are|was|were)? ?(?:impossible|bad|terrible|awful)\\b${NEG_OR_SRC}`,
+      `\\b(?:${NEG_ACTION_SRC} (?:me|us|him|her|them|it|that|this|my|your|his|their|our)? ?(?:in|for|to|on|at)? ?(?:in|for|to|on|at)? ?(?:a|an|the|any|my|your|his|her|their|our)? ?(?:early|late|new|next|first|follow up|regular|routine)? ?(?:appointment|check up|checkup|callback|call|visit|slot|booking|meeting|session)? ?(?:in|for|to|on|at)? ?)?${NEG_VALUE_SRC} ?(?:(?:move|appointment|slot|booking|callback|call|visit) ?){0,3}(?:is|are|was|were)? ?(?:impossible|bad|terrible|awful)\\b${NEG_OR_SRC}`,
       "g",
     ),
     record,
@@ -262,6 +262,24 @@ const DIGIT_WORDS: Record<string, string> = {
    BOTH candidates, or neither, is a no-match: the matcher never
    guesses a reference. Returns undefined when these choices are not
    reference choices (the caller then runs the normal rules). */
+/* D-12 structural hedge guard: a hedged utterance clarifies at
+   every beat instead of committing. Beyond the phrase lexicon, any
+   unrecognised -ly adverbial (tentatively, provisionally,
+   hypothetically, conceivably, presumably, apparently, ...) is
+   treated as a hedge — synonym lists kept leaking. Clear/emphatic
+   -ly words are whitelisted. */
+const HEDGE_PHRASE =
+  /\b(maybe|perhaps|possibly|probably|likely|might|may|sort of|kind of|i guess|i suppose|i think|i reckon|hopefully|in theory|in principle|seems like|looks like|more or less|not sure|dont know|not really)\b/;
+const LY_OK = new Set([
+  "really", "actually", "definitely", "certainly", "absolutely",
+  "exactly", "finally", "clearly", "only", "early", "family",
+  "apply", "reply", "daily", "weekly", "monthly", "friendly",
+]);
+function hasHedge(text: string): boolean {
+  if (HEDGE_PHRASE.test(text)) return true;
+  return text.split(/\s+/).some((w) => /^[a-z]+ly$/.test(w) && !LY_OK.has(w));
+}
+
 function matchCaseReference(spoken: string, choices: Choice[]): Choice | null | undefined {
   const refChoices = choices.filter((c) => c.caseRef);
   if (refChoices.length === 0) return undefined;
@@ -283,7 +301,7 @@ function matchCaseReference(spoken: string, choices: Choice[]): Choice | null | 
      asserted reference after it counts ("not 1042, it ends in three"
      -> 1043); anything else clarifies. */
   const text = tokens.join(" ");
-  if (/\b(maybe|perhaps|possibly|probably|likely|might|may|sort of|kind of|i guess|i suppose|i think|hopefully|not sure|dont know|not really)\b/.test(text)) return null;
+  if (hasHedge(text)) return null;
   if (/\b(not|dont|do not|never|no|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not)\b/.test(text)) {
     const asserted = refChoices.filter((c) => {
       const ref = c.caseRef as string;
@@ -337,7 +355,7 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
       /\b(dont|do not|cant|cannot|can not|wont|will not|never)( \w+){0,3} \b(person|human|someone|anyone)\b/.test(nNeg) ||
       /\bno (person|human|someone|anyone)\b/.test(nNeg) ||
       /\b(dont|do not|cant|cannot|can not|wont|will not) (need|want|get)\b/.test(nNeg);
-    if (/\b(maybe|perhaps|possibly|probably|likely|might|may|sort of|kind of|i guess|i suppose|i think|hopefully|not sure|dont know|not really)\b/.test(n) && !keepGoing && !clearNegatedPerson)
+    if (hasHedge(n) && !clearNegatedPerson)
       return null;
     if (/\b(didnt|did not) say\b/.test(n) || /\b(isnt|is not) (a )?(person|human|someone) better\b/.test(n))
       return null;
@@ -439,7 +457,7 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
          guess a chip. A contrast-marked counter-offer and positive
          idioms ("no problem", "can't wait") are exempt. */
       const contrast = /\b(instead|but|rather)\b/.test(n);
-      if (/\b(maybe|perhaps|possibly|probably|likely|might|may|sort of|kind of|i guess|i suppose|i think|hopefully|not sure|dont know|not really)\b/.test(n)) return null;
+      if (hasHedge(n)) return null;
       if (strip.hasNegation && !strip.removed && !contrast && !NEGATION_IDIOM.test(n)) return null;
       const hits = [agree, alt].filter((c) => consistent(c));
       return hits.length === 1 ? hits[0] : null;
@@ -476,7 +494,7 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
        (book vs help) is not exhaustive, so a bare negation there
        clarifies instead of guessing. */
     const text = n.trim();
-    if (/\b(maybe|perhaps|possibly|probably|likely|might|may|sort of|kind of|i guess|i suppose|i think|hopefully|not sure|dont know|not really)\b/.test(n)) return null;
+    if (hasHedge(n)) return null;
     if (/\b(didnt|did not) say\b/.test(n)) return null;
     const bookedScene = !!(byTag("callback-confirm") || byTag("callback-change"));
     /* D-9 scoped negation: a cue within three words before the
@@ -489,7 +507,7 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
     const neg = (re: RegExp) =>
       new RegExp(`\\b(dont|do not|not|never|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not)( \\w+){0,3} ${re.source}`).test(n) ||
       new RegExp(`\\bno ${re.source}`).test(n) ||
-      new RegExp(`${re.source} (?:is|are)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available|help)?\\b`).test(n);
+      new RegExp(`${re.source} ?(?:(?:move|appointment|slot|booking|callback|call|visit) ?){0,2}(?:is|are)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available|help)?\\b`).test(n);
     const changeWords = /\b(different time|another time|different|change|reschedule)\b/;
     /* D-11: contradictory double negation ("don't change it, don't
        confirm it") clarifies instead of resolving to either chip. */
@@ -502,7 +520,7 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
     const helpWords = /\b(help|person|human|someone|something else)\b/;
     const bookWords = /\b(book|thursday|ten thirty|10\s*30)\b/;
     const confirmWords = /\b(yes|yeah|yep|sure|works|confirm|still|perfect|ok|okay|fine|no problem)\b/;
-    const ambiguous = /\b(maybe|perhaps|possibly|probably|likely|might|may|sort of|kind of|i guess|i suppose|i think|hopefully|not sure|dont know|not really|not perfect|not ok|not okay|not fine)\b/.test(n);
+    const ambiguous = hasHedge(n) || /\b(not perfect|not ok|not okay|not fine)\b/.test(n);
     const changePos = changeWords.test(n) && !neg(changeWords);
     const helpPos = helpWords.test(n) && !neg(helpWords);
     const bookPos = bookWords.test(n) && !neg(bookWords);
@@ -563,7 +581,7 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
   const hasNegation = strip.hasNegation;
   const p = ` ${strip.positive} `;
   const contrast = /\b(instead|but|rather)\b/.test(n);
-  if (/\b(maybe|perhaps|possibly|probably|likely|might|may|sort of|kind of|i guess|i suppose|i think|hopefully|not sure|dont know|not really)\b/.test(n)) return null;
+  if (hasHedge(n)) return null;
   if (hasNegation && !strip.removed && !contrast && !NEGATION_IDIOM.test(n)) return null;
   const negatedActions = new Set(strip.negated.flatMap((c) => c.actions));
   const slotRuledOut = (slot: string): boolean =>
