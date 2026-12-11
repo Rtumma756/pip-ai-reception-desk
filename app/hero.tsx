@@ -111,18 +111,45 @@ const SAMPLE_CARDS: ActivityCard[] = [
   { key: "sample-transfer", kind: "transfer", title: "Call Transferred", detail: "To human agent (with context)" },
 ];
 
-/* Stage order within one ticket, so the newest event of the newest
-   ticket leads the stack. */
+/* Newest event first, by when each event actually happened — a late
+   approval or callback completion on an older ticket must surface
+   above newer tickets' earlier events (independent QA D1). Event
+   times come from the ticket timeline and the stamped fields
+   (createdAt / reviewUpdatedAt / callbackCompletedAt); the old
+   ticket-index + stage order survives only as the tiebreak for
+   same-moment events (one filing stamps several cards at once) and
+   for legacy tickets that carry no timestamp at all. */
+function eventTime(...candidates: (string | undefined)[]): number | null {
+  let best: number | null = null;
+  for (const c of candidates) {
+    if (!c) continue;
+    const ms = Date.parse(c);
+    if (Number.isFinite(ms) && (best === null || ms > best)) best = ms;
+  }
+  return best;
+}
+
+function timelineTime(t: SavedTicket, ...types: string[]): string | undefined {
+  let best: string | undefined;
+  for (const e of t.timeline ?? []) {
+    if (!types.includes(e.type) || !e.at) continue;
+    if (!best || Date.parse(e.at) > Date.parse(best)) best = e.at;
+  }
+  return best;
+}
+
 export function deriveActivity(tickets: SavedTicket[]): ActivityCard[] {
-  const events: (ActivityCard & { seq: number })[] = [];
+  const events: (ActivityCard & { seq: number; at: number | null })[] = [];
   tickets.forEach((t, i) => {
     const base = i * 10;
     events.push({
       key: `${t.id}-answered`, kind: "call", seq: base,
+      at: eventTime(timelineTime(t, "inbound") ?? t.createdAt),
       title: "Call Answered", detail: `${t.caller} · ${t.id}`,
     });
     events.push({
       key: `${t.id}-request`, kind: "request", seq: base + 1,
+      at: eventTime(timelineTime(t, "ticket-created") ?? t.createdAt),
       title: "Service Request Created", detail: `${t.id} · ${t.need}`,
     });
     const booked =
@@ -131,36 +158,72 @@ export function deriveActivity(tickets: SavedTicket[]): ActivityCard[] {
     if (booked) {
       events.push({
         key: `${t.id}-booked`, kind: "booked", seq: base + 2,
+        at: eventTime(
+          timelineTime(t, "slot-booked", "slot-adjusted") ?? t.createdAt,
+        ),
         title: "Appointment Booked", detail: t.slot,
       });
     }
     if (t.callbackAt) {
       events.push({
         key: `${t.id}-callback`, kind: "callback", seq: base + 3,
+        /* callbackAt is a slot label ("Tomorrow at …"), not a stamp —
+           the scheduling moment lives on the timeline. */
+        at: eventTime(
+          timelineTime(
+            t,
+            "callback-scheduled",
+            "callback-agreed-in-call",
+            "callback-adjusted",
+          ) ?? t.createdAt,
+        ),
         title: "Callback Scheduled", detail: torontoTime(t.callbackAt),
       });
     }
     if (t.needsHuman || (t.timeline ?? []).some((e) => e.type === "human-handoff")) {
       events.push({
         key: `${t.id}-transfer`, kind: "transfer", seq: base + 4,
+        /* The handoff event is stamped in choose(), a few ms before
+           the filing that stamps createdAt — floor it at createdAt so
+           a first-filing handoff still leads its own ticket's cards
+           (stage tiebreak) instead of trailing them by milliseconds. */
+        at: eventTime(
+          timelineTime(t, "human-handoff", "needs-human"),
+          t.createdAt,
+        ),
         title: "Call Transferred", detail: "To human agent (with context)",
       });
     }
     if (t.callbackCompletedAt) {
       events.push({
         key: `${t.id}-callback-done`, kind: "callback", seq: base + 5,
+        at: eventTime(t.callbackCompletedAt, timelineTime(t, "callback-completed")),
         title: "Callback Completed", detail: `${t.caller} · ${t.id}`,
       });
     }
     if (t.reviewState === "Approved") {
       events.push({
         key: `${t.id}-approved`, kind: "approved", seq: base + 6,
+        /* reviewUpdatedAt is stamped on every approval (a re-approval
+           after an adjust may not add a timeline event — appendTimeline
+           dedupes by detail — so take the later of the two). */
+        at: eventTime(
+          t.reviewUpdatedAt,
+          timelineTime(t, "slot-approved"),
+          t.reviewUpdatedAt || timelineTime(t, "slot-approved")
+            ? undefined
+            : t.updatedAt,
+        ),
         title: "Review Approved", detail: `${t.id} · slot approved by staff`,
       });
     }
   });
   return events
-    .sort((a, b) => b.seq - a.seq)
+    .sort((a, b) => {
+      if (a.at !== null && b.at !== null && a.at !== b.at) return b.at - a.at;
+      if ((a.at === null) !== (b.at === null)) return a.at === null ? 1 : -1;
+      return b.seq - a.seq;
+    })
     .slice(0, 4)
     .map(({ key, kind, title, detail }) => ({ key, kind, title, detail }));
 }

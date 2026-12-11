@@ -177,7 +177,11 @@ button { font: inherit; cursor: pointer; }
   padding: 14px 6px 2px;
 }
 .mascot-caption strong { font-size: 15px; }
-.mascot-caption span { color: var(--muted); font-size: 13px; }
+/* Scoped to the caption text block: a bare `.mascot-caption span`
+   also matched the .state-pill and overrode its white text with
+   muted on the gradient (~1.0:1, independent QA D2). */
+.mascot-caption div span { color: var(--muted); font-size: 13px; }
+.mascot-caption .state-pill { color: #ffffff; }
 .state-pill {
   flex: none; background: var(--teal); color: #ffffff;
   font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
@@ -203,6 +207,9 @@ button { font: inherit; cursor: pointer; }
 .state-btn[aria-pressed="true"] .dot { background: var(--teal); }
 .state-btn b { display: block; font-size: 15px; margin-bottom: 4px; }
 .state-btn small { font-size: 12px; line-height: 1.45; display: block; color: var(--muted); }
+/* Selected mood sits on the ice tint, where muted is 4.29:1 — darken
+   the sublabel there to ~5.4:1 (independent QA D3). */
+.state-btn[aria-pressed="true"] small { color: #4c6076; }
 .state-line {
   margin-top: 20px; background: var(--navy-800); border: 1px solid var(--line);
   border-radius: var(--radius-sm); padding: 18px 20px;
