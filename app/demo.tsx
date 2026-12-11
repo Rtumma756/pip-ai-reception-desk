@@ -263,11 +263,17 @@ export default function DemoCall({
   onStateChange,
   onFlowStep,
   onProfileName,
+  onTicketsChange,
+  onSpeakingChange,
 }: {
   onStateChange: (i: number) => void;
   onFlowStep: (i: number) => void;
   /* Phase 4: the business name, for the hero note in page.tsx. */
   onProfileName?: (name: string) => void;
+  /* Rebrand §4: the ticket store, mirrored to the hero activity cards. */
+  onTicketsChange?: (tickets: SavedTicket[]) => void;
+  /* Rebrand §3: PIP speaking state, for the mascot voice-wave badge. */
+  onSpeakingChange?: (speaking: boolean) => void;
 }) {
   const [started, setStarted] = useState(false);
   const [declined, setDeclined] = useState(false);
@@ -466,6 +472,13 @@ export default function DemoCall({
     window.__pipExportJson = () => ticketsToJson(tickets);
     window.__pipTickets = () => tickets;
   }, [tickets]);
+  /* Rebrand: mirror store + speaking state to the hero (page.tsx). */
+  useEffect(() => {
+    onTicketsChange?.(tickets);
+  }, [tickets, onTicketsChange]);
+  useEffect(() => {
+    onSpeakingChange?.(speaking);
+  }, [speaking, onSpeakingChange]);
 
 
 
@@ -2061,6 +2074,16 @@ export default function DemoCall({
           Call history, ticket counts, export, and the business profile —
           all from the same ticket list as the inbox above. */}
       <Dashboard
+        liveCall={
+          started && beat < scenario.beats.length - 1 && handoff !== "done"
+            ? {
+                caller: scenario.caller,
+                need: liveTicketRecord?.need ?? scenario.name,
+                elapsedSecs: elapsed,
+                ticketId,
+              }
+            : null
+        }
         tickets={tickets}
         profile={profile}
         onProfileSave={handleProfileSave}

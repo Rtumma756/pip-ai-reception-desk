@@ -26,11 +26,11 @@ type TourStep = {
 function ArtPhone() {
   return (
     <svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
-      <circle cx="60" cy="60" r="46" fill="none" stroke="#5eead4" strokeWidth="4" />
-      <circle cx="60" cy="60" r="34" fill="none" stroke="#5eead4" strokeWidth="2" opacity="0.45" />
+      <circle cx="60" cy="60" r="46" fill="none" stroke="#1668e3" strokeWidth="4" />
+      <circle cx="60" cy="60" r="34" fill="none" stroke="#1668e3" strokeWidth="2" opacity="0.45" />
       <path
         d="M46 44c4-3 8-3 10 1l3 6c1 2 0 5-2 6l-3 2c2 6 7 11 13 13l2-3c1-2 4-3 6-2l6 3c4 2 4 6 1 10-2 3-5 5-9 5-16 0-30-14-30-30 0-4 1-8 3-11z"
-        fill="#5eead4"
+        fill="#1668e3"
       />
     </svg>
   );
@@ -39,12 +39,12 @@ function ArtPhone() {
 function ArtTicket() {
   return (
     <svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
-      <rect x="22" y="42" width="76" height="36" rx="8" fill="#5eead4" />
-      <circle cx="42" cy="60" r="6" fill="#0b1226" />
-      <line x1="56" y1="52" x2="88" y2="52" stroke="#0b1226" strokeWidth="4" strokeLinecap="round" />
-      <line x1="56" y1="62" x2="80" y2="62" stroke="#0b1226" strokeWidth="4" strokeLinecap="round" />
-      <line x1="56" y1="72" x2="88" y2="72" stroke="#0b1226" strokeWidth="4" strokeLinecap="round" />
-      <path d="M60 30l4 8 8 1-6 6 2 8-8-4-8 4 2-8-6-6 8-1z" fill="#6ee7b7" />
+      <rect x="22" y="42" width="76" height="36" rx="8" fill="#1668e3" />
+      <circle cx="42" cy="60" r="6" fill="#ffffff" />
+      <line x1="56" y1="52" x2="88" y2="52" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
+      <line x1="56" y1="62" x2="80" y2="62" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
+      <line x1="56" y1="72" x2="88" y2="72" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" />
+      <path d="M60 30l4 8 8 1-6 6 2 8-8-4-8 4 2-8-6-6 8-1z" fill="#6d4bd8" />
     </svg>
   );
 }
@@ -52,12 +52,12 @@ function ArtTicket() {
 function ArtInbox() {
   return (
     <svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
-      <rect x="24" y="30" width="72" height="60" rx="10" fill="none" stroke="#5eead4" strokeWidth="4" />
-      <line x1="38" y1="48" x2="82" y2="48" stroke="#5eead4" strokeWidth="4" strokeLinecap="round" />
-      <line x1="38" y1="62" x2="82" y2="62" stroke="#5eead4" strokeWidth="4" strokeLinecap="round" opacity="0.6" />
-      <line x1="38" y1="76" x2="64" y2="76" stroke="#5eead4" strokeWidth="4" strokeLinecap="round" opacity="0.6" />
-      <circle cx="84" cy="78" r="12" fill="#5eead4" />
-      <path d="M79 78l3.5 3.5L89 74" fill="none" stroke="#0b1226" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="24" y="30" width="72" height="60" rx="10" fill="none" stroke="#1668e3" strokeWidth="4" />
+      <line x1="38" y1="48" x2="82" y2="48" stroke="#1668e3" strokeWidth="4" strokeLinecap="round" />
+      <line x1="38" y1="62" x2="82" y2="62" stroke="#1668e3" strokeWidth="4" strokeLinecap="round" opacity="0.6" />
+      <line x1="38" y1="76" x2="64" y2="76" stroke="#1668e3" strokeWidth="4" strokeLinecap="round" opacity="0.6" />
+      <circle cx="84" cy="78" r="12" fill="#1668e3" />
+      <path d="M79 78l3.5 3.5L89 74" fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

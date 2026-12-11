@@ -677,7 +677,7 @@ export function ProfileSettings({
       <h4>Business profile</h4>
       <p className="tickets-sub">
         The name shows in the demo header and the hero; hours and services
-        show here on the dashboard. Saved in this browser only.
+        show here in the Command Center. Saved in this browser only.
       </p>
       <div className="profile-form">
         <label className="field">
@@ -719,7 +719,7 @@ export function ProfileSettings({
         </button>
         {saved ? (
           <span className="save-note" role="status">
-            Saved — the demo header and dashboard now show &ldquo;{profile.name}
+            Saved — the demo header and Command Center now show &ldquo;{profile.name}
             &rdquo;.
           </span>
         ) : null}
@@ -734,6 +734,13 @@ export function ProfileSettings({
    profile settings. Every figure derives from the same ticket list as
    the inbox — no second ledger. Empty state first: with no calls the
    stats read 0 and the history says where calls come from. */
+export type LiveCallInfo = {
+  caller: string;
+  need: string;
+  elapsedSecs: number;
+  ticketId: string;
+};
+
 export function Dashboard({
   tickets,
   profile,
@@ -741,6 +748,7 @@ export function Dashboard({
   onSelectTicket,
   onSimulateCallback,
   searchResetKey,
+  liveCall,
 }: {
   tickets: SavedTicket[];
   profile: BusinessProfile;
@@ -753,6 +761,8 @@ export function Dashboard({
      dashboard search clears with the tickets, so a stale query never
      filters an empty list. */
   searchResetKey?: number;
+  /* Rebrand §5: the in-progress simulated call, for Live Conversations. */
+  liveCall?: LiveCallInfo | null;
 }) {
   const [query, setQuery] = useState("");
   /* Phase 5: "Clear saved tickets" clears the dashboard search too.
@@ -775,30 +785,98 @@ export function Dashboard({
      the sentence period only when the hours text does not end in one. */
   const hoursText = profile.hours || "Hours not set";
   const hoursPeriod = hoursText.endsWith(".") ? "" : ".";
-  const stats: { label: string; value: number }[] = [
-    { label: "Total calls", value: countFor("All") },
-    { label: "Open", value: countFor("Open") },
-    { label: "Scheduled", value: countFor("Scheduled") },
-    { label: "Resolved", value: countFor("Resolved") },
-    { label: "Cancelled", value: countFor("Cancelled") },
-  ];
+  /* ---------- Command Center figures (rebrand §5) ----------
+     Every figure derives from the ticket store; an empty store shows
+     real zeroes or an honest dash, never a sample percentage.
+     AI Resolved % denominator: completed tickets (Resolved +
+     Cancelled); numerator: completed with no human handoff
+     (needsHuman flag or a human-handoff timeline event). */
+  /* "Today" is read after mount — the prerender must not bake a date
+     in (and Next flags new Date() during prerender). Tickets also
+     load after mount, so figures settle together. */
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    queueMicrotask(() => setNow(new Date()));
+  }, []);
+  const todayKey = now?.toDateString();
+  const callsToday = tickets.filter(
+    (t) => t.createdAt && new Date(t.createdAt).toDateString() === todayKey,
+  ).length;
+  const completed = tickets.filter((t) =>
+    ["Resolved", "Cancelled"].includes(ticketBucket(t.status)),
+  );
+  const aiResolved = completed.filter(
+    (t) =>
+      !t.needsHuman &&
+      !(t.timeline ?? []).some((e) => e.type === "human-handoff"),
+  ).length;
+  const aiResolvedPct =
+    completed.length === 0
+      ? "—"
+      : `${Math.round((aiResolved / completed.length) * 100)}%`;
+  const appointments = tickets.filter(
+    (t) =>
+      t.slot && t.slot !== "—" && !t.slot.startsWith("Cancelled") &&
+      ticketBucket(t.status) !== "Cancelled",
+  ).length;
+  const needsHumanCount = tickets.filter((t) => t.needsHuman).length;
+  const unapprovedCount = tickets.filter(
+    (t) =>
+      ticketBucket(t.status) !== "Cancelled" &&
+      (t.reviewState ?? "New") !== "Approved",
+  ).length;
+  const attention = tickets.filter(
+    (t) =>
+      ticketBucket(t.status) === "Open" ||
+      t.needsHuman ||
+      (ticketBucket(t.status) !== "Cancelled" &&
+        (t.reviewState ?? "New") !== "Approved"),
+  ).length;
+  /* Call Activity: tickets filed per day, last 7 days, from store
+     timestamps. Tickets without a filed time are not charted. */
+  const chartDays = Array.from({ length: 7 }, (_, i) => {
+    const d = now ? new Date(now) : new Date(0);
+    d.setDate(d.getDate() - (6 - i));
+    const key = d.toDateString();
+    return {
+      label: d.toLocaleDateString("en-US", { weekday: "short" }),
+      full: d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" }),
+      count: tickets.filter(
+        (t) => t.createdAt && new Date(t.createdAt).toDateString() === key,
+      ).length,
+    };
+  });
+  const chartMax = Math.max(1, ...chartDays.map((d) => d.count));
+  const recentTickets = [...tickets].reverse().slice(0, 3);
+  const fmtElapsed = (secs: number) =>
+    `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
 
   return (
     <section
       className="dashboard"
       id="dashboard"
-      aria-label="Business dashboard — call history, ticket counts, and practice profile"
+      aria-label="Command Center — front desk and contact center at a glance (simulated demo data)"
     >
       <div className="tickets-head">
         <div>
-          <p className="eyebrow">Business dashboard</p>
-          <h3>The business side, at a glance.</h3>
+          <p className="eyebrow">Command Center · Simulated</p>
+          <h3>Command Center</h3>
+          <p className="tickets-sub" style={{ marginBottom: 8 }}>
+            Your front desk and contact center at a glance.
+          </p>
           <p className="tickets-sub">
             {profile.name} · {hoursText}
             {hoursPeriod} Every call that filed a ticket in this browser,
             newest first. Simulated demo data, no real calls.
           </p>
         </div>
+        <span
+          className="ai-online-pill"
+          title="Simulated demo — no real phone line is live"
+          aria-label="Simulated — AI online in this demo; no real phone line is live"
+        >
+          <i aria-hidden="true" /> Simulated — AI online
+        </span>
         <div className="export-row">
           <button
             type="button"
@@ -829,13 +907,136 @@ export function Dashboard({
         </div>
       </div>
 
-      <div className="stat-grid" role="group" aria-label="Ticket counts">
-        {stats.map((s) => (
-          <div key={s.label} className="stat-card">
-            <span className="stat-num">{s.value}</span>
-            <span className="stat-label">{s.label}</span>
-          </div>
-        ))}
+      <div className="stat-grid cc-stats" role="group" aria-label="Command Center figures from the ticket store">
+        <div className="stat-card">
+          <span className="stat-num">{callsToday}</span>
+          <span className="stat-label">Calls Today</span>
+          <span className="stat-sub">{countFor("All")} total in this browser</span>
+        </div>
+        <div
+          className="stat-card"
+          title="Completed tickets (Resolved + Cancelled) finished without a human handoff, divided by all completed tickets. A dash means none completed yet."
+        >
+          <span className="stat-num">{aiResolvedPct}</span>
+          <span className="stat-label">AI Resolved</span>
+          <span className="stat-sub">
+            {completed.length === 0
+              ? "No completed calls yet"
+              : `${aiResolved} of ${completed.length} completed, without human help`}
+          </span>
+        </div>
+        <div className="stat-card">
+          <span className="stat-num">{appointments}</span>
+          <span className="stat-label">Appointments</span>
+          <span className="stat-sub">{countFor("Scheduled")} scheduled · {countFor("Resolved")} resolved</span>
+        </div>
+        <div className="stat-card attention">
+          <span className="stat-num">{attention}</span>
+          <span className="stat-label">Needs Attention</span>
+          <span className="stat-sub">
+            {needsHumanCount} high priority (needs human) · {countFor("Open")} open ·{" "}
+            {unapprovedCount} not yet approved
+          </span>
+        </div>
+      </div>
+      <p className="tickets-sub" style={{ marginBottom: 20 }}>
+        Ticket counts — Total {countFor("All")} · Open {countFor("Open")} ·
+        Scheduled {countFor("Scheduled")} · Resolved {countFor("Resolved")} ·
+        Cancelled {countFor("Cancelled")}. All figures come from the tickets
+        filed in this browser; simulated demo data only.
+      </p>
+
+      <div className="cc-grid">
+        <div className="cc-panel">
+          <h4>Live Conversations{liveCall ? " (1 live)" : ""}</h4>
+          <p className="cc-sub">
+            {liveCall
+              ? "The simulated call in progress, then the most recent tickets."
+              : "No call in progress — the most recent tickets are below. Answer a call above to see one live here."}
+          </p>
+          {!liveCall && recentTickets.length === 0 ? (
+            <p className="cc-empty">
+              No conversations yet — answer a call above and it will appear
+              here while it happens.
+            </p>
+          ) : (
+            <ul className="live-conv-list">
+              {liveCall ? (
+                <li>
+                  <button
+                    type="button"
+                    className="live-conv"
+                    onClick={() => onSelectTicket(liveCall.ticketId)}
+                    aria-label={`Open live ticket ${liveCall.ticketId} for ${liveCall.caller}`}
+                  >
+                    <span className="caller-avatar" aria-hidden="true">
+                      {liveCall.caller.split(" ").map((w) => w[0]).slice(0, 2).join("")}
+                    </span>
+                    <span className="live-conv-main">
+                      <b>{liveCall.caller}</b>
+                      <small>{liveCall.need} · {liveCall.ticketId}</small>
+                    </span>
+                    <span className="live-pill">Live · {fmtElapsed(liveCall.elapsedSecs)}</span>
+                  </button>
+                </li>
+              ) : null}
+              {recentTickets
+                .filter((t) => !liveCall || t.id !== liveCall.ticketId)
+                .map((t) => (
+                  <li key={t.id}>
+                    <button
+                      type="button"
+                      className="live-conv"
+                      onClick={() => onSelectTicket(t.id)}
+                      aria-label={`Open ticket ${t.id} for ${t.caller}`}
+                    >
+                      <span className="caller-avatar" aria-hidden="true">
+                        {t.caller.split(" ").map((w) => w[0]).slice(0, 2).join("")}
+                      </span>
+                      <span className="live-conv-main">
+                        <b>{t.caller}</b>
+                        <small>
+                          {t.need} · {t.id} · filed {fmtTicketTime(t.createdAt)}
+                          {t.needsHuman ? " · Needs human" : ""}
+                        </small>
+                      </span>
+                      <span className="ticket-status">{t.status}</span>
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="cc-panel">
+          <h4>Call Activity</h4>
+          <p className="cc-sub">Tickets filed per day, last 7 days (simulated demo).</p>
+          {tickets.length === 0 ? (
+            <p className="cc-empty">
+              No activity yet — each call you answer files a ticket, and its
+              day lights up here.
+            </p>
+          ) : (
+            <>
+              <div className="call-chart" aria-hidden="true">
+                {chartDays.map((d) => (
+                  <div className="chart-col" key={d.full}>
+                    <span className="chart-count">{d.count}</span>
+                    <div
+                      className={`chart-bar${d.count === 0 ? " zero" : ""}`}
+                      style={{ height: `${Math.max(4, (d.count / chartMax) * 78)}px` }}
+                    />
+                    <span className="chart-day">{d.label}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="sr-only">
+                Call activity, tickets filed per day:{" "}
+                {chartDays.map((d) => `${d.full}: ${d.count}`).join("; ")}.
+              </p>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="practice-line" aria-label="Practice services">

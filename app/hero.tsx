@@ -1,0 +1,556 @@
+"use client";
+
+/* ---------- Rebrand hero (docs/REBRAND.md §1, §3, §4, §6) ----------
+   Premium layered SVG mascot (zero bundle cost — the §3 decision and
+   its measurements are in docs/QA-REPORT-REBRAND.md), floating live
+   activity cards derived from the ticket store, industries strip and
+   feature row. Honesty rules: industries are labelled examples, the
+   activity stack is labelled sample until real demo events exist,
+   and nothing here claims pricing, trial, login or phone capture. */
+
+import { torontoTime, type SavedTicket } from "./business";
+
+export const STATE_NAMES_HERO = [
+  "Warm",
+  "Empathetic",
+  "Curious",
+  "Calm",
+  "Reassuring",
+  "Delighted",
+] as const;
+
+export function PipMark({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M3 12h2l2-6 3 12 3-9 2 3h6"
+        stroke="#ffffff"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M4 12.5l5 5L20 6.5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function ActivityIcon({ kind }: { kind: ActivityKind }) {
+  const common = {
+    width: 20,
+    height: 20,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    "aria-hidden": true,
+  } as const;
+  const stroke = {
+    stroke: "currentColor",
+    strokeWidth: 2,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+  } as const;
+  switch (kind) {
+    case "call":
+      return (
+        <svg {...common}><path {...stroke} d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" /></svg>
+      );
+    case "booked":
+      return (
+        <svg {...common}><rect {...stroke} x="3" y="5" width="18" height="16" rx="3" /><path {...stroke} d="M3 10h18M8 3v4M16 3v4M9 16l2 2 4-4" /></svg>
+      );
+    case "request":
+      return (
+        <svg {...common}><path {...stroke} d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 1 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 1 0 0-4z" /><path {...stroke} d="M13 6v2M13 11v2M13 16v2" /></svg>
+      );
+    case "transfer":
+      return (
+        <svg {...common}><circle {...stroke} cx="9" cy="8" r="3.5" /><path {...stroke} d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.5a3.5 3.5 0 0 1 0 6M18.5 14.8c1.7.8 2.8 2.6 2.8 5.2" /></svg>
+      );
+    case "callback":
+      return (
+        <svg {...common}><path {...stroke} d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5" /><path {...stroke} d="M12 8v4l3 2" /></svg>
+      );
+    case "approved":
+      return (
+        <svg {...common}><path {...stroke} d="M12 3l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6z" /><path {...stroke} d="M9 12l2 2 4-4" /></svg>
+      );
+  }
+}
+
+/* ---------- floating activity cards (§4) ----------
+   Derived from the ticket store only — the single source of truth.
+   Seeded samples below are display-only and are never written into
+   the store; the first real event replaces them and drops the label.
+   Clearing tickets (or ?fresh=1) empties the store, so the stack
+   falls back to the labelled sample on its own. */
+export type ActivityKind =
+  | "call"
+  | "booked"
+  | "request"
+  | "transfer"
+  | "callback"
+  | "approved";
+
+export type ActivityCard = {
+  key: string;
+  kind: ActivityKind;
+  title: string;
+  detail: string;
+};
+
+const SAMPLE_CARDS: ActivityCard[] = [
+  { key: "sample-call", kind: "call", title: "Call Answered", detail: "New customer inquiry" },
+  { key: "sample-booked", kind: "booked", title: "Appointment Booked", detail: "Mon at 10:00 a.m." },
+  { key: "sample-request", kind: "request", title: "Service Request Created", detail: "Example ticket · Service request" },
+  { key: "sample-transfer", kind: "transfer", title: "Call Transferred", detail: "To human agent (with context)" },
+];
+
+/* Stage order within one ticket, so the newest event of the newest
+   ticket leads the stack. */
+export function deriveActivity(tickets: SavedTicket[]): ActivityCard[] {
+  const events: (ActivityCard & { seq: number })[] = [];
+  tickets.forEach((t, i) => {
+    const base = i * 10;
+    events.push({
+      key: `${t.id}-answered`, kind: "call", seq: base,
+      title: "Call Answered", detail: `${t.caller} · ${t.id}`,
+    });
+    events.push({
+      key: `${t.id}-request`, kind: "request", seq: base + 1,
+      title: "Service Request Created", detail: `${t.id} · ${t.need}`,
+    });
+    const booked =
+      t.slot && t.slot !== "—" && !t.slot.startsWith("Cancelled") &&
+      t.status !== "Cancelled";
+    if (booked) {
+      events.push({
+        key: `${t.id}-booked`, kind: "booked", seq: base + 2,
+        title: "Appointment Booked", detail: t.slot,
+      });
+    }
+    if (t.callbackAt) {
+      events.push({
+        key: `${t.id}-callback`, kind: "callback", seq: base + 3,
+        title: "Callback Scheduled", detail: torontoTime(t.callbackAt),
+      });
+    }
+    if (t.needsHuman || (t.timeline ?? []).some((e) => e.type === "human-handoff")) {
+      events.push({
+        key: `${t.id}-transfer`, kind: "transfer", seq: base + 4,
+        title: "Call Transferred", detail: "To human agent (with context)",
+      });
+    }
+    if (t.callbackCompletedAt) {
+      events.push({
+        key: `${t.id}-callback-done`, kind: "callback", seq: base + 5,
+        title: "Callback Completed", detail: `${t.caller} · ${t.id}`,
+      });
+    }
+    if (t.reviewState === "Approved") {
+      events.push({
+        key: `${t.id}-approved`, kind: "approved", seq: base + 6,
+        title: "Review Approved", detail: `${t.id} · slot approved by staff`,
+      });
+    }
+  });
+  return events
+    .sort((a, b) => b.seq - a.seq)
+    .slice(0, 4)
+    .map(({ key, kind, title, detail }) => ({ key, kind, title, detail }));
+}
+
+export function ActivityStack({ tickets }: { tickets: SavedTicket[] }) {
+  const real = deriveActivity(tickets);
+  const sample = real.length === 0;
+  const cards = sample ? SAMPLE_CARDS : real;
+  return (
+    <div className="activity-stack" aria-label="Live activity from the demo">
+      <p className="activity-label">
+        {sample ? "Sample activity — simulated" : "Live activity — simulated demo"}
+      </p>
+      {cards.map((c) => (
+        <div className="activity-card" key={c.key}>
+          <span className="activity-icon"><ActivityIcon kind={c.kind} /></span>
+          <span className="activity-main">
+            <b>{c.title}</b>
+            <small>{c.detail}</small>
+          </span>
+          <span className="activity-check" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="10" fill="currentColor" opacity="0.16" />
+              <path d="M8 12.5l2.6 2.6L16.5 9" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- the receptionist (§3): premium layered SVG ----------
+   White shell, dark visor, glowing crescent eyes, headset with mic,
+   voice-wave chest badge (animates only while PIP is speaking — real
+   state from the demo), idle float + blink, wave on Delighted. The
+   six moods are distinct visor expressions driven by the same
+   onStateChange index the demo already emits. */
+function Eyes({ state }: { state: number }) {
+  const eye = "#8fd0ff";
+  const glow = { filter: "drop-shadow(0 0 5px rgba(96,180,255,0.95))" } as const;
+  const arc = (cx: number, flip = false) => (
+    <path
+      d={flip ? `M ${cx - 17} 118 Q ${cx} 134 ${cx + 17} 118` : `M ${cx - 17} 122 Q ${cx} 104 ${cx + 17} 122`}
+      fill="none" stroke={eye} strokeWidth="8" strokeLinecap="round" style={glow}
+    />
+  );
+  switch (state) {
+    case 1: /* Empathetic — soft, lowered, caring */
+      return (
+        <g className="mascot-eyes">
+          <path d="M 96 112 Q 112 124 128 116" fill="none" stroke={eye} strokeWidth="8" strokeLinecap="round" style={glow} />
+          <path d="M 172 116 Q 188 124 204 112" fill="none" stroke={eye} strokeWidth="8" strokeLinecap="round" style={glow} />
+        </g>
+      );
+    case 2: /* Curious — one wide eye, one raised arc */
+      return (
+        <g className="mascot-eyes">
+          <circle cx="112" cy="116" r="11" fill={eye} style={glow} />
+          {arc(188)}
+        </g>
+      );
+    case 3: /* Calm — serene closed arcs */
+      return (
+        <g className="mascot-eyes">
+          {arc(112, true)}
+          {arc(188, true)}
+        </g>
+      );
+    case 4: /* Reassuring — confident wink */
+      return (
+        <g className="mascot-eyes">
+          {arc(112)}
+          <path d="M 171 118 Q 188 126 205 118" fill="none" stroke={eye} strokeWidth="8" strokeLinecap="round" style={glow} />
+        </g>
+      );
+    case 5: /* Delighted — big happy crescents */
+      return (
+        <g className="mascot-eyes">
+          <path d="M 92 124 Q 112 100 132 124" fill="none" stroke={eye} strokeWidth="9" strokeLinecap="round" style={glow} />
+          <path d="M 168 124 Q 188 100 208 124" fill="none" stroke={eye} strokeWidth="9" strokeLinecap="round" style={glow} />
+        </g>
+      );
+    default: /* Warm — welcoming crescents */
+      return (
+        <g className="mascot-eyes">
+          {arc(112)}
+          {arc(188)}
+        </g>
+      );
+  }
+}
+
+function Mouth({ state }: { state: number }) {
+  const c = "#8fd0ff";
+  const glow = { filter: "drop-shadow(0 0 4px rgba(96,180,255,0.9))" } as const;
+  if (state === 2)
+    return <circle cx="150" cy="152" r="8" fill="none" stroke={c} strokeWidth="6" style={glow} />;
+  if (state === 1)
+    return <path d="M 134 154 Q 150 163 166 154" fill="none" stroke={c} strokeWidth="6" strokeLinecap="round" style={glow} />;
+  if (state === 3)
+    return <path d="M 136 152 Q 150 159 164 152" fill="none" stroke={c} strokeWidth="6" strokeLinecap="round" style={glow} />;
+  if (state === 5)
+    return (
+      <path d="M 128 146 Q 150 172 172 146 Q 150 158 128 146 Z" fill={c} style={glow} />
+    );
+  return <path d="M 130 148 Q 150 166 170 148" fill="none" stroke={c} strokeWidth="7" strokeLinecap="round" style={glow} />;
+}
+
+export function Mascot({ state, speaking }: { state: number; speaking: boolean }) {
+  const name = STATE_NAMES_HERO[state] ?? "Warm";
+  return (
+    <svg
+      className="mascot-svg"
+      viewBox="0 0 300 310"
+      role="img"
+      aria-label={`PIP, the AI receptionist robot, in its ${name} mood`}
+    >
+      <defs>
+        <linearGradient id="pip-shell" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="100%" stopColor="#dbe9fb" />
+        </linearGradient>
+        <linearGradient id="pip-visor" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#1b2f52" />
+          <stop offset="100%" stopColor="#0b1b33" />
+        </linearGradient>
+        <linearGradient id="pip-accent" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#1668e3" />
+          <stop offset="100%" stopColor="#6d4bd8" />
+        </linearGradient>
+        <radialGradient id="pip-cheek" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0%" stopColor="#f9a8c9" stopOpacity="0.75" />
+          <stop offset="100%" stopColor="#f9a8c9" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+
+      {/* sparkles */}
+      <g fill="#6d4bd8" opacity="0.75" aria-hidden="true">
+        <path d="M38 62l3.5 9 9 3.5-9 3.5L38 87l-3.5-9-9-3.5 9-3.5z" />
+        <path d="M262 44l2.6 6.6 6.6 2.6-6.6 2.6L262 62.4l-2.6-6.6-6.6-2.6 6.6-2.6z" fill="#1668e3" />
+        <circle cx="252" cy="96" r="4" fill="#1668e3" opacity="0.6" />
+        <circle cx="46" cy="118" r="4" opacity="0.55" />
+      </g>
+
+      {/* left arm (resting) */}
+      <path d="M84 226 Q 52 240 50 272" fill="none" stroke="url(#pip-shell)" strokeWidth="26" strokeLinecap="round" />
+      <path d="M84 226 Q 52 240 50 272" fill="none" stroke="#bcd4f4" strokeWidth="26" strokeLinecap="round" opacity="0.75" />
+      <circle cx="50" cy="276" r="14" fill="url(#pip-shell)" stroke="#c3d5ee" strokeWidth="2" />
+
+      {/* right arm (raised; waves on Delighted) */}
+      <g className={`mascot-arm-wave${state === 5 ? " waving" : ""}`}>
+        <path d="M216 222 Q 252 206 260 168" fill="none" stroke="url(#pip-shell)" strokeWidth="26" strokeLinecap="round" />
+        <path d="M216 222 Q 252 206 260 168" fill="none" stroke="#bcd4f4" strokeWidth="26" strokeLinecap="round" opacity="0.75" />
+        <circle cx="262" cy="160" r="15" fill="url(#pip-shell)" stroke="#c3d5ee" strokeWidth="2" />
+        <path d="M252 146 q-3-12 4-16 M264 144 q0-13 8-15 M274 150 q5-11 12-10" fill="none" stroke="#c3d5ee" strokeWidth="5" strokeLinecap="round" />
+      </g>
+
+      {/* torso */}
+      <path d="M88 300 L96 232 Q 98 208 124 202 L176 202 Q 202 208 204 232 L212 300 Z" fill="url(#pip-shell)" stroke="#c3d5ee" strokeWidth="2" />
+      <path d="M118 202 Q 150 222 182 202 L178 216 Q 150 232 122 216 Z" fill="url(#pip-accent)" opacity="0.9" />
+      {/* voice-wave chest badge — animates only while speaking */}
+      <g className={`mascot-badge${speaking ? " speaking" : ""}`}>
+        <rect x="118" y="240" width="64" height="42" rx="14" fill="url(#pip-accent)" />
+        <g className="mascot-badge-bars" fill="#ffffff">
+          <rect x="130" y="254" width="5" height="14" rx="2.5" style={{ "--h": 0.6 } as React.CSSProperties} />
+          <rect x="140" y="249" width="5" height="24" rx="2.5" style={{ "--h": 1 } as React.CSSProperties} />
+          <rect x="150" y="252" width="5" height="18" rx="2.5" style={{ "--h": 0.8 } as React.CSSProperties} />
+          <rect x="160" y="247" width="5" height="28" rx="2.5" style={{ "--h": 1 } as React.CSSProperties} />
+          <rect x="170" y="255" width="5" height="12" rx="2.5" style={{ "--h": 0.55 } as React.CSSProperties} />
+        </g>
+      </g>
+
+      {/* head shell */}
+      <rect x="58" y="38" width="184" height="164" rx="76" fill="url(#pip-shell)" stroke="#c3d5ee" strokeWidth="2" />
+      <ellipse cx="112" cy="66" rx="44" ry="16" fill="#ffffff" opacity="0.85" />
+      {/* visor */}
+      <rect x="76" y="72" width="148" height="104" rx="52" fill="url(#pip-visor)" />
+      <ellipse cx="118" cy="92" rx="34" ry="12" fill="#ffffff" opacity="0.14" />
+      <Eyes state={state} />
+      <Mouth state={state} />
+      <ellipse cx="94" cy="148" rx="14" ry="9" fill="url(#pip-cheek)" />
+      <ellipse cx="206" cy="148" rx="14" ry="9" fill="url(#pip-cheek)" />
+
+      {/* headset */}
+      <path d="M62 116 Q 60 30 150 26 Q 240 30 238 116" fill="none" stroke="url(#pip-accent)" strokeWidth="13" strokeLinecap="round" />
+      <rect x="44" y="104" width="30" height="56" rx="15" fill="url(#pip-accent)" />
+      <rect x="226" y="104" width="30" height="56" rx="15" fill="url(#pip-accent)" />
+      <circle cx="59" cy="132" r="7" fill="#ffffff" opacity="0.85" />
+      <circle cx="241" cy="132" r="7" fill="#ffffff" opacity="0.85" />
+      {/* mic boom */}
+      <path d="M238 156 Q 232 190 196 194" fill="none" stroke="#33475f" strokeWidth="7" strokeLinecap="round" />
+      <rect x="176" y="186" width="26" height="15" rx="7.5" fill="#33475f" transform="rotate(-8 189 193)" />
+      <circle cx="183" cy="193" r="3" fill="#8fd0ff" />
+    </svg>
+  );
+}
+
+const CHECKS = [
+  "24/7 call answering",
+  "Bookings & scheduling",
+  "Service & support",
+  "Human handoff when needed",
+  "Every callback tied to its ticket",
+  "Built for any service business",
+];
+
+export function Hero({
+  state,
+  speaking,
+  tickets,
+  practiceName,
+  onTour,
+}: {
+  state: number;
+  speaking: boolean;
+  tickets: SavedTicket[];
+  practiceName: string;
+  onTour: () => void;
+}) {
+  const stateName = STATE_NAMES_HERO[state] ?? "Warm";
+  return (
+    <section className="hero">
+      <div className="wrap hero-grid">
+        <div className="fade-in">
+          <p className="eyebrow-pill">
+            <span aria-hidden="true">✦</span> The AI Front Desk &amp; Contact
+            Center Platform <span className="sim-tag">Simulated demo</span>
+          </p>
+          <h1>
+            Your AI Receptionist. Your Complete{" "}
+            <span className="accent">Business Operations.</span>
+          </h1>
+          <p className="lede">
+            From the first hello to the final resolution, PIP answers calls,
+            books appointments, helps customers, manages requests and keeps
+            your business moving around the clock.
+          </p>
+          <ul className="hero-checks">
+            {CHECKS.map((c) => (
+              <li key={c}>
+                <CheckIcon /> {c}
+              </li>
+            ))}
+          </ul>
+          <div className="hero-ctas">
+            <a className="btn btn-primary" href="#demo">
+              Try the live demo
+            </a>
+            <button type="button" className="btn btn-ghost" onClick={onTour}>
+              See how it works
+            </button>
+          </div>
+          <p className="hero-tagline">
+            Every conversation. Every customer. Taken care of.
+          </p>
+          <p className="hero-note">
+            Simulated demo for {practiceName} — no real calls, synthetic data
+            only. Always free.
+          </p>
+        </div>
+
+        <div className="hero-stage fade-in">
+          <div className="mascot-stage">
+            <div className="mascot-halo" aria-hidden="true" />
+            <div className="mascot-float">
+              <Mascot state={state} speaking={speaking} />
+            </div>
+            <p className="speech-bubble">
+              <b>Hi! I&rsquo;m PIP.</b> I answer calls, help your customers and
+              keep your business running smoothly, 24/7.
+            </p>
+            <div className="mascot-state-row">
+              <span className="who">
+                <strong>PIP</strong> / Receptionist
+              </span>
+              <span className="state-pill" aria-live="polite">
+                {stateName}
+              </span>
+            </div>
+          </div>
+          <ActivityStack tickets={tickets} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- industries (§6): labelled examples, never customers ---------- */
+const INDUSTRIES = [
+  { name: "HealthPlus", sub: "Clinic", icon: "M12 4v16M4 12h16" },
+  { name: "Rivermere", sub: "Law Group", icon: "M12 4v13M6 20h12M12 6L6 8m6-2l6 2M6 8l-2.5 5a3.6 3.6 0 0 0 5 0zM18 8l-2.5 5a3.6 3.6 0 0 0 5 0z" },
+  { name: "Summit", sub: "Real Estate", icon: "M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5" },
+  { name: "Oakwood", sub: "Hotel", icon: "M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6M3 18h18M3 21v-3m18 3v-3M6 10V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3" },
+];
+
+export function Industries() {
+  return (
+    <section className="industries" id="industries" aria-label="Example industries">
+      <div className="wrap">
+        <h2>Built for service businesses like</h2>
+        <div className="industry-row">
+          {INDUSTRIES.map((i) => (
+            <div className="industry-card" key={i.name}>
+              <span className="activity-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                  <path d={i.icon} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <span>
+                <b>{i.name}</b>
+                <small>{i.sub}</small>
+              </span>
+            </div>
+          ))}
+        </div>
+        <p className="industries-note">
+          Example businesses — PIP adapts to yours in settings, in the Command
+          Center below.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- feature row (§6): every tile links to its proof ---------- */
+const FEATURES = [
+  {
+    title: "Answer & Route Calls",
+    body: "24/7 AI receptionist — warm on hello, empathetic when something went wrong.",
+    href: "#demo",
+    go: "Try the live demo",
+    icon: "M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z",
+  },
+  {
+    title: "Book & Manage Appointments",
+    body: "Slots, callbacks and reminders — every callback tied to its ticket.",
+    href: "#demo",
+    go: "See a booking",
+    icon: "M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 11h18M8 4v4M16 4v4",
+  },
+  {
+    title: "Support & Service",
+    body: "Create, track and resolve requests in the tickets inbox.",
+    href: "#tickets",
+    go: "Open the inbox",
+    icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.5a3.5 3.5 0 0 1 0 6M18.5 14.8c1.7.8 2.8 2.6 2.8 5.2",
+  },
+  {
+    title: "Automate Workflows",
+    body: "From inquiry to resolution — intake, ticket, schedule, callback, outcome.",
+    href: "#how-it-works",
+    go: "How it works",
+    icon: "M13 2L4 14h6l-1 8 9-12h-6z",
+  },
+  {
+    title: "Gain Real Insights",
+    body: "Calls, customers and performance in the Command Center — real demo figures, honestly labelled.",
+    href: "#dashboard",
+    go: "Open Command Center",
+    icon: "M5 20V10M12 20V4M19 20v-8",
+  },
+  {
+    title: "Built for Your Industry",
+    body: "Templates and best practices for clinics, law firms, hotels and more.",
+    href: "#industries",
+    go: "See examples",
+    icon: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5",
+  },
+];
+
+export function Features() {
+  return (
+    <section className="features" id="features" aria-label="What PIP does">
+      <div className="wrap">
+        <div className="feature-row">
+          {FEATURES.map((f) => (
+            <a className="feature-tile" href={f.href} key={f.title}>
+              <span className="activity-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                  <path d={f.icon} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <h3>{f.title}</h3>
+              <p>{f.body}</p>
+              <span className="feature-go">{f.go} →</span>
+            </a>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

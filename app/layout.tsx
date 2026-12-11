@@ -2,17 +2,17 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "PIP — AI Reception Desk",
+  title: "PIP — AI Front Desk & Contact Center",
   description:
-    "One business number. Every callback tied to its ticket. PIP answers, listens, and books the new slot — simulated demo, synthetic data only.",
+    "Your AI receptionist. Your complete business operations. PIP answers calls, books appointments and manages requests — simulated demo, synthetic data only, always free.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en">
-      {/* Phase 5 fix round: ?fresh=1 clears stored tickets; dashboard
-          subtitle single period. Marker for deploy verification. */}
-      <body data-pip-build="phase5-fix1">{children}</body>
+      {/* Rebrand (Dec 11, 2026): white/ice-blue system, hero mascot +
+          activity cards, Command Center. Marker for deploy verification. */}
+      <body data-pip-build="rebrand-wholesome">{children}</body>
     </html>
   );
 }

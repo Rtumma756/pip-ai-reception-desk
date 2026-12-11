@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import DemoCall from "./demo";
-import { DEFAULT_PROFILE } from "./business";
+import { DEFAULT_PROFILE, type SavedTicket } from "./business";
+import { Features, Hero, Industries, PipMark } from "./hero";
 import { TOUR_SEEN_KEY, TourOverlay } from "./tour";
 
 /* The two concept GIFs live in public/ in the repo. They are served from the
@@ -53,20 +54,6 @@ const STATES = [
 
 const FLOW = ["Incoming", "AI intake", "Ticket", "Schedule", "Callback", "Outcome"];
 
-function PipMark({ size = 20 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M3 12h2l2-6 3 12 3-9 2 3h6"
-        stroke="#06231d"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function useGifFallback(poster: string) {
   // Ref callback: swaps a failed GIF to its local poster. A plain onError
   // prop is not enough — if the GIF errors before React hydrates, the error
@@ -95,6 +82,12 @@ export default function Home() {
      closed on server and first client render alike, so no hydration
      mismatch; the effect opens it after mount. */
   const [tourOpen, setTourOpen] = useState(false);
+  /* Rebrand: hero activity cards mirror the demo ticket store, and the
+     mascot badge mirrors PIP's speaking state. */
+  const [heroTickets, setHeroTickets] = useState<SavedTicket[]>([]);
+  const [pipSpeaking, setPipSpeaking] = useState(false);
+  const handleTickets = useCallback((t: SavedTicket[]) => setHeroTickets(t), []);
+  const handleSpeaking = useCallback((v: boolean) => setPipSpeaking(v), []);
   useEffect(() => {
     queueMicrotask(() => {
       try {
@@ -116,100 +109,56 @@ export default function Home() {
 
   return (
     <>
-      {/* O-1 (first load): preload the hero mascot poster at highest priority
-          so it paints before the 613 KB GIF finishes — the hero is never a
-          blank dark box on first load. (React 19 hoists this to <head>.) */}
-      <link rel="preload" as="image" href="/pip-mascot-poster.png" fetchPriority="high" />
+      {/* Rebrand: the hero mascot is inline SVG — it paints instantly,
+          no poster preload needed. The concept GIF lives in the moods
+          strip below with its poster fallback (O-1 preserved there). */}
       {/* ---------- sticky nav ---------- */}
       <header className="nav">
         <div className="nav-inner">
-          <a className="brand" href="#top" aria-label="PIP — AI Reception Desk, back to top">
+          <a className="brand" href="#top" aria-label="PIP — AI Front Desk and Contact Center, back to top">
             <span className="brand-mark">
               <PipMark />
             </span>
-            PIP <small>AI RECEPTION DESK</small>
+            <span className="brand-text">
+              PIP <small>AI FRONT DESK &amp; CONTACT CENTER</small>
+            </span>
           </a>
           <nav className="nav-links" aria-label="Sections">
             <a href="#how-it-works">How it works</a>
             <a href="#states">PIP&rsquo;s moods</a>
-            <a href="#demo">See it in action</a>
+            <a href="#demo">Live demo</a>
             <a href="#tickets">Tickets</a>
-            <a href="#dashboard">Dashboard</a>
+            <a href="#dashboard">Command Center</a>
           </nav>
           <a className="btn btn-primary btn-sm nav-cta" href="#demo">
-            Try the demo
+            Try the live demo
           </a>
         </div>
       </header>
 
       <main id="top">
-        {/* ---------- hero ---------- */}
-        <section className="hero">
-          <div className="wrap hero-grid">
-            <div className="fade-in">
-              <p className="eyebrow">Incoming call</p>
-              <h1>
-                A missed appointment.
-                <br />
-                An <span className="accent">incoming call.</span>
-              </h1>
-              <p className="lede">
-                One business number. Every callback tied to its ticket. PIP answers,
-                listens, books the new slot — and nothing falls through the cracks.
-              </p>
-              <div className="hero-ctas">
-                <a className="btn btn-primary" href="#demo">
-                  Try the demo
-                </a>
-                <a className="btn btn-ghost" href="#how-it-works">
-                  How it works
-                </a>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => setTourOpen(true)}
-                >
-                  Take the tour
-                </button>
-              </div>
-              <p className="hero-note">
-                Simulated demo for {practiceName} — no real calls, synthetic
-                data only. Always free.
-              </p>
-            </div>
+        {/* ---------- hero (rebrand §1/§3/§4) ---------- */}
+        <Hero
+          state={activeState}
+          speaking={pipSpeaking}
+          tickets={heroTickets}
+          practiceName={practiceName}
+          onTour={() => setTourOpen(true)}
+        />
 
-            <div className="mascot-card fade-in">
-              <div className="mascot-media">
-                <img
-                  ref={mascotFallback}
-                  className="mascot-gif"
-                  src={MASCOT_GIF_URL}
-                  alt="PIP, the AI receptionist robot, cycling through its six moods: Warm, Empathetic, Curious, Calm, Reassuring, Delighted"
-                  width={800}
-                  height={450}
-                />
-                <img
-                  className="mascot-poster"
-                  src="/pip-mascot-poster.png"
-                  alt="PIP, the AI receptionist robot, in its Warm mood"
-                  width={800}
-                  height={450}
-                  fetchPriority="high"
-                />
-              </div>
-              <div className="mascot-caption">
-                <div>
-                  <strong>PIP</strong> <span>/ Receptionist</span>
-                </div>
-                <span className="state-pill">{state.name}</span>
-              </div>
-            </div>
-          </div>
-        </section>
+        {/* ---------- industries + features (rebrand §6) ---------- */}
+        <Industries />
+        <Features />
 
         {/* ---------- six states ---------- */}
         <section className="states" id="states" aria-label="PIP's six moods">
           <div className="wrap">
+            <p className="eyebrow">PIP&rsquo;s moods</p>
+            <h2 className="h2">One receptionist, six moods.</h2>
+            <p className="lede" style={{ marginBottom: 28 }}>
+              PIP reads the moment — warm on hello, calm when it matters.
+              Tap a mood; the hero PIP and the live demo wear the same face.
+            </p>
             <div className="states-grid" role="group" aria-label="Choose a mood to hear PIP's sample reply">
               {STATES.map((s, i) => (
                 <button
@@ -234,6 +183,33 @@ export default function Home() {
                 </span>
               </p>
             </div>
+            <figure className="mascot-card" style={{ margin: "28px 0 0" }}>
+              <div className="mascot-media">
+                <img
+                  ref={mascotFallback}
+                  className="mascot-gif"
+                  src={MASCOT_GIF_URL}
+                  alt="Concept animation of PIP, the AI receptionist robot, cycling through its six moods: Warm, Empathetic, Curious, Calm, Reassuring, Delighted"
+                  width={800}
+                  height={450}
+                  loading="lazy"
+                />
+                <img
+                  className="mascot-poster"
+                  src="/pip-mascot-poster.png"
+                  alt="PIP, the AI receptionist robot, in its Warm mood (concept art)"
+                  width={800}
+                  height={450}
+                />
+              </div>
+              <figcaption className="mascot-caption">
+                <div>
+                  <strong>Concept animation</strong>{" "}
+                  <span>/ PIP&rsquo;s six moods, animated — simulated</span>
+                </div>
+                <span className="state-pill">{state.name}</span>
+              </figcaption>
+            </figure>
           </div>
         </section>
 
@@ -265,7 +241,7 @@ export default function Home() {
         <section className="section" id="how-it-works">
           <div className="wrap">
             <p className="eyebrow">How it works</p>
-            <h2 className="h2">Three steps. No missed calls.</h2>
+            <h2 className="h2">Three steps. Nothing falls through.</h2>
             <p className="lede">
               PIP picks up, understands the caller, and turns the conversation into
               something your team can act on.
@@ -275,16 +251,17 @@ export default function Home() {
                 <div className="how-num" aria-hidden="true">1</div>
                 <h3>PIP answers</h3>
                 <p>
-                  One business number. PIP greets every caller in character — warm on
-                  hello, empathetic when something went wrong.
+                  PIP greets every caller in character — warm on hello,
+                  empathetic when something went wrong, calm under pressure.
                 </p>
               </article>
               <article className="how-card">
                 <div className="how-num" aria-hidden="true">2</div>
                 <h3>Intake becomes a ticket</h3>
                 <p>
-                  Name, need, preferred time, phone number — captured in the
-                  conversation and filed as a ticket, e.g. PIP-1001.
+                  Name, need and preferred time — gathered in the conversation
+                  and filed as a ticket, e.g. PIP-1001, routed to the right
+                  person on your team.
                 </p>
               </article>
               <article className="how-card">
@@ -303,11 +280,11 @@ export default function Home() {
         <section className="showcase" id="demo">
           <div className="wrap">
             <div className="center">
-              <p className="eyebrow">See it in action</p>
+              <p className="eyebrow">Live demo · Simulated</p>
               <h2 className="h2">A missed appointment, handled.</h2>
               <p className="lede">
-                Maya Patel missed her appointment. She calls the one business number —
-                and PIP takes it from there. Pick a scenario — a missed appointment,
+                Maya Patel missed her appointment and calls {practiceName} —
+                PIP takes it from there. Pick a scenario — a missed appointment,
                 a new-patient booking, or a reschedule — then answer the call.
               </p>
             </div>
@@ -315,6 +292,8 @@ export default function Home() {
               onStateChange={setActiveState}
               onFlowStep={setFlowStep}
               onProfileName={setPracticeName}
+              onTicketsChange={handleTickets}
+              onSpeakingChange={handleSpeaking}
             />
 
             <h3 className="concept-h">Concept demo — the same call, animated</h3>
@@ -330,7 +309,7 @@ export default function Home() {
                   ref={demoFallback}
                   className="demo-gif"
                   src={DEMO_GIF_URL}
-                  alt="Concept demo of the AI Reception Desk: an incoming call from Maya Patel about a missed appointment flows through intake, ticket, schedule, callback and outcome"
+                  alt="Concept demo of PIP, the AI front desk: an incoming call from Maya Patel about a missed appointment flows through intake, ticket, schedule, callback and outcome"
                   width={960}
                   height={540}
                   loading="lazy"
@@ -367,14 +346,16 @@ export default function Home() {
             <span className="brand-mark">
               <PipMark />
             </span>
-            PIP <small>AI RECEPTION DESK</small>
+            <span className="brand-text">
+              PIP <small>AI FRONT DESK &amp; CONTACT CENTER</small>
+            </span>
           </a>
           <p>
             Simulated demo — no real calls, synthetic data only.
             <br />
             Always free. No keys, no paywall.
           </p>
-          <p className="spacer">One business number. Every callback tied to its ticket.</p>
+          <p className="spacer">Every callback tied to its ticket.</p>
         </div>
       </footer>
 
