@@ -97,7 +97,13 @@ const TIMELINE_ORDER = [
    record; anything a pre-Phase-7 ticket never recorded is derived
    from its existing fields WITHOUT inventing events or timestamps —
    a derived slot/callback/outcome entry carries no time, because the
-   old record does not know when it happened. */
+   old record does not know when it happened. Fix round (D-1): the
+   merge is stored-first — a derived event is added ONLY when no
+   stored equivalent exists, so a stored event (with its timestamp)
+   is never shadowed or duplicated by its derived twin. "Outcome" is
+   the one repeatable type whose derived form is the ticket's current
+   outcome, so it fills in only when no stored outcome already says
+   exactly that; "needs-human" is covered by a stored human-handoff. */
 export function deriveTimeline(t: SavedTicket): TicketEvent[] {
   const derived: TicketEvent[] = [];
   if (t.createdAt) {
@@ -129,14 +135,18 @@ export function deriveTimeline(t: SavedTicket): TicketEvent[] {
   if (t.outcome && t.outcome !== "—")
     derived.push({ type: "outcome", label: "Outcome logged", detail: t.outcome });
 
-  const merged = [...derived];
-  for (const e of t.timeline ?? []) {
-    const idx = merged.findIndex((x) => x.type === e.type && !x.at);
-    if (idx >= 0 && e.type !== "callback-scheduled") merged[idx] = e;
-    else if (
-      !merged.some((x) => x.type === e.type && (x.detail ?? "") === (e.detail ?? ""))
-    )
-      merged.push(e);
+  const stored = t.timeline ?? [];
+  const merged = [...stored];
+  for (const e of derived) {
+    const covered =
+      e.type === "needs-human"
+        ? stored.some((x) => x.type === "needs-human" || x.type === "human-handoff")
+        : e.type === "outcome"
+          ? stored.some(
+              (x) => x.type === "outcome" && (x.detail ?? "") === (e.detail ?? ""),
+            )
+          : stored.some((x) => x.type === e.type);
+    if (!covered) merged.push(e);
   }
   const rank = (e: TicketEvent) => {
     const i = TIMELINE_ORDER.indexOf(e.type);
