@@ -616,3 +616,74 @@ negation-final confirm stores/advances nothing, 390 px zero
 overflow, zero console errors); D-15 probe 404/404 and D-14 probe
 441/441 on the same build. Independent re-QA required before any
 production merge.
+
+## 18. D-17 fix round (Dec 11, 2026)
+
+Independent D-16 re-QA (`docs/QA-REPORT-PHASE8-D16-INDEPENDENT.md`,
+CONDITIONAL SHIP, 382+85 cases) found D-16 fixed but D-17: a HIGH
+negation-final correction committing the rejected value when the
+affirmation or final verb was newly-benign vocabulary ("by all
+means, wait, do not book it" booked, voice-confirmed end-to-end;
+9/73), residual benign-vocab leak frames (~9%), and
+over-clarification of clear speech (~16%). `app/matcher.tsx`
+reached the 92,160 B cap during the fix, so the benign lexicon
+split out to `app/matcher-lexicon.tsx` (behaviour-neutral move).
+
+**Final segment wins, vocabulary-independent.** D-16's guard keyed
+on the earlier affirmation's words, so each round's benign
+expansion became the next round's attack surface. Now any
+substantive prefix followed by a correction marker, a trailing
+negated clause, or a trailing withdrawal clause is judged by the
+final segment alone, at every beat: if it negates ("do not put
+1043", "I did not miss it", "do not put me through"), withdraws
+(hold off / scrap / drop / shelve / pause / abandon / undo /
+later / changed my mind …), keeps where move/cancel is on offer
+("yes, actually keep the appointment" at cancel-confirm clarifies,
+never cancels), cancels where cancel is not on offer, or questions
+the action ("is it better not to book", "should we book it"), the
+matcher clarifies — whatever words affirmed it before ("by all
+means / of course / absolutely / carry on / fire away / make it
+so …"). A final segment naming a distinct positive value/action
+still resolves to it ("actually Thursday afternoon", "actually
+cancel it" where cancel is on offer, "book Thursday afternoon, do
+not book Thursday morning", "book it, do not cancel it", "rebook,
+I did not miss it", "Thursday morning, not afternoon"). A
+withdrawal/negated-write verb before a case reference negates it
+("scratch 1042", "do not write two").
+
+**Leak classes closed structurally:** third-party possessive +
+any noun ("Thursday morning for his course", "her course means
+Thursday morning", "proceed with her Thursday morning" — my/our
+possessives stay clear, "my course means Thursday morning"
+commits); she/he/they + mediation verb and name-on-<noun> frames
+("she registered as Maya Patel", "the name on her course is Maya
+Patel" — bare "registered under Maya Patel" stays clear);
+dependency with any noun ("check my course/shift first", "check
+the register first"); could-modal tentative with any verb (polite
+requests exempt: "could we do…", "could you book…", "could I
+enrol…"; remaining "could register/snag/sort/proceed/jot/diarise
+Thursday morning" clarifies), would/should + direct-choice verb
+likewise ("would like" still wants); question-form uncertainty
+lone or final.
+
+**Benign vocabulary expanded by class**, each paired with the
+guards above so hedge frames built from the new words clarify:
+confirm affirmations (undoubtedly/indeed, carry on, fire away,
+make it so/happen, seal it, accept/accepted, keep it where book
+is on offer), enrol/enroll verbs, earliest (= sooner slot),
+o'clock clock forms ("two o clock Thursday", "tomorrow three o
+clock"), pencil-firmly ("pencil me in … firmly" commits, bare
+pencil still clarifies), suits-down-to-the-ground / works-a-treat
+idioms, course/shift nouns for the caller, leading-yes fallthrough
+at name/intent beats ("yes Maya Patel"), and did-not-show-up as
+the missed-appointment intent ("I did not show up today"; a
+correction to "I did show up" clarifies). The residue backstop
+still clarifies everything unexplained. Builder probe
+`scripts/verify-phase8-d17-fixround.mjs` 528/528 (all D-17 QA
+examples, 144 fresh negation-final/withdrawal forms matrix-run (plus callback-scene voice forms) with zero
+rejected-value commits, 112 fresh leaks all clarify, clear speech
+132/132 in the clear-flagged matrix, corrections/alternatives,
+E2E "by all means, wait, do not book it" stores/advances nothing,
+390 px zero overflow, zero console errors); D-16 probe 372/372
+and D-15 probe 404/404 on the same build. Independent re-QA
+required before any production merge.
