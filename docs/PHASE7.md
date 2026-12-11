@@ -234,3 +234,15 @@ booked-on-callback variants).
   accuracy, and iOS push-to-talk are decided only by the user's phone
   test in real Safari. Stubbed recognition is never reported as heard
   audio.
+
+## Builder verification (Dec 11)
+
+Implemented in commit `02f5358`, pushed to `origin/main`. Preview
+https://pip-ai-reception-desk-n1rhhxnpd-rtumma756.vercel.app
+(deployment `dpl_oyKBeT7raJNHrgfyGHnrfDeEJH8B`); production alias
+untouched and verified still serving the Phase 6 build. Builder
+probes 99/99 + 14/14 PASS against the local production build
+(headless, stubbed recognition — real audio/recognition and iOS
+push-to-talk need the user's phone). Full write-up:
+`docs/QA-REPORT-PHASE7.md`. Independent QA + live-browser UAT +
+merge still owed.
