@@ -23,6 +23,8 @@ import {
   deriveTimeline,
   fmtTicketTime,
   ticketBucket,
+  torontoParts,
+  torontoSlotLabel,
   torontoTime,
   type SavedTicket,
 } from "./business";
@@ -46,11 +48,12 @@ import {
 export type CallbackSlot = { id: string; label: string };
 
 export function callbackSlots(now = new Date()): CallbackSlot[] {
-  const dayFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
-  const timeFmt = (h: number) =>
-    new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(
-      new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, 0),
-    );
+  /* D-2: today/tomorrow and past-slot dropping are Toronto wall-clock
+     decisions (America/Toronto via torontoParts), identical on a
+     device set to any timezone. Slot wall times (10/14/16) never fall
+     in a DST gap/overlap, so wall-clock comparison is exact. */
+  const toronto = torontoParts(now);
+  const torontoMinutes = toronto.hour * 60 + toronto.minute;
   const hours: { h: number; part: string }[] = [
     { h: 10, part: "morning" },
     { h: 14, part: "afternoon" },
@@ -58,14 +61,11 @@ export function callbackSlots(now = new Date()): CallbackSlot[] {
   ];
   const out: CallbackSlot[] = [];
   for (const offset of [0, 1]) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, 0, 0, 0);
-    const dayLabel = offset === 0 ? "Today" : "Tomorrow";
     for (const { h, part } of hours) {
-      const at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, 0, 0);
-      if (at.getTime() <= now.getTime() + 30 * 60 * 1000) continue; // past / too soon
+      if (offset === 0 && h * 60 <= torontoMinutes + 30) continue; // past / too soon (Toronto)
       out.push({
         id: `${offset === 0 ? "today" : "tomorrow"}-${h}`,
-        label: `${dayLabel} · ${dayFmt.format(at)} · ${timeFmt(h)} (${part})`,
+        label: torontoSlotLabel(now, offset, h, part),
       });
     }
   }
@@ -106,6 +106,16 @@ export function CallbackScheduler({
 }) {
   const slots = callbackSlots();
   const [purpose, setPurpose] = useState(scheduledPurpose ?? defaultPurpose);
+  /* D-5: when staff approval writes the approved-slot purpose onto the
+     ticket, the scheduler must pre-fill with it. Sync only while the
+     field still shows the previous prop value — a purpose staff typed
+     themselves is never overwritten. */
+  const effectivePurpose = scheduledPurpose ?? defaultPurpose;
+  const [prevEffective, setPrevEffective] = useState(effectivePurpose);
+  if (effectivePurpose !== prevEffective) {
+    setPrevEffective(effectivePurpose);
+    if (purpose === prevEffective) setPurpose(effectivePurpose);
+  }
   return (
     <div className="callback-scheduler" aria-label={`Schedule a callback for ticket ${ticketId}`}>
       <p className="callback-label">Schedule a callback</p>

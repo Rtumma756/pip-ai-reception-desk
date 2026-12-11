@@ -147,15 +147,45 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
   if (byTag("callback-agree") || byTag("callback-alt") || byTag("callback-decline")) {
     if (/\b(no callback|no thanks|not needed|dont need|do not need|skip)\b/.test(n) || /^\s*no\b/.test(n))
       return byTag("callback-decline");
-    if (/\b(tomorrow morning|10:?\s*00|ten)\b/.test(n) && byTag("callback-alt")?.label.toLowerCase().includes("10:00"))
-      return byTag("callback-alt");
-    if (/\b(4:?\s*00|four)\b/.test(n) && byTag("callback-alt")?.label.toLowerCase().includes("4:00"))
-      return byTag("callback-alt");
-    if (/\b(3:?\s*00|three|today|tomorrow)\b/.test(n))
-      return byTag("callback-agree");
-    if (/\b(yes|yeah|yep|sure|works|perfect|ok|okay|add it|that works)\b/.test(n))
-      return byTag("callback-agree");
-    return null;
+    /* D-1: the matcher never guesses. A spoken day/time must match the
+       chip it would pick: bare "tomorrow" during a today-3 p.m. offer
+       is a no-match (clarify, beat stays), never agreement to today;
+       bare "today" during a tomorrow offer likewise; a day word alone
+       (no time, no yes) never picks between two same-day times. */
+    const agree = byTag("callback-agree");
+    const alt = byTag("callback-alt");
+    const parse = (c: Choice | null) => {
+      const label = (c?.label ?? "").toLowerCase();
+      return {
+        day: label.includes("tomorrow") ? "tomorrow" : label.includes("today") ? "today" : null,
+        hour: /10:00/.test(label) ? 10 : /4:00/.test(label) ? 16 : /3:00/.test(label) ? 15 : null,
+        part: /10:00 a\.m\./.test(label) ? "morning" : "afternoon",
+      };
+    };
+    const saidToday = /\btoday\b/.test(n);
+    const saidTomorrow = /\btomorrow\b/.test(n);
+    if (saidToday && saidTomorrow) return null;
+    const saidDay = saidTomorrow ? "tomorrow" : saidToday ? "today" : null;
+    const saidHour = /\b(10:?\s*00|ten)\b/.test(n) ? 10
+      : /\b(4:?\s*00|four)\b/.test(n) ? 16
+      : /\b(3:?\s*00|three)\b/.test(n) ? 15 : null;
+    const saidPart = /\bmorning\b/.test(n) ? "morning"
+      : /\bafternoon\b/.test(n) ? "afternoon" : null;
+    const consistent = (c: Choice | null): boolean => {
+      if (!c) return false;
+      const p = parse(c);
+      if (saidDay && p.day !== saidDay) return false;
+      if (saidHour !== null && p.hour !== saidHour) return false;
+      if (saidPart && p.part !== saidPart) return false;
+      return true;
+    };
+    const yes = /\b(yes|yeah|yep|sure|works|perfect|ok|okay|add it|that works)\b/.test(n);
+    if (saidHour !== null || saidPart) {
+      const hits = [agree, alt].filter((c) => consistent(c));
+      return hits.length === 1 ? hits[0] : null;
+    }
+    if (yes) return consistent(agree) ? agree : null;
+    return null; // bare day word / anything else: clarify, never guess
   }
   if (
     byTag("callback-confirm") || byTag("callback-change") ||

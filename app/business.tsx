@@ -81,6 +81,38 @@ export function torontoTime(label?: string | null): string {
   return label.includes("Toronto time") ? label : `${label} · Toronto time`;
 }
 
+/* Phase 8 fix round (D-2): "Toronto time" must be computed in
+   America/Toronto, never from device-local Date fields — a phone set
+   to Asia/Kolkata was offered "tomorrow" while Toronto today 3 p.m.
+   was still ahead. All slot/negotiation dates and the today/tomorrow
+   decision go through these helpers (Intl timeZone, so DST is the
+   platform's, not hand-rolled). Stored callback labels keep the exact
+   existing format ("Today · Fri, Dec 11 · 3:00 PM (afternoon)"), so
+   pre-fix records display/export unchanged. */
+export function torontoParts(now = new Date()): {
+  year: number; month: number; day: number; hour: number; minute: number;
+} {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Toronto", hourCycle: "h23",
+    year: "numeric", month: "numeric", day: "numeric",
+    hour: "numeric", minute: "numeric",
+  }).formatToParts(now);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  return { year: get("year"), month: get("month"), day: get("day"), hour: get("hour") % 24, minute: get("minute") };
+}
+
+/* Label for a Toronto wall-clock slot `offset` Toronto-days from now. */
+export function torontoSlotLabel(now: Date, offset: number, h: number, part: string): string {
+  const p = torontoParts(now);
+  const date = new Date(Date.UTC(p.year, p.month - 1, p.day + offset));
+  const day = new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC", weekday: "short", month: "short", day: "numeric",
+  }).format(date);
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  const time = `${hour12}:00 ${h < 12 ? "AM" : "PM"}`;
+  return `${offset === 0 ? "Today" : "Tomorrow"} · ${day} · ${time} (${part})`;
+}
+
 /* Phase 7: append timeline events without duplicating the same event
    (the live call re-files its ticket on every beat, so "Slot booked"
    would otherwise be logged again and again). A re-scheduled callback
@@ -164,15 +196,23 @@ export function deriveTimeline(t: SavedTicket): TicketEvent[] {
 
   const stored = t.timeline ?? [];
   const merged = [...stored];
+  /* D-3: a derived event is covered by ANY stored event that already
+     records the same fact under a more specific type — an in-call
+     agreement or a staff adjustment IS the callback scheduling, so
+     deriving a second untimestamped "Callback scheduled" invents a
+     duplicate. Same for a staff slot adjustment vs derived booking. */
+  const COVERS: Record<string, string[]> = {
+    "needs-human": ["needs-human", "human-handoff"],
+    "callback-scheduled": ["callback-scheduled", "callback-agreed-in-call", "callback-adjusted"],
+    "slot-booked": ["slot-booked", "slot-adjusted"],
+  };
   for (const e of derived) {
     const covered =
-      e.type === "needs-human"
-        ? stored.some((x) => x.type === "needs-human" || x.type === "human-handoff")
-        : e.type === "outcome"
-          ? stored.some(
-              (x) => x.type === "outcome" && (x.detail ?? "") === (e.detail ?? ""),
-            )
-          : stored.some((x) => x.type === e.type);
+      e.type === "outcome"
+        ? stored.some(
+            (x) => x.type === "outcome" && (x.detail ?? "") === (e.detail ?? ""),
+          )
+        : stored.some((x) => (COVERS[e.type] ?? [e.type]).includes(x.type));
     if (!covered) merged.push(e);
   }
   const rank = (e: TicketEvent) => {
@@ -194,9 +234,19 @@ export function deriveTimeline(t: SavedTicket): TicketEvent[] {
          sort by time; derived events keep honest absent timestamps. */
       if (at && bt) {
         const diff = Date.parse(at) - Date.parse(bt);
-        if (Number.isFinite(diff) && Math.abs(diff) > 1000)
-          return diff < 0 ? -1 : 1;
+        if (Number.isFinite(diff) && diff !== 0) {
+          /* D-4: rank reordering applies ONLY to the filing moment
+             (events stamped by the live call filing itself, where the
+             handoff can precede its own inbound capture by ~30 ms).
+             Staff/later actions keep their real sequence even when
+             clicked within a second — approve-then-adjust must list
+             in that order. */
+          const FILING = ["inbound", "ticket-created", "routed", "case-reference", "slot-booked", "human-handoff", "needs-human", "callback-agreed-in-call", "outcome"];
+          const filingPair = FILING.includes(a.e.type) && FILING.includes(b.e.type);
+          if (!filingPair || Math.abs(diff) > 1000) return diff < 0 ? -1 : 1;
+        }
       }
+      if (at && bt && Date.parse(at) === Date.parse(bt)) return a.i - b.i;
       if (rank(a.e) !== rank(b.e)) return rank(a.e) - rank(b.e);
       return a.i - b.i;
     })
@@ -331,7 +381,9 @@ export function fmtTicketTime(iso?: string): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
+  /* D-2: clinic timestamps display in Toronto time on any device. */
   return d.toLocaleString("en-US", {
+    timeZone: "America/Toronto",
     month: "short",
     day: "numeric",
     hour: "numeric",
@@ -501,9 +553,9 @@ export function downloadFile(filename: string, content: string, mime: string): v
 }
 
 export function exportFilename(ext: "csv" | "json"): string {
-  const d = new Date();
+  const p = torontoParts();
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `pip-tickets-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.${ext}`;
+  return `pip-tickets-${p.year}-${pad(p.month)}-${pad(p.day)}.${ext}`;
 }
 
 /* ---------- ticket actions (inbox detail view) ----------

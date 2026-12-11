@@ -12,6 +12,8 @@ import {
   ticketBucket,
   ticketMatches,
   ticketsToCsv,
+  torontoParts,
+  torontoSlotLabel,
   ticketsToJson,
   torontoTime,
   type BusinessProfile,
@@ -227,27 +229,20 @@ type Negotiation = {
 };
 
 function negotiationFor(now = new Date()): Negotiation {
-  const dayFmt = new Intl.DateTimeFormat("en-US", {
-    weekday: "short", month: "short", day: "numeric",
-  });
-  const label = (offset: number, h: number, part: string) => {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, h, 0);
-    const time = new Intl.DateTimeFormat("en-US", {
-      hour: "numeric", minute: "2-digit",
-    }).format(d);
-    return `${offset === 0 ? "Today" : "Tomorrow"} · ${dayFmt.format(d)} · ${time} (${part})`;
-  };
-  const today3 = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 15, 0);
-  if (now.getTime() < today3.getTime() - 30 * 60 * 1000)
+  /* D-2: the today/tomorrow decision and the stored label dates are
+     Toronto wall-clock (America/Toronto), not device-local. Today
+     3 p.m. is offered while Toronto time is before 2:30 p.m. */
+  const p = torontoParts(now);
+  if (p.hour * 60 + p.minute < 14 * 60 + 30)
     return {
       line: NEG_OFFER_TODAY, lineId: "neg-offer-today",
-      offerLabel: label(0, 15, "afternoon"), offerShort: "today at 3:00 p.m.",
-      altLabel: label(1, 10, "morning"), altShort: "tomorrow at 10:00 a.m.",
+      offerLabel: torontoSlotLabel(now, 0, 15, "afternoon"), offerShort: "today at 3:00 p.m.",
+      altLabel: torontoSlotLabel(now, 1, 10, "morning"), altShort: "tomorrow at 10:00 a.m.",
     };
   return {
     line: NEG_OFFER_TOMORROW, lineId: "neg-offer-tomorrow",
-    offerLabel: label(1, 15, "afternoon"), offerShort: "tomorrow at 3:00 p.m.",
-    altLabel: label(1, 16, "afternoon"), altShort: "tomorrow at 4:00 p.m.",
+    offerLabel: torontoSlotLabel(now, 1, 15, "afternoon"), offerShort: "tomorrow at 3:00 p.m.",
+    altLabel: torontoSlotLabel(now, 1, 16, "afternoon"), altShort: "tomorrow at 4:00 p.m.",
   };
 }
 
@@ -706,7 +701,10 @@ export default function DemoCall({
       callbackPurpose:
         t.callbackPurpose ?? defaultPurposeFor(t.scenario, t.outcome),
       callbackSource: "staff-adjusted" as const,
-      callbackAgreedInCall: false,
+      /* D-7: agreed-in-call is history, not current source — a staff
+         adjustment changes callbackSource but never erases the fact
+         the callback was agreed on the call (exports keep saying so). */
+      callbackAgreedInCall: t.callbackAgreedInCall ?? false,
       reviewState:
         reviewStateFor(t) === "Approved" ? ("Reviewed" as const) : t.reviewState,
       timeline: appendTimeline(t.timeline, [
@@ -2014,10 +2012,10 @@ export default function DemoCall({
                   inboxScheduled[selectedTicket.id] ?? selectedTicket.callbackAt ?? null
                 }
                 scheduledPurpose={selectedTicket.callbackPurpose ?? null}
-                defaultPurpose={defaultPurposeFor(
-                  selectedTicket.scenario,
-                  selectedTicket.outcome,
-                )}
+                defaultPurpose={
+                  selectedTicket.callbackPurpose ??
+                  defaultPurposeFor(selectedTicket.scenario, selectedTicket.outcome)
+                }
               />
             )}
             {simulateBtn(selectedTicket)}

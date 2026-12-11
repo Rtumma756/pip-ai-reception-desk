@@ -244,6 +244,10 @@ export function ReviewPanel({
         <div className="ticket-row"><dt>Preferred</dt><dd>{ticket.preferred}</dd></div>
         <div className="ticket-row"><dt>Slot proposed</dt><dd>{ticket.slot}</dd></div>
         <div className="ticket-row">
+          <dt>Case reference</dt>
+          <dd>{ticket.caseReference ?? "None on this ticket"}</dd>
+        </div>
+        <div className="ticket-row">
           <dt>Callback</dt>
           <dd>
             {ticket.callbackAt

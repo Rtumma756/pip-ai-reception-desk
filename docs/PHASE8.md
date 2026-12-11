@@ -215,3 +215,31 @@ not an authenticated user; routing rules are the fixed table above;
 same-ticket two-tab transcript interleaving remains last-writer-wins;
 headless cannot verify real audio/recognition/iOS push-to-talk — the
 user's phone test in real Safari decides those.
+
+## 8. Fix round (independent QA D-1–D-7, Dec 11)
+
+See `docs/QA-REPORT-PHASE8-INDEPENDENT.md` (CONDITIONAL SHIP) and
+`docs/QA-REPORT-PHASE8-FIXROUND.md`. Semantics clarified/changed:
+
+- **Matcher (D-1):** a spoken day/time must match the chip it picks.
+  Bare "tomorrow" during a today offer (and vice versa), "tomorrow
+  afternoon" against a tomorrow-morning alternative, and any bare day
+  word with no time/yes are no-match — the beat stays and clarifies.
+  The matcher never guesses a different day than the caller said.
+- **Toronto time (D-2):** all callback/negotiation dates, the
+  today/tomorrow decision, past-slot dropping, displayed clinic
+  timestamps, and export filenames are computed in `America/Toronto`
+  (Intl `timeZone`, DST handled by the platform), identical on a
+  device set to any timezone. Stored callback labels keep the exact
+  pre-fix format, so existing records display/export unchanged.
+- **Timeline (D-3/D-4):** a stored callback-agreed-in-call or
+  callback-adjusted event covers the derived "Callback scheduled"
+  (likewise slot-adjusted covers derived "Slot booked") — no invented
+  duplicate. Rank reordering applies only within the filing moment;
+  staff actions keep their real sequence even within one second.
+- **`callbackAgreedInCall` (D-7)** is history, not current source:
+  staff adjustment sets `callbackSource: "staff-adjusted"` and
+  preserves `callbackAgreedInCall: true` in UI/CSV/JSON.
+- Approval with no callback yet pre-fills the scheduler purpose with
+  the approved-slot purpose (D-5); the review intake summary includes
+  the case reference row (D-6).
