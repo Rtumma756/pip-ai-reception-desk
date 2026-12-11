@@ -53,7 +53,11 @@ export const BENIGN_TOKENS = new Set(
        missed-intent words (never turned/showed up, absent). Hedge
        frames built from them are guarded: could/would/should + verb,
        interrogative/withdrawal finals, green-light dependency. */
-    "agree agrees wrap wrapped wrapping perfecto bang brill fab roll steam full speed caller proper bob upwards asap quickest fastest opening openings timer visited any came green light thumbs thumb champion wizard mint tee teed chalk chalked pop popped squeeze squeezed soonest whatever turned showed absent brand park parked table tabled revisit revisiting circle circling"
+    "agree agrees wrap wrapped wrapping perfecto bang brill fab roll steam full speed caller proper bob upwards asap quickest fastest opening openings timer visited any came green light thumbs thumb champion wizard mint tee teed chalk chalked pop popped squeeze squeezed soonest whatever turned showed absent brand park parked table tabled revisit revisiting circle circling" +
+    /* D-20 benign expansion: evaluation adjectives (tremendous /
+       first class / top notch) and slot-verb vocabulary; antonym
+       forms are guarded by hasAntonymWithdrawal below. */
+    " tremendous notch class drawer top world rate slot slotted write written release released surrender relinquish forfeit against locked signed counted opted registered enrolled enlist join include list enter record remove delete erase wipe push shove bump slide kick boot duck bail chicken flake peachy dandy swell belter groovy far okeydoke okie dokie yeppers quite bill hits chuck throw kick boot toss dump fling hurl eject exclude yield vacate cede game"
   ).split(" "),
 );
 
@@ -238,7 +242,14 @@ export function hasHedge(text: string): boolean {
     /\b(firmly|definitely|certainly|absolutely|for definite|in ink|permanently)\b/.test(text)
     ? text.replace(/\bpencil\b/g, "book") : text;
   const t = ` ${raw.trim().replace(HEDGE_EXEMPT, " ").replace(/\s+/g, " ").trim()} `;
+  /* D-20: antonym/withdrawal class, intensifier-proof, anywhere. */
+  if (hasAntonymWithdrawal(raw)) return true;
   if (HEDGE_CLASS.some((re) => re.test(t))) return true;
+  /* D-20 mechanism (a): hedge patterns also match with an
+     intensifier inserted inside them ("check REALLY with my
+     boss", "half REALLY in", "opt REALLY out"). */
+  const stripped = ` ${stripIntensifiers(t)} `;
+  if (stripped !== t && HEDGE_CLASS.some((re) => re.test(stripped))) return true;
   return t.split(/\s+/).some((w) => /^[a-z]+ly$/.test(w) && !LY_OK.has(w));
 }
 
@@ -252,3 +263,178 @@ export const D19_TRAILING_SRC =
   "(?:count (?:me|us) out|sign (?:me|us) (?:out|off)|opt (?:me|us) out|opt out|leave (?:me|us) out|cross (?:me|us) off|strike (?:me|us) off|take (?:me|us) off|scratch (?:me|us) off|rub (?:me|us) out|book (?:me|us) out|i am out|im out|we are out|i want out|want out|bow out|drop out|walk away|step back|back away|in or out|out or in|yes or no|no or yes|on or off|off or on|up or down|down or up|change nothing|nothing changes|no changes|keep everything|leave everything|everything stays|keep (?:it|that|this|things|everything) open|leave (?:it|that|this) open|keep my options open|options open|i am half in|im half in|half in half out|half in|only half in|something feels off|it feels off|feels off|feels wrong|call the whole thing off|call (?:it|that|this|everything) off|push (?:it|that|this) out|shove (?:it|that|this) out|bump (?:it|that|this) out|thumbs down|red light|no deal|deal is off|break the deal|roll back|hold fire|cease fire|hang up|go back|lock it out|crack off|carry off|negative|i disagree|disagree|halt)";
 export const D19_DOUBT_RE =
   /\b(count me out|sign me out|opt me out|leave me out|i am out|im out|want out|bow out|walk away|in or out|yes or no|on or off|change nothing|nothing changes|keep it open|leave it open|options open|half in|half out|feels off|feels wrong|call the whole thing off|call it off|push it out|thumbs down|red light|no deal|break the deal|roll back|hold fire|hang up|go back|negative|disagree)\b/;
+
+/* D-20 structural antonym/withdrawal guard. D-19 paired each benign
+   affirmation with its exact antonym phrase; independent QA stepped
+   one variant beyond the pairs (intensifier inserted inside the
+   pair, a slot-verb antonym, an on->off flip, a give/let-back
+   withdrawal, a move-nothing keep-final, a wider or-tag) and the
+   rejected value committed. This guard generalises the mechanism
+   instead of listing phrases:
+   (a) intensifier/adverb stripping — every multiword guard pattern
+       is tested on text with intensifiers removed, so "count me
+       RIGHT out", "I am DEFINITELY out", "change ABSOLUTELY
+       nothing", "push it RIGHT out", "thumbs REALLY down" match
+       the same patterns as the bare forms;
+   (b) systematic antonym generation — every slot verb pairs with
+       out/off/down/back particles, every "X on" affirmation head
+       pairs with off, give/let/free/release + back/go/up and
+       change/move/shift/alter + nothing are classes, not phrases;
+   (c) a general antonym-or tag rule — X or <antonym of X> (bare
+       particles, antonym word pairs, or a shared head with flipped
+       particle: "locked in or locked out") is doubt, clarifies;
+   (d) after-clause dependency — "after I check/confirm/decide",
+       "after confirming" pends a check the caller has not done.
+   A marker + clear final segment still supersedes it
+   (applySelfCorrection); a distinct stated alternative still
+   resolves where the existing correction logic handles it. */
+const INTENSIFIER_RE =
+  /\b(right|completely|totally|definitely|really|fully|absolutely|just|plainly|entirely|wholly|utterly|perfectly|truly|certainly|surely|very|quite|so|well|properly|thoroughly|altogether|simply|literally|actually|honestly|frankly|clearly|exactly|precisely|positively|undoubtedly|unquestionably|indubitably|assuredly|firmly|strongly|deeply|highly|extremely|incredibly|awfully|terribly|jolly|bloody|straight|flat|way|clean|dead|plain|sheer|pure|total|complete|full|real|proper|far|hard|all)\b/g;
+export const stripIntensifiers = (text: string): string =>
+  text
+    /* "right off/on" and "all in/out" carry their meaning in the
+       intensifier-shaped head word; protect them before stripping
+       ("right COMPLETELY off" -> "spot off", "all TOTALLY out"
+       -> "locked out"). */
+    .replace(/\b(spot|bang|dead|bob|right) (?:(?:completely|totally|fully|really|definitely|absolutely|just|plainly|entirely|wholly|utterly|very|quite|so|straight|flat|way|clean|plain|sheer|pure|total|complete|full|real|proper|far|hard) )*(off|on)\b/g, "spot $2")
+    .replace(/\ball (?:(?:completely|totally|fully|really|definitely|absolutely|just|plainly|entirely|wholly|utterly|very|quite|so|straight|flat|way|clean|plain|sheer|pure|total|complete|full|real|proper|far|hard) )*(out|in)\b/g, "locked $1")
+    .replace(INTENSIFIER_RE, " ").replace(/\s+/g, " ").trim();
+/* Every verb that can slot the caller IN (count/sign/tee/chalk/
+   pop/squeeze/slot/write/book me in, sign me up, put me down,
+   lock it in, wrap/finalise it …) automatically pairs with the
+   out/off/down/back particles. "Put me down" is the one benign
+   down-form and is exempt from the down particle only. */
+const SLOT_VERB_SRC =
+  "(?:count|sign|opt|leave|cross|strike|scratch|rub|take|book|get|let|tee|chalk|pop|squeeze|slot|write|add|lock|pencil|ink|mark|note|jot|register|enrol|enroll|snag|grab|claim|reserve|save|secure|fix|plan|organise|organize|arrange|schedule|set|stick|put|keep|remove|delete|erase|wipe|push|shove|bump|wrap|finalise|finalize|copy|seal|accept|enlist|join|include|list|enter|record|chuck|throw|kick|boot|toss|dump|fling|hurl|eject|exclude)";
+const SLOT_VERB_DOWN_SRC =
+  "(?:count|sign|opt|leave|cross|strike|scratch|rub|take|book|get|let|tee|chalk|pop|squeeze|slot|write|add|lock|pencil|ink|mark|note|jot|register|enrol|enroll|snag|grab|claim|reserve|save|secure|fix|plan|organise|organize|arrange|schedule|set|stick|keep|remove|delete|erase|wipe|push|shove|bump|wrap|finalise|finalize|copy|seal|accept|enlist|join|include|list|enter|record|chuck|throw|kick|boot|toss|dump|fling|hurl|eject|exclude)";
+const SLOT_VERB_BACK_SRC =
+  "(?:count|sign|opt|leave|cross|strike|scratch|rub|take|book|tee|chalk|pop|squeeze|slot|write|add|lock|pencil|ink|mark|note|jot|register|enrol|enroll|snag|grab|claim|reserve|save|secure|fix|plan|organise|organize|arrange|schedule|set|stick|keep|remove|delete|erase|wipe|push|shove|bump|wrap|finalise|finalize|copy|seal|accept|enlist|join|include|list|enter|record|chuck|throw|kick|boot|toss|dump|fling|hurl|eject|exclude)";
+const ON_HEAD_SRC =
+  "(?:spot|bang|dead|right|bob|crack|carry|roll|steam|nail|game)";
+const ANTONYM_PAIRS: Record<string, string[]> = {
+  in: ["out"], out: ["in"], on: ["off"], off: ["on"],
+  up: ["down"], down: ["up"], yes: ["no"], no: ["yes"],
+  yea: ["nay"], yay: ["nay"], nay: ["yea", "yay"],
+  for: ["against"], against: ["for"], go: ["stop", "halt", "no"],
+  stop: ["go"], proceed: ["halt", "stop"], halt: ["proceed", "go"],
+  accept: ["reject", "refuse"], reject: ["accept"],
+  agree: ["disagree"], disagree: ["agree"],
+  green: ["red"], red: ["green"], sealed: ["unsealed"],
+  unsealed: ["sealed"], open: ["closed", "shut"], closed: ["open"],
+  shut: ["open"], right: ["wrong"], wrong: ["right"],
+  correct: ["incorrect", "wrong"], sure: ["unsure"],
+  unsure: ["sure"], happy: ["unhappy"], sorted: ["unsorted"],
+  done: ["undone"], forward: ["back", "backwards"],
+  forwards: ["back", "backwards"], ahead: ["back"],
+  book: ["cancel"], cancel: ["book"], keep: ["cancel", "move"],
+  move: ["stay", "keep"], stay: ["move"], through: ["off"],
+  thumbs: ["down"], locked: ["unlocked"], signed: ["unsigned"],
+  inwards: ["outwards"], inside: ["outside"], outside: ["inside"],
+};
+function hasAntonymOrTag(t: string): boolean {
+  const w = t.split(" ").filter(Boolean);
+  for (let i = 1; i < w.length - 1; i++) {
+    if (w[i] !== "or") continue;
+    const before = w[i - 1];
+    const after = w[i + 1];
+    /* X or <antonym of X>, either order ("for or against",
+       "in or out", "green or red", "proceed or halt") */
+    if (ANTONYM_PAIRS[before]?.includes(after)) return true;
+    if (w[i + 2] !== undefined && ANTONYM_PAIRS[before]?.includes(w[i + 2])) return true;
+    /* X or not/no ("book it or not" is already guarded; the
+       general form is doubt whatever X is) */
+    if (after === "not" || after === "no") return true;
+    /* shared head, flipped particle: "locked in or locked out",
+       "all in or all out" (all stripped), "signed up or signed
+       out", "count me in or count me out" */
+    const flip: Record<string, string[]> = {
+      in: ["out"], on: ["off"], up: ["down", "out", "off"],
+      out: ["in"], off: ["on"], down: ["up"],
+    };
+    if (flip[before] && i >= 2 && w[i + 2] !== undefined &&
+        flip[before].includes(w[i + 2]) &&
+        (w[i - 2] === after || (i >= 3 && w[i - 3] === after && w[i - 2] === w[i + 1])))
+      return true;
+    /* flipped particle with elided head: "locked in or out" */
+    if (flip[before]?.includes(after)) return true;
+  }
+  return false;
+}
+const WITHDRAWAL_CLASS: RegExp[] = [
+  /* slot-verb antonyms, generated: VERB me/us out|off|down|back */
+  new RegExp(`\\b${SLOT_VERB_SRC} (me|us) (out|off)\\b`),
+  new RegExp(`\\b${SLOT_VERB_DOWN_SRC} (me|us) down\\b`),
+  new RegExp(`\\b${SLOT_VERB_BACK_SRC} (me|us) back(?! (in|on|up)\\b)`),
+  new RegExp(`\\b${SLOT_VERB_SRC} (it|that|this) (out|off)\\b`),
+  /\b(count|sign|opt|leave|cross|strike|scratch|rub|tee|chalk|pop|squeeze|slot|write|add|lock|wrap|finalise|finalize|copy|seal) (it|that|this) back(?! (to|in|on|up)\b)/,
+  /\b(opt|bow|drop|back|pull|step|walk|duck|bail|chicken|flake) (out|away|back|off)\b/,
+  /\b(i am|im|we are|i|we) (out|off)\b|\b(want|wanna|need) (out|off)\b/,
+  /\b(all|locked|signed|booked|counted|opted|registered|enrolled) out\b/,
+  /\b(locked|signed|booked) off\b/,
+  /* on -> off flips, generated from the "X on" affirmation heads */
+  new RegExp(`\\b${ON_HEAD_SRC} off\\b`),
+  /\b(full steam|steam) off\b|\b(stop|halt|cease) (cracking|rolling|going)\b/,
+  /\b(thumbs|thumb) down\b|\bred light\b|\bno deal\b|\bdeal (is )?off\b/,
+  /\b(break|unseal) (the deal|it|that)\b|\broll back\b|\bhold fire\b|\bcease fire\b|\bhang up\b|\bgo back\b/,
+  /* give/let/free/release-back class */
+  /\b(give|hand|pass|send|return) ((the|my|your) )?(slot|appointment|booking|visit|time|place|spot|thursday|wednesday|morning|afternoon|it|that|this) back\b/,
+  /\b(give|hand|pass|send) back ((the|my|your) )?(slot|appointment|booking|visit|time|place|spot|thursday|wednesday|it|that|this)\b/,
+  /\b(let|free|release|open) ((the|my|your) )?(slot|appointment|booking|visit|time|place|spot|thursday|wednesday|morning|afternoon|it|that|this) (go|up|back up|back)\b/,
+  /\b(release|free|surrender|relinquish|forfeit) ((the|my|your) )?(slot|appointment|booking|visit|time|place|spot|thursday|wednesday|morning|afternoon|it|that|this)\b/,
+  /\bgive up ((the|my|your) )?(slot|appointment|booking|visit|thursday|wednesday|it|that|this)?\b/,
+  /\b(keep|leave|take|cross|strike|scratch|rub|remove|delete) (my|the|your) name (off|out)\b|\bname off\b|\b(keep|leave) (me|us) off\b/,
+  /\b(remove|delete|erase|exclude|eject) (me|us)\b/,
+  /\b(set|make) ((the|my|your) )?(slot|appointment|booking|visit|thursday|wednesday|it|that|this) free\b/,
+  /\b(free|open|release) up ((the|my|your) )?(slot|appointment|booking|visit|thursday|wednesday|it|that|this)\b/,
+  /\blet go of ((the|my|your) )?(slot|appointment|booking|visit|thursday|wednesday|it|that|this)\b/,
+  /\b(return|yield|vacate|cede) ((the|my|your) )?(slot|appointment|booking|visit|time|place|spot|thursday|wednesday|morning|afternoon|it|that|this)\b/,
+  /\b(drop|ditch|dump) (the|my|your) (slot|appointment|booking|visit)\b/,
+  /\b(nothing|not|never) (sorted|done|booked|arranged|confirmed|agreed|settled|finalised|finalized)\b/,
+  /\b(against it|against that|against this|i am against|im against|we are against)\b/,
+  /* change/move/shift/alter + nothing class (keep-finals) */
+  /\b(change|move|shift|alter|amend|revise|touch|adjust|swap|reschedule|rebook|cancel|book|do|make) nothing\b/,
+  /\bnothing (needs|need|requires|wants) (changing|moving|shifting|altering|amending|revising|touching|adjusting|swapping|rescheduling|cancelling|canceling|booking|doing)\b/,
+  /\bnothing (changes|changed|moves|moved|shifts|shifted|alters|altered)\b/,
+  /\bnothing to (change|move|shift|alter|amend|revise|touch|adjust|swap|reschedule|do)\b/,
+  /\b(keep|leave) (it|that|this|things|everything) (alone|unchanged|the same)\b/,
+  /\b(keep|leave) (it|that|this|things|everything) as (it is|they are|is)\b/,
+  /\b(change|move|shift|alter|touch) not a (thing|bit|jot)\b|\bnot a thing (changes|needs)\b/,
+  /* open/half/off doubt and call-off/push-out, intensifier-proof */
+  /\b(keep|leave) (it|that|this|things|everything|options|my options|the options) open\b|\boptions open\b/,
+  /\bhalf (in|out)\b|\bonly half\b/,
+  /\b(feels|feel|feeling|seems|looks|sounds) (off|wrong|strange|odd)\b|\bsomething (feels|is) (off|wrong)\b/,
+  /\bcall (?:\w+ ){0,4}off\b/,
+  /\b(push|shove|bump|move|shift|slide|kick|boot) (it|that|this|things|the slot|the appointment|thursday|wednesday) (out|back)(?! (to )?(thursday|wednesday|today|tomorrow|morning|afternoon|ten|three|four|two)\b)/,
+  /* D-20 dependency: after-clause pends an undone check/decision */
+  /\bafter (i|we) (have |ve )?(check|confirm|decide|verify|ask|look|see|think|talk|speak|consult|checked|confirmed|decided|verified|asked|looked|seen|thought|talked|spoken|consulted)\b/,
+  /\bafter (checking|confirming|deciding|verifying|asking|looking|thinking|talking|speaking|consulting|confirmation|approval|a check|my check|the check)\b/,
+  /\bfollowing (checking|confirming|deciding|confirmation|approval|a check|my check)\b|\bfollowing (my|the) (decision|check|confirmation|approval)\b/,
+];
+export function hasAntonymWithdrawal(text: string): boolean {
+  const raw = text.trim();
+  const t = stripIntensifiers(raw);
+  if (!t) return false;
+  if (hasAntonymOrTag(t) || hasAntonymOrTag(raw)) return true;
+  if (WITHDRAWAL_CLASS.some((re) => re.test(t) || re.test(raw))) return true;
+  /* Trailing bare particle final: "yes, completely out",
+     "Thursday morning, totally down", "agreed, right back" — the
+     stripped text ends in out/off/down/back after an affirmation
+     or value, with nothing after it. */
+  const w = t.split(" ").filter(Boolean);
+  const last = w[w.length - 1];
+  if (w.length >= 2 && w.length <= 7 &&
+      (last === "out" || last === "off" || last === "down" || last === "back") &&
+      w.slice(0, -1).some((x) =>
+        /^(yes|yeah|yep|book|agreed|perfect|thursday|wednesday|morning|afternoon|today|tomorrow|move|cancel|someone|maya|jordan|sam|three|ten|two|confirm|callback|slot|appointment|first|visit|patient|rebook|reschedule|change|missed|check|sooner|earliest|soonest|name|reference)$/.test(x)))
+    return true;
+  return false;
+}
+/* D-20 benign affirmations, antonym-paired above: evaluation
+   adjectives (tremendous / first class / top notch), suitability
+   (that works/suits/fits for me, perfect/ideal for me), and
+   satisfaction (happy/pleased/glad with that). Their antonyms
+   (nothing sorted, against it, that does not work, not happy)
+   clarify via the guard / negation logic. */
+export const AFFIRM_RE =
+  /\b(?:(?:count|sign|book|tee|chalk|pop|squeeze|slot|write|add|lock|pencil|ink|mark|note|jot|register|enrol|enroll|snag|grab|claim|reserve|save|secure|fix|plan|arrange|schedule|set|stick|put|wrap|finalise|finalize|copy|seal|accept|enlist|join|include|list|enter|record|get) (?:me|us) (?:in|up|on)|put me down|locked in|signed up|spot on|bang on|dead on|right on|bob on|tremendous|first class|top notch|top drawer|first rate|world class|book that|book this|all in|i am for it|im for it|that works|that suits|that fits|it works|it suits|works for me|works for us|suits me|suits us|fits me|fits us|perfect for me|ideal for me|great for me|fine for me|good for me|right for me|suitable for me|convenient for me|perfect for us|ideal for us|happy with that|happy with it|happy with this|pleased with that|glad with that|delighted with that|happy with thursday|happy with wednesday|happy with today|happy with tomorrow|happy with the slot|happy with the appointment|pleased with thursday|glad with thursday|dead right|quite right|too right|that will do|will do nicely|fits the bill|hits the spot|just the job|peachy|dandy|swell|belter|groovy|far out|okeydoke|okie dokie|yeppers|up for it|down for it|game on|we are in|i am game)\b/;
