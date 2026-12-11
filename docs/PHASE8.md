@@ -551,3 +551,68 @@ still clarifies everything unexplained. Builder probe
 154/154 committed, vs 75% in the D-14 re-QA battery); D-14 probe
 441/441 and D-13 probe 233/233 on the same build. Independent
 re-QA required before any production merge.
+
+## 17. D-16 fix round (Dec 11, 2026)
+
+Independent D-15 re-QA (`docs/QA-REPORT-PHASE8-D15-INDEPENDENT.md`,
+CONDITIONAL SHIP, 525 cases) found D-15 fixed but D-16: a HIGH
+negation-final self-correction committing the rejected value ("yes,
+actually do not book it" booked, voice-confirmed end-to-end),
+residual benign-vocabulary leak frames (~8% of fresh hedges), and
+over-clarification of clear speech (~15%). `app/voice.tsx` had
+307 B of headroom under the 92,160 B cap, so this round split first:
+the pure matcher moved verbatim to `app/matcher.tsx` (74,049 B;
+voice.tsx 18,513 B keeps recognition/diagnostics and re-exports
+`matchSpeechToChoice`), verified behaviour-unchanged on the split
+build (D-15 probe 404/404, D-14 probe 441/441) before any fix.
+
+**Final segment wins.** A trailing negated imperative /
+negation-final segment overrides any earlier affirmation or value:
+if the final segment negates the action, the matcher clarifies and
+never commits the rejected value, at every beat ("yes perfect, no,
+do not book it", "yes cancel it, no, do not cancel it", "Thursday
+morning, actually do not book it", "go for it actually do not book
+it", "yes actually forget it / never mind"). A lone negated
+imperative keeps its decline/clarify handling, a distinct positive
+value after the negation still picks ("do not book Thursday
+morning, book Thursday afternoon"), and "Thursday morning, not
+afternoon" still commits the morning (the negation scopes the
+alternative). Intent corrections resolve to the final intent
+("I need to rebook, actually I missed my appointment" → missed;
+change → reschedule picks the reschedule chip, no longer the first
+change/reschedule chip).
+
+**Leak classes closed structurally:** can-modal suitability
+(can work/suit/fit, can be good/suitable — ability/request "I can
+do…", "can I/you book…" stay clear); bare unavailability scoped as
+negation ("I am unavailable Thursday morning" clarifies, a distinct
+alternative picks); copula-less and leading rejection predicates
+("off the table Thursday morning", "Thursday morning off the
+table", "ruled out…", "not an option…"); third-party pronoun
+beneficiary and possessive domain nouns ("book Thursday morning
+for her/them", "her appointment…"); third-person name mediation
+("her/his name is Maya Patel", "she/he is Maya Patel", "this is
+about Maya Patel", "her reference ends in two" — "my/the name is
+Maya" stays clear); check/see-first dependency ("check first,…",
+"I need to see,…"); approximators ("or something (like that)",
+"something like Thursday morning"); provisional-later intent
+("reserve Thursday morning, I can change it later").
+
+**Benign vocabulary expanded by class** so clear direct speech
+commits: confirm affirmations without "yes" (go for it / do it /
+proceed / confirmed / that is correct/right / exactly right / book
+away / of course / by all means / please do / certainly /
+definitely), novel direct-choice and move verbs (snag / register /
+shift / push / sort / jot / diarise — with tentative frames built
+from them, "at a push", "could shift", guarded), and exact clock
+forms ("2pm Thursday", "Thursday at 10:30 a.m.", "ten thirty a.m.
+Thursday", negotiation "3pm today" / "10am tomorrow"; a stated
+non-chip clock time clarifies, never rounds). The residue backstop
+still clarifies everything unexplained. Builder probe
+`scripts/verify-phase8-d16-fixround.mjs` 372/372 (83 fresh invented
+leaks all clarify, 54 negation-final/correction cases with zero
+rejected-value commits, clear speech 143/143 committed, E2E
+negation-final confirm stores/advances nothing, 390 px zero
+overflow, zero console errors); D-15 probe 404/404 and D-14 probe
+441/441 on the same build. Independent re-QA required before any
+production merge.
