@@ -815,3 +815,82 @@ at cancel-confirm stays, 390 px zero overflow, zero console
 errors); D-18 probe 615/615, D-17 probe 528/528 and D-16 probe
 372/372 on the same build. Independent re-QA required before any
 production merge.
+
+## 21. D-20 fix round (Dec 11, 2026)
+
+Independent D-19 re-QA (`docs/QA-REPORT-PHASE8-D19-INDEPENDENT.md`,
+CONDITIONAL SHIP, 551+151 cases) found D-19 fixed but D-20: a HIGH
+antonym/withdrawal final one step beyond the D-19 exact pairs
+committing the rejected value ("yes book it, count me right out"
+booked, voice-confirmed end-to-end; 43/235 fresh, 98/151
+characterisation variants), a MEDIUM after-clause dependency leak
+("yes after I check"), and LOW-MEDIUM over-clarification of clear
+speech (~7%). `app/matcher.tsx` had 46 B of headroom under the
+92,160 B cap, so this round split first: the negation scoping
+(`stripNegatedExplicit` and its pattern classes) moved verbatim to
+`app/matcher-negation.tsx` (matcher.tsx 92,114 → 77,277 B;
+behaviour-neutral, D-19 probe 572/572 on the split build before
+the fix).
+
+**Structural antonym guard, not phrase pairs.** The D-19 pairs were
+exact phrases, so QA stepped one variant beyond them. The D-20
+guard (`hasAntonymWithdrawal` in `app/matcher-lexicon.tsx`, wired
+into `hasHedge` and the final-segment logic) generalises the
+mechanism: (a) intensifier/adverb stripping — every multiword
+guard and hedge pattern is also tested on intensifier-stripped
+text, so "count me RIGHT out", "I am DEFINITELY out", "change
+ABSOLUTELY nothing", "push it RIGHT out", "thumbs REALLY down",
+"check REALLY with my boss" match the bare patterns ("right
+off/on" and "all in/out" heads are protected through stripping);
+(b) systematic antonym generation — every slot verb (count/sign/
+book/tee/chalk/pop/squeeze/slot/write/add/lock/pencil/ink/mark/
+note/jot/register/enrol/snag/grab/claim/reserve/…/chuck/throw/
+kick/boot/toss/dump) pairs with out/off/down/back particles
+("put me down" stays the one benign down-form), every "X on"
+affirmation head (spot/bang/dead/right/bob/crack/carry/roll/
+steam/game) pairs with off, give/hand/pass/send/return + back,
+let/free/release/open + go/up/back-up, set/make … free, let go
+of …, keep/leave/take … name off, nothing sorted/done/booked,
+and change/move/shift/alter/amend/revise/touch/adjust/swap +
+nothing (plus nothing needs changing / nothing changes / change
+not a thing) are classes; call-off takes any object ("call this
+whole thing off", "call all of it off") and push/shove/bump/move/
+shift … out/back defers unless a target day follows; a trailing
+bare particle after an affirmation/value ("yes, completely out",
+"Thursday morning, totally down") withdraws; (c) a general
+antonym-or tag rule — X or <antonym of X> (for/against, in/out,
+on/off, up/down, yes/no, green/red, sealed/unsealed, proceed/
+halt, book/cancel, …), X or not/no, and shared-head flipped
+particles ("locked in or locked out", "all in or all out",
+"signed up or signed out", "in or locked out") clarify; (d)
+after-clause dependency — "after I check/confirm/decide/verify/
+ask/look/see/think/talk", "after confirming/checking/…",
+"following my decision/confirmation" pend an undone check and
+clarify. Final segment still wins both ways: a doubt prefix
+superseded by a correction marker + clear final affirmation/value
+resolves to the final segment ("count me right out, actually yes
+book it", "move nothing, actually cancel it").
+
+**Benign vocabulary expanded by class**, each paired with the
+guards above: evaluation adjectives (tremendous, first class, top
+notch/drawer, first rate, world class), suitability (that
+works/suits/fits, works/suits for me, suits me fine, perfect/
+ideal/great for me), satisfaction (happy/pleased/glad with that/
+Thursday), book that/this please, all in, I am for it, slot-verb
+in-forms (tee/chalk/pop/squeeze/slot/write/… me in, count/sign/
+book us in, get me in, put me down, locked in, signed up), and
+dead/quite/too right, that will do, fits the bill, hits the spot,
+just the job, peachy/dandy/swell/far out, up/down for it, game
+on — at confirm, cancel/move-confirm, negotiation, handoff and
+callback scenes. The residue backstop still clarifies everything
+unexplained. Builder probe `scripts/verify-phase8-d20-fixround.mjs`
+1193/1193 (all D-20 QA examples, 435 fresh doubt/withdrawal-final
+forms across all beats with intensifier insertions systematically
+varied and zero rejected-value commits, 331-case antonym audit
+generated from the benign list, 69 fresh leaks all clarify, clear
+speech 146/146 committed, corrections/alternatives, E2E "yes book
+it, count me right out" stores/advances nothing and "yes, move
+nothing" at cancel-confirm stays, 390 px zero overflow, zero
+console errors); D-19 probe 572/572, D-18 probe 615/615 and D-17
+probe 528/528 on the same build. Independent re-QA required
+before any production merge.
