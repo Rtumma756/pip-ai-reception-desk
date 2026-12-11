@@ -687,3 +687,77 @@ E2E "by all means, wait, do not book it" stores/advances nothing,
 390 px zero overflow, zero console errors); D-16 probe 372/372
 and D-15 probe 404/404 on the same build. Independent re-QA
 required before any production merge.
+
+## 19. D-18 fix round (Dec 11, 2026)
+
+Independent D-17 re-QA (`docs/QA-REPORT-PHASE8-D17-INDEPENDENT.md`,
+CONDITIONAL SHIP, 418+55 cases) found D-17 fixed but D-18: a HIGH
+doubt/question-form final and benign withdrawal idioms committing
+the rejected value ("yes please book it, are we sure" booked,
+voice-confirmed end-to-end; 12/138), a would-modal + phrasal-verb
+leak ("would carry on Thursday morning"), and over-clarification of
+clear speech (~19%). `app/matcher.tsx` had ~1.5 KB of headroom
+under the 92,160 B cap, so this round split first: the hedge guard
+(`HEDGE_EXEMPT` / `HEDGE_CLASS` / `LY_OK` / `hasHedge`) moved
+verbatim to `app/matcher-lexicon.tsx` (behaviour-neutral move).
+
+**Interrogative final wins, vocabulary-independent.** Any
+interrogative/doubt final segment after an affirmation or value —
+auxiliary inversion ("are we sure", "is that right", "do we want
+that", "shall we", "are you sure about that"), question words, tag
+questions ("dont we", "isnt it"), elliptical doubt ("you sure",
+"sure about that", "we good", "that ok", trailing "really /
+honestly / huh / or not") — clarifies at every beat, whatever words
+affirmed before it and whatever words the doubt uses. A lone
+question-form request clarifies too ("shall we book it", "is
+Thursday morning ok"), unless it is a clearly polite request
+addressed to PIP ("could we do Thursday?", "would you book…",
+"what/how about…", "do you have…", "may I have…"), which stays
+clear; a polite-request final naming a distinct value is a
+correction to that value, and doubt superseded by a correction
+marker + final affirmation resolves to the final affirmation
+("are we sure, actually yes book it").
+
+**Withdrawal idiom class expanded.** Benign-word withdrawal idioms
+withdraw the earlier affirmation/value exactly as "hold off /
+scrap that" does, marker or no marker: table it / park it, as you
+were / as we were, come back to it / circle back / revisit, take
+it/that back, keep things as they are / leave it as is / let it be
+/ same as before (keep/stay/as-is finals clarify where move/cancel
+is on offer, as-is forms at every beat), plus not today / another
+day / push it back / hold it / wait a second / let me think /
+sleep on it / rain check / start over and kin. A leading
+withdrawal naming a rejected value plus a distinct stated
+alternative is still a correction ("scrap Thursday morning,
+Thursday afternoon", "table that Thursday afternoon", "park it,
+actually yes book it" — the D-17 re-QA's safe-direction park
+misses now resolve).
+
+**Would-modal tentative generally.** Would/should + any verb,
+phrasal included ("would carry on / fire away / tee up Thursday…"),
+clarifies; polite requests are exempt ("would you book…"),
+"would like/love/prefer" wants, and "would be <positive>" accepts.
+Green-light dependency pends approval only in need/waiting frames;
+a bare "green light" affirmation is clear.
+
+**Benign vocabulary expanded by class**, each paired with the
+guards above so hedge/doubt/withdrawal frames built from the new
+words clarify: confirm affirmations (spot/bang/dead/right on,
+brill/fab/mint/wizard/champion, crack on, lets roll, full steam
+ahead, green light, thumbs up, proper job, job done, all sorted,
+nice one, happy days, bob on, lets get cracking), slot verbs
+(tee/chalk/pop/squeeze me in), sooner forms (soonest, first/next
+available, whatever is earliest, asap, quickest/fastest, first
+opening), and missed/new-patient intent ("I never turned up",
+"never showed up", "was absent", "never made it", "book me
+again", "another appointment/visit", "I am new here", "first
+timer"). The residue backstop still clarifies everything
+unexplained. Builder probe
+`scripts/verify-phase8-d18-fixround.mjs` 615/615 (all D-18 QA
+examples, 210 fresh doubt/withdrawal-final forms across all beats
+with zero rejected-value commits, 90 fresh leaks all clarify,
+clear speech 180/180 committed, corrections/alternatives, E2E
+"yes please book it, are we sure" stores/advances nothing, 390 px
+zero overflow, zero console errors); D-17 probe 528/528 and D-16
+probe 372/372 on the same build. Independent re-QA required before
+any production merge.

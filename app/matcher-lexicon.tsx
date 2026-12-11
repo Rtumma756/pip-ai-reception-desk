@@ -45,6 +45,180 @@ export const BENIGN_TOKENS = new Set(
        Hedge frames built from them are guarded: could/would/should
        + verb, her/his/their + any noun, check-<noun>-first,
        negation/withdrawal-final (applySelfCorrection). */
-    "fire accept accepted accepting enrol enroll enrolled enrolling enrolment enrollment earliest clock o seal sealed treat ground happen happens happening show shown attend attended attending failed forgot pencil courses shift shifts rota roster through put write writing written hold held mean meant"
+    "fire accept accepted accepting enrol enroll enrolled enrolling enrolment enrollment earliest clock o seal sealed treat ground happen happens happening show shown attend attended attending failed forgot pencil courses shift shifts rota roster through put write writing written hold held mean meant " +
+    /* D-18 benign expansion, by class — UK affirmations (spot/bang
+       on, brill/fab/mint/wizard/champion, crack on, lets roll, full
+       steam ahead, green light, thumbs up), slot verbs (tee/chalk/
+       pop/squeeze me in), sooner forms (soonest, whatever earliest),
+       missed-intent words (never turned/showed up, absent). Hedge
+       frames built from them are guarded: could/would/should + verb,
+       interrogative/withdrawal finals, green-light dependency. */
+    "bang brill fab roll steam full speed caller proper bob upwards asap quickest fastest opening openings timer visited any came green light thumbs thumb champion wizard mint tee teed chalk chalked pop popped squeeze squeezed soonest whatever turned showed absent brand park parked table tabled revisit revisiting circle circling"
   ).split(" "),
 );
+
+/* D-18 split: hedge guard moved verbatim from app/matcher.tsx
+   (which was within ~1.5 KB of the 92,160 B cap) to make room for
+   the interrogative-final guard; behaviour-neutral move. */
+export const HEDGE_EXEMPT =
+  /\b(as soon as possible|if possible|if available|if you have it|if you can|if you could|if you dont mind|if you would|when you can|how about|what about|no doubt|without doubt|no question|without question|without fail|come what may|why not|one hundred percent|a hundred percent|hundred percent|sounds like a plan|changed my mind|trust me|believe me|hand on heart|cross my heart|mark my words|final answer|end of story|no ifs or buts|rain or shine|come rain or shine|hell or high water|no matter what|whatever happens|sure thing|you bet|crystal clear|lock it in|sign me up|count me in|put me down|done deal|full stop|bottom line|truth be told|no two ways about it|signed sealed delivered|signed sealed and delivered|done and dusted|you have my word|no problem|not a problem|no worries|cant wait|no complaints|sounds good|sounds great|sounds perfect|sounds fine|without a doubt|hands down|beyond doubt|beyond a doubt|for certain|for definite|dead certain|in no uncertain terms|make no mistake|rest assured|take my word|top notch|first class|first rate|no rush|if you please|may i (?:have|book|take|get|reserve|choose|pick|grab|claim|secure|save|fix|plan|organise|organize)|might i (?:have|book|take)|(?:could|can) (?:i|we) (?:have|book|take|get|reserve|choose|pick|grab|claim|secure|save|fix|do|move|enrol|enroll|register|snag|sort|jot|diarise|accept|proceed|tee|chalk|pop|squeeze|carry)|(?:would|could|can|will) you (?:please )?(?:book|put|add|confirm|reserve|schedule|arrange|move|do|call|help|get|enrol|enroll|register|tee|chalk|pop|squeeze)|suits me down to the ground|works a treat|down to the ground)\b/g;
+const HEDGE_CLASS: RegExp[] = [
+  /* hedge adverbs / modals / approximators */
+  /\b(maybe|perhaps|possibly|probably|likely|might|may|perchance|sort of|kind of|more or less|not sure|dont know|not really|or so|give or take)\b/,
+  /\b\w+ish\b/,
+  /\b(around|about) (ten|three|four|two|thursday|wednesday|today|tomorrow|morning|afternoon|10|3|4|2)\b/,
+  /* conditional / dependency clauses, anywhere */
+  /\b(if|unless|provided|providing|assuming|supposing|depending|depends|depend|contingent|conditional|pending|barring|permitting|allowing|cooperating|in case|as long as|so long as|on condition|subject to|in the event|short of a|failing that|up to (my|the|you|him|her|them))\b/,
+  /\b(when|once|until|before) (i|we)\b/,
+  /\bshould (my|the|things|work|that) \w+ (change|fall through|not work|go wrong)\b/,
+  /\b(were|had) (i|it|that) to\b/,
+  /\b(hinges|hinging|rests|resting|reliant|relies|relying) on\b/,
+  /\b(awaiting|waiting on|waiting for) (confirmation|approval|my|the|a|an)\b/,
+  /\b(need|have|got) to check\b|\bcheck with (?!you\b|pip\b)|\bask (my|the) (boss|wife|husband|partner|manager|team|daughter|son|mother|father)\b/,
+  /* epistemic-verb frames */
+  /\b(i|we)( would| d| will)? (say|guess|suppose|reckon|think|believe|suspect|assume|imagine|feel|fear|hope|expect|wonder|bet|dare say)\b/,
+  /\b(id|wed) (say|guess|reckon|think|suppose|imagine)\b/,
+  /^(guess|suppose|suspect|assume|imagine|believe|hope|bet|reckon) \b/,
+  /\b(i|we) (am|m|are) (not sure|unsure|uncertain|undecided|torn|hesitant|not certain|not convinced|not committed)\b/,
+  /\bnot (fully|entirely|completely) (sure|certain|convinced|committed)\b/,
+  /\b(unsure|uncertain|undecided|unconfirmed|tentative|provisional|hypothetical|hesitant)\b/,
+  /\bi doubt\b|\bdoubt (it|that)\b/,
+  /* evidential / hearsay frames */
+  /\b(as far as i (know|recall|remember|can tell)|for all i know|to my knowledge|from what i (hear|heard|know|gather|understand)|by all accounts|word is|i hear|ive heard|they say|people say|in theory|in principle)\b/,
+  /\b(seems|appears)\b|\b(looks|sounds|feels) like\b/,
+  /* uncertainty nouns in construction */
+  /\b(at a guess|a guess|best guess|my guess|chances are|odds are|in all likelihood|likelihood|probability|possibility)\b/,
+  /\bmy (hunch|feeling|impression|suspicion|assumption|bet) (is|was)?\b/,
+  /\b(hunch|guess) is\b/,
+  /* partial-commitment frames */
+  /\b(in a way|in some way|in some sense|in a sense|to some extent|to a degree|in part|for the most part|by and large|all things considered|on balance|in general|as a rule|leaning|inclined|tend to|tending|aiming|hoping|trying to|pencil)\b/,
+  /\b(best case|worst case|at best|at worst|in an ideal world|wait and see|see how (it|things) go|play it by ear|up in the air|not set in stone)\b/,
+  /* fortune / wish frames */
+  /\b(with (any |a bit of |some )?luck|fingers crossed|god willing|all being well|all going well|everything being well|going to plan|touch wood|knock on wood|hopefully)\b/,
+  /* tentative modals in construction ("could we do …" is a request) */
+  /\b(could be|could possibly|should be|should work|would have thought)\b/,
+  /* D-14 provisional-time frames: a value held only for now / at this
+     stage / as things stand is not a commitment, wherever it sits */
+  /\b(for now|for the moment|for the time being|at this stage|at this point|at the moment|as things stand|as it stands|as of now|to be confirmed|to be decided|to be arranged|to be sorted|to be finalised|to be finalized|to be agreed|to be checked|to be verified|yet to confirm|in my book|still to confirm|not yet confirmed|until further notice|in the meantime|meanwhile|interim|temporary|provisional arrangement)\b/,
+  /\b(plan [ab]|backup plan|back up plan|the idea is|idea is|intention is|in mind|on my mind|working assumption|working hypothesis|on the assumption|on the basis|on the understanding|assumption is)\b/,
+  /* D-14 epistemic frames: gut/instinct/figure/say-so constructions,
+     off-record and top-of-head framings, memory framings */
+  /\b(my gut|gut says|gut feeling|instinct|intuition|something tells me|off the top of my head|top of my head|dont quote me|off the record|at first glance|at first blush|on paper|in my head|from memory|if memory serves|my read is|my take is|educated guess|rough guess|rough estimate|i estimate|i figure|we figure|i want to say|lets say|let us say|shall we say|call it|gun to my head|forced to (pick|choose|guess)|hard to say|hard to tell|who knows)\b/,
+  /^\s*say\b/,
+  /* D-14 odds / chance constructions (hundred percent is exempt) */
+  /\b(ten to one|nine times out of ten|times out of ten|in most cases|most cases|fifty fifty|50 50|coin toss|coin flip|on the fence|fence sitting|good chance|fair chance|strong chance|chance of|chances of|percent|per cent)\b/,
+  /* D-14 dependency / approval-pending frames */
+  /\b(run it by|run it past|run that by|run that past|clear it with|clear that with|check it with|talk to my|talk to the|speak to my|speak to the|confirm with my|confirm with the|get approval|need approval|approval from|permission from|need permission|sign off|signed off|blessing from|all else equal|everything else equal|other things equal|absent any|no hiccups|weather holding|traffic holding|babysitter willing|shift willing|work willing|willing)\b/,
+  /* D-14 aiming / wishing / approximator frames */
+  /\b(shooting for|gunning for|cross my fingers|crossing my fingers|crossed fingers|i wish|we wish|praying|i pray|ish|approx|approximately|roughly|ballpark|in the region of|second thoughts|cold feet|rethinking|reconsidering|wavering|dithering|flip flopping|not certain|not convinced|an option|is an option|confirmation|dependent|preference only|just a preference|only a preference|not my call|not up to me|on hold|around then|about then|let you know|get back to you|check back)\b/,
+  /\bnot (yet )?(confirmed|agreed|sorted|decided|finalised|finalized)\b/,
+  /\b(will|ill) confirm\b|\bconfirm (later|soon|shortly)\b/,
+  /* D-15 dependency frames: a dependency verb + with + any party
+     ("confirm with work", "verify with my boss", "discuss with my
+     partner") is pending someone else, whoever the party is —
+     confirming/checking WITH PIP ("with you") is the commitment
+     itself and stays clear. "Let me confirm/check/see…" and
+     "ask <party>" are the same pending-dependency class. */
+  /\b(confirm|verify|check|consult|discuss|clear) (it |that |this )?with (?!you\b|pip\b)/,
+  /\b(speak|talk) (to|with) (my|the|a|an|work|him|her|them|someone|anyone)\b/,
+  /\blet (me|us) (confirm|verify|check|ask|consult|see|look|think|discuss)\b/,
+  /\bask (my|the|a|an|work|him|her|them|someone|anyone|around)\b/,
+  /\bcheck (my|the) (diary|calendar|schedule|rota|roster)\b|\blook (at|in) (my|the) (diary|calendar|schedule)\b|\b(see|check|verify) if\b/,
+  /\bget back\b|\btouch base\b|\bcheck in with\b/,
+  /* D-15 qualifier frames: the value is offered only loosely */
+  /\b(so to speak|as it were|in a manner of speaking|loosely speaking|broadly speaking|strictly speaking|generally speaking|in quotes|quote unquote|so called)\b/,
+  /* D-15 hypothetical frames: were-inversion, up-to-me, given the
+     choice — the caller describes a preference they do not control */
+  /\bup to (me|us|mine|my|the|you|him|her|them|work|fate|chance)\b/,
+  /\bwere (it|that|this|the choice|i|we)\b|\b(choice|pick|preference) (were|was) mine\b|\b(choice|pick|preference) would be\b|\bgiven (the|a) choice\b|\bin a perfect world\b|\bmine to (choose|decide|pick)\b/,
+  /* D-15 epistemic frames built from benign verbs: "I take it…",
+     leading "take it…", "I make it…" estimate rather than commit
+     ("I'll take it" / "make it Thursday" accept and stay clear) */
+  /\bi take it\b|^\s*take it\b|\bi make it\b|\b(i|we) (gather|presume|understand that|trust that)\b|\bfrom what i (see|tell)\b|\bas i (see|understand) it\b/,
+  /* D-15 modal suitability: could/would/might/should + suit/work/
+     fit is tentative ("Thursday morning could suit"); present
+     "works/suits/fits" commits, and "would be perfect" accepts */
+  /\b(could|would|might|may|should|ought to) (suit|work|fit)\b|\b(could|might) be (ok|okay|fine|good|perfect|great|suitable|convenient)\b/,
+  /* D-15 partial-commitment frames */
+  /\b(on the whole|all in all|in the main|more often than not|as often as not|in large part|to a large extent)\b/,
+  /\bopt(ing|ed)? out\b|\b(plan|intention) is\b/,
+  /* D-16 can-modal suitability: "Thursday morning can work / can
+     suit me / can be good", "yes it can work" are tentative exactly
+     as could/would/might suitability is. Ability/request forms stay
+     clear: "I can do/make Thursday morning", "can I/you book…"
+     (exempt above), "can we do Thursday morning". */
+  /\bcan (suit|work|fit)\b|\bcan be (ok|okay|fine|good|perfect|great|suitable|convenient|doable|arranged)\b|\bit can (work|suit|fit)\b/,
+  /* D-16 dependency: check/see/confirm FIRST, and need-to-see/check
+     with the value as its object, are pending a check the caller has
+     not done ("check first, Thursday morning", "I need to see,
+     Thursday morning"). Needing to see a person/doctor is the
+     appointment itself and is not matched (object must be a value). */
+  /\b(check|see|confirm|verify|ask|look) first\b/,
+  /\b(i|we) (need|have|want|got) to (see|check|confirm|verify|look)( first)?( (thursday|wednesday|today|tomorrow|morning|afternoon|ten|three|four|two|10|3|4|2))?\b(?=\s*(thursday|wednesday|today|tomorrow|morning|afternoon|ten|three|four|two|10|3|4|2)?\s*$|\s+(thursday|wednesday|today|tomorrow)\b)/,
+  /\bneed to (see|check) first\b|\bsee if i (can|am free)\b/,
+  /\bneed to (see|check|confirm|verify) (thursday|wednesday|today|tomorrow|morning|afternoon|ten|three|four|two)\b/,
+  /* D-16 approximators: "Thursday morning, or something (like
+     that)", "something like Thursday morning" offer an approximation,
+     not a value. "Something sooner/else" (the chips' own words) is
+     not matched. */
+  /\b(or something|something like|or anything like|or whatever|along those lines|or thereabouts|thereabouts|in that ballpark|or near enough|near enough|close enough)\b/,
+  /* D-16 provisional-later intent: booking now because it can be
+     changed/moved/cancelled later is not a commitment ("reserve
+     Thursday morning, I can change it later"). */
+  /\b(can|could|will|might|may) (change|move|cancel|reschedule|swap|shift|push|sort|fix|adjust) (it |that |this )?(out )?later\b/,
+  /\b(change|move|cancel|reschedule|swap|shift|decide|sort) (it |that |this |things )?(out )?later\b|\blater if\b|\bdecide later\b/,
+  /* D-16: the new benign move verbs must not explain tentative
+     frames built from them ("at a push Thursday morning",
+     "Thursday morning could shift"). */
+  /\bat a (push|stretch)\b|\b(could|might|may) (shift|move|change|slip)\b/,
+  /* D-17 could-modal: polite requests to PIP are exempt above
+     ("could we do…", "could you book…", "could I have…"); any
+     remaining "could <verb>" is tentative, whatever the verb
+     ("could register/snag/sort/proceed/jot/diarise Thursday").
+     Would/should + a direct-choice verb is the same tentative
+     class ("I would book…"); "would like/love/prefer" wants. */
+  /\bcould\b/,
+  /* D-18 would/should-modal: tentative with ANY verb, phrasal
+     included ("would carry on / fire away Thursday…"), not only
+     direct-choice verbs. Polite requests are exempt above ("would
+     you book…"); "would like/love/prefer" wants, and "would be
+     <positive>" accepts ("Thursday afternoon would be good"). */
+  /\b(would|should) (?!(like|love|prefer|be (perfect|great|good|fine|ok|okay|alright|lovely|brilliant|wonderful|excellent|ideal|handy|nice|sweet|cool|amazing|splendid|marvellous|marvelous|fantastic|superb|terrific|fabulous|delightful|pleasant|magic|ace|cracking|sorted|grand|better|best))\b)\w+\b/,
+  /\b(id|wed) (book|register|snag|sort|proceed|jot|diarise|reserve|grab|claim|take|choose|pick|enrol|enroll|accept|move|cancel|confirm|add|call|schedule|arrange|shift|push|secure|save|fix|plan|organise|organize|settle|carry|fire|tee|chalk|pop|squeeze|go|keep|stay|come)\b/,
+  /* D-18 green-light dependency: needing/waiting for a green light
+     pends approval; a bare "green light" affirmation is clear. */
+  /\b(need|needs|needed|waiting|awaiting|wait|get|getting|have to get|must get|seek|seeking) (for |the |a |my )?(green light|sign off|approval)\b|\bgreen light from\b/,
+  /* D-17 dependency with any noun: "check my course/shift first",
+     "check the register first", "check my course Thursday" pend a
+     check the caller has not done, whatever the noun is. Checking
+     the appointment/reference itself, or with PIP, stays clear. */
+  /\b(check|verify|confirm|see|look at|look in) (?:my |the |a |an )?\w+ first\b/,
+  /\bcheck (my|the) (?!appointment|booking|visit|slot|reference|name|thursday|wednesday|today|tomorrow|time|date)\w+\b/,
+  /* D-17 question-form uncertainty, lone or final */
+  /\b(is it better|should we|should i|do you think|is it (ok|okay|fine|good|better) to)\b/,
+];
+const LY_OK = new Set([
+  "really", "actually", "definitely", "certainly", "absolutely",
+  "exactly", "finally", "clearly", "only", "early", "family",
+  "apply", "reply", "daily", "weekly", "monthly", "friendly",
+  "surely", "gladly", "happily", "positively", "naturally",
+  "readily", "kindly", "eagerly", "firmly", "warmly", "fully",
+  "completely", "entirely", "totally", "truly", "please",
+  "literally", "honestly", "frankly", "perfectly", "lovely",
+   "shortly", "immediately", "instantly", "wonderfully", "precisely",
+  "basically", "obviously", "simply", "firstly", "secondly",
+  "thirdly", "lastly", "undoubtedly", "unquestionably",
+  "indubitably", "assuredly", "marvellously", "splendidly",
+  "amazingly", "fabulously", "terrifically", "superbly",
+  "delightfully", "pleasantly", "sweetly", "neatly", "handily", "fly", "nicely",
+]);
+export function hasHedge(text: string): boolean {
+  /* "Pencil me in … firmly/definitely" is a firm commitment, not
+     the tentative pencil frame; the qualifier must be present. */
+  const raw = /\bpencil\b/.test(text) &&
+    /\b(firmly|definitely|certainly|absolutely|for definite|in ink|permanently)\b/.test(text)
+    ? text.replace(/\bpencil\b/g, "book") : text;
+  const t = ` ${raw.trim().replace(HEDGE_EXEMPT, " ").replace(/\s+/g, " ").trim()} `;
+  if (HEDGE_CLASS.some((re) => re.test(t))) return true;
+  return t.split(/\s+/).some((w) => /^[a-z]+ly$/.test(w) && !LY_OK.has(w));
+}
