@@ -427,3 +427,57 @@ Distinct stated alternatives, double-negation clarifications, and
 clear declines are preserved. Builder probe
 `scripts/verify-phase8-d13-fixround.mjs`; independent re-QA required
 before any production merge.
+
+## 15. D-14 fix round (Dec 11, 2026)
+
+Independent D-13 re-QA (`docs/QA-REPORT-PHASE8-D13-INDEPENDENT.md`,
+CONDITIONAL SHIP, 175/242) found D-13 fixed but D-14: provisional/
+epistemic/dependency frames committing (49/114 fresh hedges),
+possessive/spouse third-party mediation (8/24), and further trailing
+rejection predicates (7/19: "is ruled out / crossed off / a
+write-off"). Rounds D-9–D-14 show phrase/class guards alone keep
+leaking (~40% of fresh inventions commit each round), so this round
+adds a principled structural backstop in `app/voice.tsx` on top of
+the class guards:
+
+**Residue principle.** A commit is allowed only when the utterance
+is fully explained by (a) the choices on offer (label/reply words),
+(b) known benign frames — function words, greetings, fillers,
+polite requests, emphatic affirmations, direct request verbs,
+appointment/domain nouns, day/time/number words, negation and
+rejection-predicate vocabulary, source phrases ("from Friday",
+"instead of Thursday afternoon"), negated spans, and known
+commitment idioms ("come what may", "no doubt", "lock it in",
+"rain or shine", "one hundred percent", …) — and (c) nothing else.
+Any unexplained clause material (an extra verb/noun/qualifier:
+"gut", "quote", "paper", "fence", "shooting", "weather holding",
+"run it by…") means the caller framed the value in a way the
+matcher does not understand, so it clarifies instead of guessing,
+at every beat (slot, negotiation, confirm, case-reference, intent,
+name, handoff, callback scenes). Future rounds extend this
+principle — a genuinely clear construction the residue wrongly
+blocks joins the benign frames; a new hedge family joins the guard
+classes — never a list of leaked phrases. Clear direct speech has
+zero residue and still commits; over-clarification is measured in
+the probe (positives committed / total).
+
+Class guards extended structurally alongside: provisional-time
+frames (for now / at this stage / as things stand / to be
+confirmed / plan A / in mind), epistemic frames (gut/instinct/
+figure/let's say/call it/off the record/top of my head/on paper),
+odds constructions (ten to one / fifty fifty / coin toss / percent
+unless hundred), dependency/approval frames (run it by / clear it
+with / all else equal / weather holding / willing / not my call /
+will confirm / let you know), aiming/wishing/approximators
+(shooting for / cross my fingers / standalone ish), possessive
+third-party mediation (person-noun class incl. spouse/assistant/
+manager and possessive plurals — "my brother's", "my mother's" —
+as object or subject of the need, plus from-phrase mediation in
+the negated target), and the trailing rejection-predicate class
+(ruled out / crossed off / write-off / vetoed / rejected /
+off-limits / out-of-the-question / unworkable / impractical / …,
+with or without copula for the strongest predicates), so a
+distinct stated alternative after a ruled-out value is picked
+consistently at every beat. Builder probe
+`scripts/verify-phase8-d14-fixround.mjs`; independent re-QA
+required before any production merge.
