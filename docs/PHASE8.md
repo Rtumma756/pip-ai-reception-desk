@@ -329,3 +329,28 @@ before a day/time. D-9 generalises negation scoping in
   work" confirms; message-scene negated book/help clarifies), and
   intent/name/confirm beats ("can't rebook", "Maya doesn't work",
   "book it doesn't work", "yes doesn't work" clarify).
+
+## 11. D-10 fix round (Dec 11, 2026)
+
+Independent D-9 re-QA (`docs/QA-REPORT-PHASE8-D9-INDEPENDENT.md`,
+CONDITIONAL SHIP) confirmed D-9 fixed and found D-10, same class:
+pronoun-mediated action+value ("don't book me for ten" booked ten),
+double negation ("not three, not ten either" picked ten), "maybe …
+instead/but" committing at negotiation/generic/case-reference/
+callback beats, handoff negated keep-going declining ("can't keep
+going"), and booked-scene trailing negation ("different time won't
+help" changed). Fix in `app/voice.tsx`: pronoun mediation
+(me/us/him/her/them + in/for/to/on/at) in the negated action+value
+target; whitespace collapsed between strip stages so repeated
+negations both strip; the ambiguity guard ("maybe / not sure /
+don't know / not really") is no longer exempted by instead/but and
+applies at case-reference and callback-scene beats; a negated
+keep-going accepts the handoff, "can't wait" is a positive idiom,
+meta/comparative negations ("didn't say get someone", "isn't a
+person better", "didn't say change") clarify; "different time" is a
+phrase in the booked-scene trailing-negation test. Distinct stated
+alternatives still match ("don't book me for ten, three" agrees;
+"no three, no ten, four" picks four). Builder probe
+`scripts/verify-phase8-d10-fixround.mjs` 244/244, D-8 probe 154/154,
+build clean, lint 0 errors. Independent re-QA required before any
+production merge.

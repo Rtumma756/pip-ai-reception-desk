@@ -125,7 +125,7 @@ const NEG_ACTION_SRC =
 const NEG_FILLER_SRC =
   "(?:please|really|actually|just|in|on|at|the|a|an|to|for|it|that|this|do|make|want|need|like|go|come|have|take|pick|choose|select|set|put|be|available|fit|fits|suit|suits|manage|get|keep|use|try|going|gonna|able|think|know|sure|ever|way|chance|all|any|anything|me|my|us|again|back|about|with|from|into|onto)";
 const NEG_TARGET_SRC =
-  `(?:${NEG_ACTION_SRC} (?:it|that|this)? ?(?:to|for|on|at)? ?${NEG_VALUE_SRC}|${NEG_VALUE_SRC}|${NEG_ACTION_SRC})`;
+  `(?:${NEG_ACTION_SRC} (?:me|us|him|her|them|it|that|this)? ?(?:in|for|to|on|at)? ?(?:for|to|on|at)? ?${NEG_VALUE_SRC}|${NEG_VALUE_SRC}|${NEG_ACTION_SRC})`;
 const NEG_OR_SRC = `(?: (?:or|nor) ${NEG_TARGET_SRC})*`;
 
 function parseNegatedSpan(span: string): NegatedCombo[] {
@@ -200,10 +200,12 @@ function stripNegatedExplicit(text: string): NegationStrip {
     ),
     record,
   );
+  positive = positive.replace(/\s+/g, " ");
   /* Negated cancel/change is a rejected action; a following slot is
      the alternative ("don't cancel, Thursday morning"; "no cancel,
      Thursday afternoon"). Only the cue+action span is removed. */
   positive = positive.replace(/\b(?:not|dont|do not|no) (cancel|change)\b/g, record);
+  positive = positive.replace(/\s+/g, " ");
   /* Pre-negation with verb/filler mediation. */
   positive = positive.replace(
     new RegExp(
@@ -212,6 +214,7 @@ function stripNegatedExplicit(text: string): NegationStrip {
     ),
     record,
   );
+  positive = positive.replace(/\s+/g, " ");
   /* Bare "no <value/action>" ("no ten", "no Thursday morning"),
      except a counter-offer marked with instead/but ("no, tomorrow
      morning instead" is the alternative, not a negated value). */
@@ -280,6 +283,7 @@ function matchCaseReference(spoken: string, choices: Choice[]): Choice | null | 
      asserted reference after it counts ("not 1042, it ends in three"
      -> 1043); anything else clarifies. */
   const text = tokens.join(" ");
+  if (/\b(maybe|not sure|dont know|not really)\b/.test(text)) return null;
   if (/\b(not|dont|do not|never|no|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not)\b/.test(text)) {
     const asserted = refChoices.filter((c) => {
       const ref = c.caseRef as string;
@@ -309,13 +313,20 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
     /* D-8 audit: negation must not guess the opposite chip — "don't
        get someone" / "not a person" decline the handoff, "not sure"
        clarifies, and contradictory "no, get someone" clarifies. */
-    const keepGoing = /\b(keep going|continue|carry on|stay)\b/.test(n) &&
-      !/\b(dont|do not|not|never) (keep going|continue|carry on|stay)\b/.test(n);
+    /* D-10: a negated keep-going ("can't keep going", "won't keep
+       going, get a person") accepts the handoff — it must never
+       decline it. "Can't wait" is a positive idiom, stripped before
+       the negated-person tests. Meta/comparative negations ("didn't
+       say get someone", "isn't a person better") clarify. */
+    const nNeg = n.replace(/\bcant wait\b/g, " ");
+    const negatedKeepGoing =
+      /\b(dont|do not|not|never|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not)( \w+){0,2} \b(keep going|continue|carry on|stay)\b/.test(nNeg);
+    const keepGoing = /\b(keep going|continue|carry on|stay)\b/.test(n) && !negatedKeepGoing;
     const negatedPerson =
-      /\b(dont|do not|not|never|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not)( \w+){0,3} \b(person|human|someone|anyone)\b/.test(n) ||
-      /\bno (person|human|someone|anyone)\b/.test(n) ||
-      /\b(dont|do not|cant|cannot|can not|wont|will not) (need|want|get)\b/.test(n) ||
-      /\b(person|human|someone|anyone) (?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:help|work|good)?\b/.test(n);
+      /\b(dont|do not|not|never|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not)( \w+){0,3} \b(person|human|someone|anyone)\b/.test(nNeg) ||
+      /\bno (person|human|someone|anyone)\b/.test(nNeg) ||
+      /\b(dont|do not|cant|cannot|can not|wont|will not) (need|want|get)\b/.test(nNeg) ||
+      /\b(person|human|someone|anyone) (?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:help|work|good)?\b/.test(nNeg);
     const wantsPerson = !negatedPerson &&
       /\b(person|human|someone|get someone|someone on the line)\b/.test(n);
     const bareNo = /^\s*(no|nope|nah)\b/.test(n) && !/\b(no problem|not a problem|no worries|no doubt)\b/.test(n);
@@ -323,11 +334,18 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
       (/\bsure\b/.test(n) && !/\bnot sure\b/.test(n)) ||
       (/\bplease\b/.test(n) && !/\bplease (dont|do not|not)\b/.test(n) && !/\b(dont|do not) please\b/.test(n));
     const clearNegatedPerson =
-      /\b(dont|do not|cant|cannot|can not|wont|will not|never)( \w+){0,3} \b(person|human|someone|anyone)\b/.test(n) ||
-      /\bno (person|human|someone|anyone)\b/.test(n) ||
-      /\b(dont|do not|cant|cannot|can not|wont|will not) (need|want|get)\b/.test(n);
+      /\b(dont|do not|cant|cannot|can not|wont|will not|never)( \w+){0,3} \b(person|human|someone|anyone)\b/.test(nNeg) ||
+      /\bno (person|human|someone|anyone)\b/.test(nNeg) ||
+      /\b(dont|do not|cant|cannot|can not|wont|will not) (need|want|get)\b/.test(nNeg);
     if (/\b(not sure|dont know|not really|maybe)\b/.test(n) && !keepGoing && !clearNegatedPerson)
       return null;
+    if (/\b(didnt|did not) say\b/.test(n) || /\b(isnt|is not) (a )?(person|human|someone) better\b/.test(n))
+      return null;
+    if (negatedKeepGoing) {
+      if (/\b(dont|do not|never) (need|want|get)\b/.test(nNeg)) return null;
+      if (clearNegatedPerson && !/\b(person|human|someone)\b/.test(n)) return null;
+      return byTag("handoff-accept");
+    }
     if (keepGoing || negatedPerson) {
       if (wantsPerson) return null; // contradictory: clarify
       return byTag("handoff-decline");
@@ -421,7 +439,7 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
          guess a chip. A contrast-marked counter-offer and positive
          idioms ("no problem", "can't wait") are exempt. */
       const contrast = /\b(instead|but|rather)\b/.test(n);
-      if (/\b(not sure|dont know|not really|maybe)\b/.test(n) && !contrast) return null;
+      if (/\b(not sure|dont know|not really|maybe)\b/.test(n)) return null;
       if (strip.hasNegation && !strip.removed && !contrast && !NEGATION_IDIOM.test(n)) return null;
       const hits = [agree, alt].filter((c) => consistent(c));
       return hits.length === 1 ? hits[0] : null;
@@ -458,6 +476,8 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
        (book vs help) is not exhaustive, so a bare negation there
        clarifies instead of guessing. */
     const text = n.trim();
+    if (/\b(maybe|not sure|dont know|not really)\b/.test(n)) return null;
+    if (/\b(didnt|did not) say\b/.test(n)) return null;
     const bookedScene = !!(byTag("callback-confirm") || byTag("callback-change"));
     /* D-9 scoped negation: a cue within three words before the
        keyword ("can't book Thursday"), an immediate "no <keyword>"
@@ -470,7 +490,7 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
       new RegExp(`\\b(dont|do not|not|never|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not)( \\w+){0,3} ${re.source}`).test(n) ||
       new RegExp(`\\bno ${re.source}`).test(n) ||
       new RegExp(`${re.source} (?:is|are)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available|help)?\\b`).test(n);
-    const changeWords = /\b(different|change|another time|reschedule)\b/;
+    const changeWords = /\b(different time|another time|different|change|reschedule)\b/;
     const helpWords = /\b(help|person|human|someone|something else)\b/;
     const bookWords = /\b(book|thursday|ten thirty|10\s*30)\b/;
     const confirmWords = /\b(yes|yeah|yep|sure|works|confirm|still|perfect|ok|okay|fine|no problem)\b/;
@@ -487,7 +507,7 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
         /\b(thursday|ten thirty|10 30) (?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:work|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available)?\b/.test(n);
       const negatedChange = neg(changeWords);
       const changeTrailingNegated =
-        /\b(different|change|another time|reschedule) (?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available)?\b/.test(n);
+        /\b(different time|another time|different|change|reschedule) (?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available)?\b/.test(n);
       if (changePos && confirmPos) return null; // contradictory
       if (negatedChange && doesntWork && !changeTrailingNegated) return null; // contradictory
       if (changeTrailingNegated && !ambiguous) return byTag("callback-confirm");
@@ -535,7 +555,7 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
   const hasNegation = strip.hasNegation;
   const p = ` ${strip.positive} `;
   const contrast = /\b(instead|but|rather)\b/.test(n);
-  if (/\b(not sure|dont know|not really|maybe)\b/.test(n) && !contrast) return null;
+  if (/\b(not sure|dont know|not really|maybe)\b/.test(n)) return null;
   if (hasNegation && !strip.removed && !contrast && !NEGATION_IDIOM.test(n)) return null;
   const negatedActions = new Set(strip.negated.flatMap((c) => c.actions));
   const slotRuledOut = (slot: string): boolean =>
