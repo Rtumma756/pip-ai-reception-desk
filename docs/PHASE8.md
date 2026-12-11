@@ -761,3 +761,57 @@ clear speech 180/180 committed, corrections/alternatives, E2E
 zero overflow, zero console errors); D-17 probe 528/528 and D-16
 probe 372/372 on the same build. Independent re-QA required before
 any production merge.
+
+## 20. D-19 fix round (Dec 11, 2026)
+
+Independent D-18 re-QA (`docs/QA-REPORT-PHASE8-D18-INDEPENDENT.md`,
+CONDITIONAL SHIP, 426+59 cases) found D-18 fixed but D-19: a HIGH
+benign-word withdrawal/doubt final committing the rejected value
+("yes book it, count me out" booked, voice-confirmed end-to-end;
+9/160, 25/59 variants) and over-clarification of clear speech
+(~11%). The asymmetry in miniature: "count me in" committed while
+"count me out" also committed.
+
+**Antonym-pair guards.** Every benign affirmation is now paired
+with its antonym form, which withdraws/doubts instead of
+committing, at every beat: count me in/out, sign me up/out,
+lock it in/out, thumbs up/down, green/red light, seal/break the
+deal, agreed/disagree, roger/negative, crack/carry on/off,
+lets roll/roll back, fire away/hold fire, go ahead/go back,
+done deal/no deal, accept/reject, proceed/halt, put me
+through/hang up. The D-19 classes are guarded by class in the
+hedge lexicon (`app/matcher-lexicon.tsx`) and in the final-segment
+logic (`app/matcher.tsx`, regexes exported from the lexicon to
+stay under the 92,160 B cap): out-family withdrawal (count/sign/
+opt/leave/cross/strike/scratch/rub/take/book me out/off, I am
+out, I want out, bow/drop/walk/step back-out), the "in or out"
+antonym-or tag (yes or no, on or off, up or down), keep-finals
+phrased as change-nothing (change nothing / nothing changes /
+do not change anything reject a cancel/move on offer — they
+assert the status quo), open/half/off doubt (keep/leave it open,
+options open, half in / half in half out, something feels off /
+feels wrong), call-off with any object (call the whole thing
+off), and push-out defer (push/shove/bump it out, unless a target
+day follows). Final segment still wins both ways: a doubt prefix
+superseded by a correction marker + clear final affirmation/value
+resolves to the final segment ("count me out, actually yes book
+it", "change nothing, actually cancel it").
+
+**Benign vocabulary expanded by class**, each paired with the
+guards above: confirm affirmations (I am in, book me in, get me
+booked, make the booking, finalise/finalize it, wrap it up,
+seal the deal, agreed, I agree, copy that, perfecto) at confirm,
+cancel/move-confirm, negotiation, handoff and callback scenes;
+polite requests with cancel/change verbs ("could you cancel it"
+at the Sam branch); "another visit/appointment" at the Jordan
+intent beat. The residue backstop still clarifies everything
+unexplained. Builder probe `scripts/verify-phase8-d19-fixround.mjs`
+572/572 (all D-19 QA examples, 175 fresh doubt/withdrawal-final
+forms across all beats with zero rejected-value commits, 57-case
+antonym-pair audit, 64 fresh leaks all clarify, clear speech
+124/124 committed, corrections/alternatives, E2E "yes book it,
+count me out" stores/advances nothing and "yes, change nothing"
+at cancel-confirm stays, 390 px zero overflow, zero console
+errors); D-18 probe 615/615, D-17 probe 528/528 and D-16 probe
+372/372 on the same build. Independent re-QA required before any
+production merge.

@@ -11,7 +11,7 @@
    matchSpeechToChoice so callers are unchanged. */
 
 import type { Choice } from "./scenarios";
-import { BENIGN_TOKENS, HEDGE_EXEMPT, hasHedge } from "./matcher-lexicon";
+import { BENIGN_TOKENS, D19_DOUBT_RE, D19_TRAILING_SRC, D19_WITHDRAWAL_RE, HEDGE_EXEMPT, hasHedge } from "./matcher-lexicon";
 
 const STOPWORDS = new Set(
   "a an the i id i'd i'll i'm ive it its it's this that please hi hello hey thanks thank you so much really very just can could would will want need like get me my for to of in on at and or but if then now".split(
@@ -545,7 +545,7 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
     /^(keep|leave) (things|everything|it|that) (as they are|as it is|as is|alone|unchanged)\b/.test(f) ||
     /^(no change|same as before|same as it was|unchanged|stay put|stand pat|hold steady|no move)\b/.test(f);
   const withdrawal = (f: string): boolean =>
-    asIs(f) ||
+    asIs(f) || D19_WITHDRAWAL_RE.test(f.replace(/ (please|thanks|thank you)$/, "")) ||
     /^(hold off|scrap|drop|ditch|shelve|pause|abandon|forget|leave|skip|scratch|strike|bin|nix|undo|withdraw|retract|stop|wait|never mind|not now|later|another time|some other time|next time|stay|remain|back out|pull out|call it off|call off|take it back|take that back|take this back|take back|table|park|postpone|defer|delay|freeze|reverse|revert|rethink|reconsider|decline|kill|as you were|come back to (it|that|this)|circle back|revisit|hold your horses|hang fire|second thoughts|(?:i )?(?:change|changed) my mind|hold on|hang on)\b/.test(f) ||
     /^(put|leave) (it|that|this) on (hold|ice)\b/.test(f) ||
     /^(as (you|we) were|not today|another day|some other day|another week|next week|on another day|push (it|that|this) back|hold (it|that|this)|a second|a moment|a minute|one second|one moment|one minute|just a second|just a moment|wait a second|wait a moment|wait a minute|let me think|think about it|sleep on it|rain check|take a rain check|back burner|put a pin in it|hold that thought|bear with me|give me a (minute|moment|second)|start over|back to square one|wipe it|erase it|delete it|remove it|cross it out|tear (it|that) up)\b/.test(f) ||
@@ -558,6 +558,10 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
       .trim();
     if (!f || fillerOnly(prefix)) return false;
     if (asIs(f)) return true;
+    /* D-19 keep/antonym finals reject (status quo / withdrawal). */
+    if (/^(change nothing|nothing changes|no changes|keep everything|leave everything|everything stays)\b/.test(f)) return true;
+    if (keepRejects && /\b(do not|dont|not|never) (change|move|reschedule)\b/.test(f)) return true;
+    if (D19_WITHDRAWAL_RE.test(f)) return true;
     if (/^keep\b/.test(f) && keepRejects && !/^keep going\b/.test(f)) return true;
     if (/^hold (my|the|that|this) (slot|appointment|booking|visit)\b/.test(f) && keepRejects) return true;
     /* A different-day final ("yes, tomorrow instead", "yes, next
@@ -609,6 +613,12 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
     return true;
   };
   {
+    /* D-19: doubt + marker + clear final -> final segment. */
+    const sup = t.match(/^(.*?)\b(?:actually|wait|sorry|i mean|or rather|no wait) (.+)$/);
+    if (sup && D19_DOUBT_RE.test(sup[1]) && !D19_DOUBT_RE.test(sup[2]) &&
+        !/\b(do not|dont|never|not|no)\b/.test(sup[2]) &&
+        /\b(yes|yeah|yep|book|move|cancel|thursday|wednesday|morning|afternoon|today|tomorrow|ten|three|four|two|1042|1043|maya|jordan|sam|someone|person|callback|sooner|earliest|soonest|count me in|sign me up|agreed|seal the deal|copy that)\b/.test(sup[2]))
+      t = sup[2];
     /* D-18 lone question-form / withdrawal idiom: "shall we book
        it", "are we sure", "table it", "as you were", "keep things
        as they are" clarify at every beat. Polite requests and a
@@ -689,8 +699,10 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
     }
     if (/^keep (it|that|this|the|my)\b/.test(t) && keepRejects && !/\b(actually|wait|no wait|hold on|hang on|sorry)\b/.test(t))
       return null;
-    const wdRe =
-      /\b(hold off|scrap|drop|ditch|shelve|pause|abandon|forget|leave|skip|scratch|strike|bin|nix|undo|withdraw|retract|never mind|call it off|back out|pull out|cancel|changed my mind|later|another time|stay|remain|table|park|postpone|defer|delay|freeze|reverse|revert|rethink|reconsider|decline|as you were|come back to (?:it|that|this)|circle back|revisit|take (?:it|that|this) back|keep (?:it|that|this|things|everything|the \w+|my \w+|\w+)|leave (?:it|that|this|things|everything)|let (?:it|that|this|things) be|lets (?:table|park|come back|leave|keep)|let us (?:table|park|come back|leave|keep)|as (?:you|we) were|not today|another day|some other day|another week|next week|on another day|push (?:it|that|this) back|hold (?:it|that|this)|hold (?:my|the|that|this) (?:slot|appointment|booking|visit)|wait a (?:second|moment|minute)|same as before|same as it was|tomorrow instead)(?: \w+){0,5}$/g;
+    const wdRe = new RegExp(
+      `\\b(hold off|scrap|drop|ditch|shelve|pause|abandon|forget|leave|skip|scratch|strike|bin|nix|undo|withdraw|retract|never mind|call it off|back out|pull out|cancel|changed my mind|later|another time|stay|remain|table|park|postpone|defer|delay|freeze|reverse|revert|rethink|reconsider|decline|as you were|come back to (?:it|that|this)|circle back|revisit|take (?:it|that|this) back|keep (?:it|that|this|things|everything|the \\w+|my \\w+|\\w+)|leave (?:it|that|this|things|everything)|let (?:it|that|this|things) be|lets (?:table|park|come back|leave|keep)|let us (?:table|park|come back|leave|keep)|as (?:you|we) were|not today|another day|some other day|another week|next week|on another day|push (?:it|that|this) back|hold (?:it|that|this)|hold (?:my|the|that|this) (?:slot|appointment|booking|visit)|wait a (?:second|moment|minute)|same as before|same as it was|tomorrow instead|${D19_TRAILING_SRC})(?: \\w+){0,5}$`,
+      "g",
+    );
     const wdCands: RegExpExecArray[] = [];
     for (let m = wdRe.exec(t); m; m = wdRe.exec(t)) {
       wdCands.push(m);
@@ -866,7 +878,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
     const wantsPerson = !negatedPerson &&
       /\b(person|human|someone|get someone|someone on the line)\b/.test(n);
     const bareNo = /^\s*(no|nope|nah)\b/.test(n) && !/\b(no problem|not a problem|no worries|no doubt)\b/.test(n);
-    const yesWord = /\b(no problem|not a problem|no worries|go ahead|go for it|do it|proceed|of course|by all means|lock it in|done deal|put me through|fire away|make it so|make it happen|seal it|i accept|undoubtedly|indeed|spot on|bang on|dead on|right on|brill|fab|lets roll|let us roll|crack on|full steam ahead|full speed ahead|green light|thumbs up|champion|wizard|mint|righto|okey dokey|roger|affirmative|proper job|job done|all sorted|lovely stuff|great stuff|good stuff|nice one|happy days|bob on|lets get cracking|get cracking|cracking on|roll on|full steam|steam ahead|onwards and upwards|lets go|sorted|cool|amazing|sweet|neat|handy|ideal|marvellous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|sorted|alright)\b/.test(n) || /\b(yes|yeah|yep)\b/.test(n) ||
+    const yesWord = /\b(count me in|sign me up|no problem|not a problem|no worries|go ahead|go for it|do it|proceed|of course|by all means|lock it in|done deal|put me through|fire away|make it so|make it happen|seal it|i accept|undoubtedly|indeed|seal the deal|copy that|agreed|i agree|i am in|im in|book me in|get me booked|make the booking|finalise it|finalize it|wrap it up|perfecto|spot on|bang on|dead on|right on|brill|fab|lets roll|let us roll|crack on|full steam ahead|full speed ahead|green light|thumbs up|champion|wizard|mint|righto|okey dokey|roger|affirmative|proper job|job done|all sorted|lovely stuff|great stuff|good stuff|nice one|happy days|bob on|lets get cracking|get cracking|cracking on|roll on|full steam|steam ahead|onwards and upwards|lets go|sorted|cool|amazing|sweet|neat|handy|ideal|marvellous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|sorted|alright)\b/.test(n) || /\b(yes|yeah|yep)\b/.test(n) ||
       (/\bsure\b/.test(n) && !/\bnot sure\b/.test(n)) ||
       (/\bplease\b/.test(n) && !/\bplease (dont|do not|not)\b/.test(n) && !/\b(dont|do not) please\b/.test(n));
     const clearNegatedPerson =
@@ -974,7 +986,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
     const ambiguousNegation = !noProblem &&
       /\b(not|dont|do not|doesnt|does not|wont|will not|isnt|is not|didnt|did not|never|nope|nah|cant|cannot|can not|maybe)\b/.test(n);
     const yes = noProblem ||
-      /\b(yes|yeah|yep|sure|works|perfect|ok|okay|fine|great|good|cool|amazing|sweet|neat|handy|ideal|marvellous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|sorted|alright|add it|add that|that works|sounds good|lock it in|done deal|sign me up|go ahead|go for it|do it|proceed|of course|by all means|confirmed|that is correct|that is right|carry on|fire away|make it so|make it happen|seal it|i accept|accepted|undoubtedly|indeed|spot on|bang on|dead on|right on|brill|fab|lets roll|let us roll|crack on|full steam ahead|full speed ahead|green light|thumbs up|champion|wizard|mint|righto|okey dokey|roger|affirmative|proper job|job done|all sorted|lovely stuff|great stuff|good stuff|nice one|happy days|bob on|lets get cracking|get cracking|cracking on|roll on|full steam|steam ahead|onwards and upwards|lets go|sorted)\b/.test(positive);
+      /\b(yes|yeah|yep|sure|works|perfect|ok|okay|fine|great|good|cool|amazing|sweet|neat|handy|ideal|marvellous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|sorted|alright|add it|add that|that works|sounds good|lock it in|done deal|sign me up|go ahead|go for it|do it|proceed|of course|by all means|confirmed|that is correct|that is right|carry on|fire away|make it so|make it happen|seal it|i accept|accepted|undoubtedly|indeed|seal the deal|copy that|agreed|i agree|i am in|im in|book me in|get me booked|make the booking|finalise it|finalize it|wrap it up|perfecto|spot on|bang on|dead on|right on|brill|fab|lets roll|let us roll|crack on|full steam ahead|full speed ahead|green light|thumbs up|champion|wizard|mint|righto|okey dokey|roger|affirmative|proper job|job done|all sorted|lovely stuff|great stuff|good stuff|nice one|happy days|bob on|lets get cracking|get cracking|cracking on|roll on|full steam|steam ahead|onwards and upwards|lets go|sorted)\b/.test(positive);
     /* Explicit time counter-offer / exact time answer first — before
        any bare-"no" decline and before the yes rules, so "yes but
        tomorrow morning" picks the alternative, not the offer. A
@@ -1054,7 +1066,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
     if (explicitNeg(/\b(book|thursday)\b/) && explicitNeg(/\b(help|person|human|someone|something else)\b/)) return null;
     const helpWords = /\b(help|person|human|someone|something else)\b/;
     const bookWords = /\b(book|thursday|ten thirty|10\s*30)\b/;
-    const confirmWords = /\b(yes|yeah|yep|sure|works|confirm|confirmed|still|perfect|ok|okay|fine|go for it|do it|proceed|of course|by all means|that is correct|that is right|cool|amazing|sweet|neat|handy|ideal|marvellous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|sorted|alright|no problem|lock it in|done deal|go ahead|carry on|fire away|make it so|make it happen|seal it|i accept|accepted|undoubtedly|indeed|spot on|bang on|dead on|right on|brill|fab|lets roll|let us roll|crack on|full steam ahead|full speed ahead|green light|thumbs up|champion|wizard|mint|righto|okey dokey|roger|affirmative|proper job|job done|all sorted|lovely stuff|great stuff|good stuff|nice one|happy days|bob on|lets get cracking|get cracking|cracking on|roll on|full steam|steam ahead|onwards and upwards|lets go|sorted)\b/;
+    const confirmWords = /\b(yes|yeah|yep|sure|works|confirm|confirmed|still|perfect|ok|okay|fine|go for it|do it|proceed|of course|by all means|that is correct|that is right|cool|amazing|sweet|neat|handy|ideal|marvellous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|sorted|alright|no problem|lock it in|done deal|go ahead|carry on|fire away|make it so|make it happen|seal it|i accept|accepted|undoubtedly|indeed|seal the deal|copy that|agreed|i agree|i am in|im in|book me in|get me booked|make the booking|finalise it|finalize it|wrap it up|perfecto|spot on|bang on|dead on|right on|brill|fab|lets roll|let us roll|crack on|full steam ahead|full speed ahead|green light|thumbs up|champion|wizard|mint|righto|okey dokey|roger|affirmative|proper job|job done|all sorted|lovely stuff|great stuff|good stuff|nice one|happy days|bob on|lets get cracking|get cracking|cracking on|roll on|full steam|steam ahead|onwards and upwards|lets go|sorted)\b/;
     const ambiguous = hasHedge(n) || /\b(not perfect|not ok|not okay|not fine)\b/.test(n);
     const changePos = changeWords.test(n) && !neg(changeWords);
     const helpPos = helpWords.test(n) && !neg(helpWords);
@@ -1236,7 +1248,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
      course / by all means" confirm where a yes chip is on offer.
      At beats with no yes chip they carry no value. */
   if (
-    (/\b(go for it|do it|proceed|book away|of course|by all means|that is correct|that is right|that is perfect|it is perfect|it is right|it is correct|thats correct|thats right|exactly right|exactly correct|confirmed|confirm it|confirm that|please confirm|please do|do please|carry on|fire away|make it so|make it happen|seal it|i accept|accepted|accept|undoubtedly|indeed|spot on|bang on|dead on|right on|brill|fab|lets roll|let us roll|crack on|full steam ahead|full speed ahead|green light|thumbs up|champion|wizard|mint|righto|okey dokey|roger|affirmative|proper job|job done|all sorted|lovely stuff|great stuff|good stuff|nice one|happy days|bob on|lets get cracking|get cracking|cracking on|roll on|full steam|steam ahead|onwards and upwards|lets go|sorted)\b/.test(p) ||
+    (/\b(go for it|do it|proceed|book away|of course|by all means|that is correct|that is right|that is perfect|it is perfect|it is right|it is correct|thats correct|thats right|exactly right|exactly correct|confirmed|confirm it|confirm that|please confirm|please do|do please|carry on|fire away|make it so|make it happen|seal it|i accept|accepted|accept|undoubtedly|indeed|seal the deal|copy that|agreed|i agree|i am in|im in|book me in|get me booked|make the booking|finalise it|finalize it|wrap it up|perfecto|spot on|bang on|dead on|right on|brill|fab|lets roll|let us roll|crack on|full steam ahead|full speed ahead|green light|thumbs up|champion|wizard|mint|righto|okey dokey|roger|affirmative|proper job|job done|all sorted|lovely stuff|great stuff|good stuff|nice one|happy days|bob on|lets get cracking|get cracking|cracking on|roll on|full steam|steam ahead|onwards and upwards|lets go|sorted)\b/.test(p) ||
       (/\bkeep it\b/.test(p) && !choices.some((c) => /cancel/i.test(c.label)))) &&
     !/\b(do not|dont|not|never)\b/.test(p) &&
     byLabel(/^yes/)
@@ -1286,6 +1298,8 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
      chip is on offer. */
   if (/\b(book me again|book again|book me in again|another appointment|another visit|book another|get me booked again)\b/.test(p) && byLabel(/rebook/))
     return byLabel(/rebook/);
+  if (/\b(another appointment|another visit)\b/.test(p) && byLabel(/first visit|new patient/))
+    return byLabel(/first visit|new patient/);
   if (/\b(new here|brand new|new to (the|this)|first time here|never been before|new caller|am new|im new|first timer)\b/.test(p) && byLabel(/first visit|new patient/))
     return byLabel(/first visit|new patient/);
   if (/\bcheck-?up\b/.test(p) && /\bthursday\b/.test(p)) return byLabel(/check-up/);

@@ -53,7 +53,7 @@ export const BENIGN_TOKENS = new Set(
        missed-intent words (never turned/showed up, absent). Hedge
        frames built from them are guarded: could/would/should + verb,
        interrogative/withdrawal finals, green-light dependency. */
-    "bang brill fab roll steam full speed caller proper bob upwards asap quickest fastest opening openings timer visited any came green light thumbs thumb champion wizard mint tee teed chalk chalked pop popped squeeze squeezed soonest whatever turned showed absent brand park parked table tabled revisit revisiting circle circling"
+    "agree agrees wrap wrapped wrapping perfecto bang brill fab roll steam full speed caller proper bob upwards asap quickest fastest opening openings timer visited any came green light thumbs thumb champion wizard mint tee teed chalk chalked pop popped squeeze squeezed soonest whatever turned showed absent brand park parked table tabled revisit revisiting circle circling"
   ).split(" "),
 );
 
@@ -61,7 +61,7 @@ export const BENIGN_TOKENS = new Set(
    (which was within ~1.5 KB of the 92,160 B cap) to make room for
    the interrogative-final guard; behaviour-neutral move. */
 export const HEDGE_EXEMPT =
-  /\b(as soon as possible|if possible|if available|if you have it|if you can|if you could|if you dont mind|if you would|when you can|how about|what about|no doubt|without doubt|no question|without question|without fail|come what may|why not|one hundred percent|a hundred percent|hundred percent|sounds like a plan|changed my mind|trust me|believe me|hand on heart|cross my heart|mark my words|final answer|end of story|no ifs or buts|rain or shine|come rain or shine|hell or high water|no matter what|whatever happens|sure thing|you bet|crystal clear|lock it in|sign me up|count me in|put me down|done deal|full stop|bottom line|truth be told|no two ways about it|signed sealed delivered|signed sealed and delivered|done and dusted|you have my word|no problem|not a problem|no worries|cant wait|no complaints|sounds good|sounds great|sounds perfect|sounds fine|without a doubt|hands down|beyond doubt|beyond a doubt|for certain|for definite|dead certain|in no uncertain terms|make no mistake|rest assured|take my word|top notch|first class|first rate|no rush|if you please|may i (?:have|book|take|get|reserve|choose|pick|grab|claim|secure|save|fix|plan|organise|organize)|might i (?:have|book|take)|(?:could|can) (?:i|we) (?:have|book|take|get|reserve|choose|pick|grab|claim|secure|save|fix|do|move|enrol|enroll|register|snag|sort|jot|diarise|accept|proceed|tee|chalk|pop|squeeze|carry)|(?:would|could|can|will) you (?:please )?(?:book|put|add|confirm|reserve|schedule|arrange|move|do|call|help|get|enrol|enroll|register|tee|chalk|pop|squeeze)|suits me down to the ground|works a treat|down to the ground)\b/g;
+  /\b(as soon as possible|if possible|if available|if you have it|if you can|if you could|if you dont mind|if you would|when you can|how about|what about|no doubt|without doubt|no question|without question|without fail|come what may|why not|one hundred percent|a hundred percent|hundred percent|sounds like a plan|changed my mind|trust me|believe me|hand on heart|cross my heart|mark my words|final answer|end of story|no ifs or buts|rain or shine|come rain or shine|hell or high water|no matter what|whatever happens|sure thing|you bet|crystal clear|lock it in|sign me up|count me in|put me down|done deal|full stop|bottom line|truth be told|no two ways about it|signed sealed delivered|signed sealed and delivered|done and dusted|you have my word|no problem|not a problem|no worries|cant wait|no complaints|sounds good|sounds great|sounds perfect|sounds fine|without a doubt|hands down|beyond doubt|beyond a doubt|for certain|for definite|dead certain|in no uncertain terms|make no mistake|rest assured|take my word|top notch|first class|first rate|no rush|if you please|may i (?:have|book|take|get|reserve|choose|pick|grab|claim|secure|save|fix|plan|organise|organize)|might i (?:have|book|take)|(?:could|can) (?:i|we) (?:have|book|take|get|reserve|choose|pick|grab|claim|secure|save|fix|do|move|enrol|enroll|register|snag|sort|jot|diarise|accept|proceed|tee|chalk|pop|squeeze|carry|cancel|change|reschedule|rebook|keep|stay|settle|seal|wrap|finalise|finalize|go|come)|(?:would|could|can|will) you (?:please )?(?:book|put|add|confirm|reserve|schedule|arrange|move|do|call|help|get|enrol|enroll|register|tee|chalk|pop|squeeze|cancel|change|reschedule|rebook|keep|stay|settle|accept|proceed|choose|pick|grab|claim|secure|save|fix|plan|organise|organize|go|come|see|speak|talk|carry|seal|wrap|finalise|finalize)|suits me down to the ground|works a treat|down to the ground)\b/g;
 const HEDGE_CLASS: RegExp[] = [
   /* hedge adverbs / modals / approximators */
   /\b(maybe|perhaps|possibly|probably|likely|might|may|perchance|sort of|kind of|more or less|not sure|dont know|not really|or so|give or take)\b/,
@@ -196,6 +196,25 @@ const HEDGE_CLASS: RegExp[] = [
   /\bcheck (my|the) (?!appointment|booking|visit|slot|reference|name|thursday|wednesday|today|tomorrow|time|date)\w+\b/,
   /* D-17 question-form uncertainty, lone or final */
   /\b(is it better|should we|should i|do you think|is it (ok|okay|fine|good|better) to)\b/,
+  /* D-19 antonym-pair guards: every benign affirmation is paired
+     with its antonym form, which withdraws/doubts instead of
+     committing ("count me in" clear => "count me out" withdrawal;
+     thumbs up/down, green/red light, seal/break the deal, agreed/
+     disagree, roger/negative, crack/carry on/off, roll/roll back,
+     fire away/hold fire, go ahead/go back, lock it in/out).
+     Out-family, in-or-out tag, change-nothing keep, open/half/off
+     doubt, call-off and push-out defer are the same class: benign
+     words, rejecting meaning, wherever they sit. A marker +
+     final affirmation supersedes them (applySelfCorrection). */
+  /\b(count|sign|opt|leave|cross|strike|scratch|rub|take|book|get|let) (me|us) (out|off)\b|\bopt(ing|ed)? (me |us )?out\b|\b(i am|im|we are|i|we) (want|wanna) out\b|\bwant out\b|\b(i am|im|we are) out\b|\b(bow|drop|back|pull|step|walk) (out|away|back)\b|\bwalk away\b|\bstep back\b|\bback away\b/,
+  /\b(in or out|out or in|yes or no|no or yes|on or off|off or on|up or down|down or up|go or stop|stop or go|book it or not|do it or not|in or not|yes or not)\b/,
+  /\b(change nothing|nothing changes|nothing changed|no changes|change anything|keep everything|leave everything|everything stays|keep it all|leave it all)\b/,
+  /\b(keep|leave) (it|that|this|things|everything|my options|the options|options) open\b|\bkeep (my|the) \w+ open\b|\boptions open\b|\bleave it open\b/,
+  /\bhalf (in|out)\b|\bonly half\b|\bhalf hearted\b/,
+  /\b(feels|feel|feeling|seems|looks|sounds) (off|wrong|strange|odd)\b|\bsomething (feels|is) (off|wrong)\b|\bit feels (off|wrong)\b/,
+  /\bcall (it|that|this|everything|the whole thing|the whole \w+|the \w+) off\b|\bcall off\b/,
+  /\b(push|shove|bump) (it|that|this) (out|back)(?! to\b)/,
+  /\b(thumbs down|red light|no deal|deal is off|deal off|break the deal|break it off|unseal|roll back|rollback|hold fire|cease fire|hang up|go back|lock it out|lock that out|crack off|carry off|negative|disagree|disagreed|halt|reject|refuse|refused)\b/,
 ];
 const LY_OK = new Set([
   "really", "actually", "definitely", "certainly", "absolutely",
@@ -222,3 +241,14 @@ export function hasHedge(text: string): boolean {
   if (HEDGE_CLASS.some((re) => re.test(t))) return true;
   return t.split(/\s+/).some((w) => /^[a-z]+ly$/.test(w) && !LY_OK.has(w));
 }
+
+/* D-19 final-segment antonym/withdrawal forms (see HEDGE_CLASS
+   note): a final segment in this class rejects the earlier
+   affirmation/value, and a trailing one is detected marker-less.
+   Kept here so app/matcher.tsx stays under the 92,160 B cap. */
+export const D19_WITHDRAWAL_RE =
+  /^(count me out|count us out|sign me out|sign me off|opt me out|opt out|leave me out|cross me off|strike me off|take me off|scratch me off|rub me out|book me out|i am out|im out|we are out|i want out|want out|bow out|drop out|walk away|step back|back away|in or out|out or in|yes or no|on or off|up or down|change nothing|nothing changes|no changes|keep everything|leave everything|everything stays|keep it open|leave it open|keep my options open|options open|i am half in|im half in|half in|half in half out|only half in|something feels off|it feels off|feels off|feels wrong|call the whole thing off|call it off|call that off|call everything off|push it out|push that out|shove it out|bump it out|thumbs down|red light|no deal|deal is off|break the deal|roll back|hold fire|cease fire|hang up|go back|lock it out|crack off|carry off|negative|i disagree|disagree|halt|reject it|refuse|out|off)$/;
+export const D19_TRAILING_SRC =
+  "(?:count (?:me|us) out|sign (?:me|us) (?:out|off)|opt (?:me|us) out|opt out|leave (?:me|us) out|cross (?:me|us) off|strike (?:me|us) off|take (?:me|us) off|scratch (?:me|us) off|rub (?:me|us) out|book (?:me|us) out|i am out|im out|we are out|i want out|want out|bow out|drop out|walk away|step back|back away|in or out|out or in|yes or no|no or yes|on or off|off or on|up or down|down or up|change nothing|nothing changes|no changes|keep everything|leave everything|everything stays|keep (?:it|that|this|things|everything) open|leave (?:it|that|this) open|keep my options open|options open|i am half in|im half in|half in half out|half in|only half in|something feels off|it feels off|feels off|feels wrong|call the whole thing off|call (?:it|that|this|everything) off|push (?:it|that|this) out|shove (?:it|that|this) out|bump (?:it|that|this) out|thumbs down|red light|no deal|deal is off|break the deal|roll back|hold fire|cease fire|hang up|go back|lock it out|crack off|carry off|negative|i disagree|disagree|halt)";
+export const D19_DOUBT_RE =
+  /\b(count me out|sign me out|opt me out|leave me out|i am out|im out|want out|bow out|walk away|in or out|yes or no|on or off|change nothing|nothing changes|keep it open|leave it open|options open|half in|half out|feels off|feels wrong|call the whole thing off|call it off|push it out|thumbs down|red light|no deal|break the deal|roll back|hold fire|hang up|go back|negative|disagree)\b/;
