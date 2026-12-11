@@ -185,6 +185,29 @@ overflow, zero console errors, old-ticket migration (seeded pre-Phase-8
 records). Preview deploy verified by HTTP markers; production/alias
 untouched.
 
+## 6a. Phase 7 production-merge QA folds (SHIP 115/116)
+
+1. **Declined-ticket callback "help" stays Scheduled.** Choosing
+   "I need help with something else" in a declined/message ticket's
+   simulated callback previously flipped the ticket to
+   "Open — needs human"; per docs/PHASE7.md §1 it now stays
+   **Scheduled**, no Needs-human flag is set, callback completion is
+   still recorded (timeline + outcome "team follow-up scheduled"),
+   same ticket. The closing spoken line was regenerated (3 voices) to
+   match: "I'll leave a note on your ticket so the team can follow up
+   with you directly."
+2. **Timeline ordering is sequence-aware.** Events within 1 s are one
+   filing moment and sort by event rank/insertion, not millisecond
+   noise — a handoff before the first reply no longer lists above
+   "Inbound call captured" (~30 ms timestamp inversion). Separated
+   events still sort by time; derived pre-Phase-8 events keep honest
+   absent timestamps. Applies to detail timeline and export alike
+   (both read `deriveTimeline`).
+
+Regression checks for both are in the builder probe (declined →
+schedule → simulate → help; handoff-before-first-reply ordering in
+detail + exported timeline, no dup/missing events).
+
 ## 7. Limitations
 
 Simulated only; localStorage only; review "staff" is the assignee label,

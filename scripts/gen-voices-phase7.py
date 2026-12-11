@@ -43,7 +43,7 @@ LINES = {
     "cb-done-confirm": "Wonderful \u2014 you\u2019re all set. Thanks for confirming, and we\u2019ll see you then!",
     "cb-done-change": "No problem at all \u2014 I\u2019ll leave a note for the team to follow up with a different time. Thanks for letting me know.",
     "cb-done-booked": "Wonderful \u2014 you\u2019re booked in for Thursday at 10:30 a.m. Thanks, and we\u2019ll see you then!",
-    "cb-done-help": "Of course \u2014 I\u2019ll flag your ticket so someone from the team can help you directly. Thanks for letting me know.",
+    "cb-done-help": "Of course \u2014 I\u2019ll leave a note on your ticket so the team can follow up with you directly. Thanks for letting me know.",
 }
 
 

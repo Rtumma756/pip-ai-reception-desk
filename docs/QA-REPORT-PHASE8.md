@@ -16,7 +16,7 @@ user's phone test in real Safari. 390px was viewport emulation.
   (pre-existing: ctx deps, unused disable directive, `<img>` ×4,
   deploy-script unused var). `npm run build` clean.
 - Headless probes against the local production build (`next start`):
-  **56/56 PASS** (Phase 8 acceptance + regression) and **13/13 PASS**
+  **63/63 PASS** (Phase 8 acceptance + regression) and **13/13 PASS**
   (matcher units, adjust-callback, filters, dashboard counts, profile
   settings, share link, 12 MP3s served, 390px). Zero console/page
   errors in-app; the only failed requests were the concept GIFs from
@@ -45,7 +45,7 @@ user's phone test in real Safari. 390px was viewport emulation.
 `app/demo.tsx` was over the cap mid-build (95,735); split into
 `app/scenarios.tsx` (scripts/rows) and `app/speech.tsx` (speech
 engine) before deploying, regression re-run after the split (probes
-above are post-split). Final: business 34,518 · callback 22,799 ·
+above are post-split). Final: business 35,187 · callback 22,904 ·
 demo 83,052 · layout 625 · page 15,170 · panels 7,947 · review 12,846 ·
 scenarios 14,942 · share 2,347 · speech 12,768 · tour 8,231 ·
 voice 27,683 · globals.css 41,619. Every file < 92,160 bytes.
@@ -63,6 +63,17 @@ Calm re-tune: measured durations — calm reads ~1.4–1.5× warm-us
 6.29s at speed 1.12). That is the pack's known unhurried pace, no
 concrete defect (no truncation, peaks in range); left unchanged per
 spec — the user's phone test decides.
+
+## Phase 7 production-merge QA folds
+
+- Declined ticket → schedule callback → simulated callback →
+  "I need help with something else": status remains **Scheduled**, no
+  Needs-human flag, callback completion recorded (timeline + outcome),
+  same ticket, no phantom — regression-checked in the probe.
+- Handoff before first reply: "Inbound call captured" precedes the
+  handoff event in the detail timeline and the exported timeline, no
+  duplicated/missing events — regression-checked. `cb-done-help`
+  regenerated in all 3 voices for the corrected closing line.
 
 ## Known limitations
 

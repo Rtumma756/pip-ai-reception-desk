@@ -214,7 +214,7 @@ export const CALLBACK_LINES: Record<
     lineId: "cb-done-booked",
   },
   help: {
-    text: "Of course — I'll flag your ticket so someone from the team can help you directly. Thanks for letting me know.",
+    text: "Of course — I'll leave a note on your ticket so the team can follow up with you directly. Thanks for letting me know.",
     lineId: "cb-done-help",
   },
 };
@@ -526,7 +526,7 @@ export function CallbackScene({
               : result === "book"
                 ? `Booked on the callback · Thursday at 10:30 a.m. · Ticket ${ticket.id} resolved. The outcome stays with the original ticket.`
                 : result === "help"
-                  ? `Flagged "Needs human" on ticket ${ticket.id} — assignable from the inbox. Simulated handoff; no real person was connected.`
+                  ? `Caller needs help with something else · Ticket ${ticket.id} stays Scheduled for team follow-up. The outcome stays with the original ticket.`
                   : `Caller asked for a different time · Ticket ${ticket.id} stays Scheduled for follow-up. The outcome stays with the original ticket.`}
           </p>
           <button type="button" className="btn btn-primary" onClick={close}>
@@ -551,8 +551,10 @@ export function CallbackScene({
    Pure transforms (demo.tsx owns the store): the outcome is logged on
    the SAME ticket, the conversation joins its transcript, and the
    timeline records Callback completed + Outcome logged. Confirm/book
-   resolve the ticket; a different-time request keeps it Scheduled;
-   asking for help flags it Needs human. */
+   resolve the ticket; a different-time request and asking for help
+   keep it Scheduled for follow-up (Phase 8 fix: help on a declined/
+   message ticket must not flip it to "Open — needs human" — spec
+   docs/PHASE7.md §1; completion is still recorded). */
 export function applyCallbackResult(
   prev: SavedTicket,
   kind: CallbackResultKind,
@@ -565,26 +567,23 @@ export function applyCallbackResult(
       : kind === "book"
         ? "Callback completed — booked Thursday at 10:30 a.m."
         : kind === "help"
-          ? "Callback completed — caller needs help; flagged Needs human"
+          ? "Callback completed — caller needs help; team follow-up scheduled"
           : "Callback completed — caller asked for a different time";
   return {
     ...prev,
     status:
-      kind === "confirm" || kind === "book"
-        ? "Resolved"
-        : kind === "help"
-          ? "Open — needs human"
-          : "Scheduled",
+      kind === "confirm" || kind === "book" ? "Resolved" : "Scheduled",
     slot: kind === "book" ? "Thursday at 10:30 a.m." : prev.slot,
     preferred: kind === "book" ? "Thursday at 10:30 a.m." : prev.preferred,
     callback:
       kind === "confirm" || kind === "book"
         ? "Callback completed — confirmed"
         : kind === "help"
-          ? "Callback completed — needs human follow-up"
+          ? "Callback completed — team follow-up scheduled"
           : "Callback completed — different time requested",
     outcome,
-    needsHuman: kind === "help" ? true : kind === "change" ? prev.needsHuman : false,
+    needsHuman:
+      kind === "help" || kind === "change" ? prev.needsHuman : false,
     callbackCompletedAt: now,
     transcript: [...(prev.transcript ?? []), ...turns],
     timeline: appendTimeline(prev.timeline, [

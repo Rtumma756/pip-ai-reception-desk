@@ -184,7 +184,19 @@ export function deriveTimeline(t: SavedTicket): TicketEvent[] {
     .sort((a, b) => {
       const at = a.e.at ?? "";
       const bt = b.e.at ?? "";
-      if (at && bt && at !== bt) return at < bt ? -1 : 1;
+      /* Phase 8: near-equal timestamps (within 1s) are one filing
+         moment — order by event sequence/rank, then insertion, not
+         by millisecond noise. A handoff filed before the first reply
+         carried a timestamp ~30ms BEFORE its own "Inbound call
+         captured" (the handoff event is stamped in choose(), the
+         inbound event in persistTicket()), which listed the handoff
+         above the inbound capture. Genuinely separated events still
+         sort by time; derived events keep honest absent timestamps. */
+      if (at && bt) {
+        const diff = Date.parse(at) - Date.parse(bt);
+        if (Number.isFinite(diff) && Math.abs(diff) > 1000)
+          return diff < 0 ? -1 : 1;
+      }
       if (rank(a.e) !== rank(b.e)) return rank(a.e) - rank(b.e);
       return a.i - b.i;
     })
