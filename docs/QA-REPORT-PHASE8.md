@@ -87,6 +87,13 @@ spec — the user's phone test decides.
 
 ## Preview
 
-See the builder report to the coordinator for the Preview URL and
-deployment id, verified to contain Phase 8 markers. Production/alias
-untouched; no merge to main.
+Preview https://pip-ai-reception-desk-h1ta2b392-rtumma756.vercel.app
+(deployment `dpl_HRJNYWSHJcTv6YQhJEKHcnMcouYB`, target null, alias []).
+Verified live over HTTP: 200, SSR HTML + chunks contain "Staff review
+queue", "Review the notes. Approve the slot.", "How routing works",
+"Callback agreed on the call", "Apply suggested routing",
+"staff action wins", "team follow-up scheduled", `neg-offer-today`;
+calm neg-offer MP3 serves 200 (71,469 bytes). Deploy log: 204 files
+uploaded, no file skipped for size. Production alias checked after:
+200, Phase 7 build, zero "Staff review queue" markers — production
+and alias untouched; no merge to main.
