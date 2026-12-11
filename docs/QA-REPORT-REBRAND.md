@@ -147,3 +147,90 @@ emulation.
   upload cap (sizes above).
 - Production untouched: no production deployment, no alias moved
   or re-pinned.
+
+## Fix round (independent QA D1/D2/D3) — builder report
+
+Date: 2026-12-11. Builder verification only — **not independent QA**;
+focused independent re-QA of these three spots follows separately
+(`docs/QA-REPORT-REBRAND-INDEPENDENT.md`, CONDITIONAL SHIP 166/3).
+Exactly the three defects fixed, behaviour otherwise frozen.
+Preview only; production and every production alias untouched
+(no alias moved or re-pinned).
+
+### Fixes
+
+- **D1 (MEDIUM) activity ordering** — `deriveActivity`
+  (`app/hero.tsx`) now stamps each card with when its event actually
+  happened and sorts newest-first, max 4: Call Answered / Service
+  Request from the `inbound` / `ticket-created` timeline events (or
+  `createdAt`), Appointment Booked from the latest `slot-booked` /
+  `slot-adjusted`, Callback Scheduled from the latest
+  `callback-scheduled` / `callback-agreed-in-call` /
+  `callback-adjusted` (the `callbackAt` label itself is not a
+  timestamp), Call Transferred from `human-handoff` floored at
+  `createdAt` (the handoff event is stamped in `choose()` a few ms
+  before the filing), Callback Completed from `callbackCompletedAt`,
+  Review Approved from the later of `reviewUpdatedAt` /
+  `slot-approved` (re-approval after an adjust may not append a
+  timeline event). The old ticket-index + stage order survives only
+  as tiebreak for same-moment events and legacy tickets with no
+  timestamp. Labels, sample-seed behaviour, clear / `?fresh=1`
+  semantics unchanged.
+- **D2 (MEDIUM) caption pill contrast** — `.mascot-caption span`
+  scoped to `.mascot-caption div span` so it no longer overrides
+  the pill, plus explicit `.mascot-caption .state-pill { color:
+  #ffffff }`. Computed: white on the blue→violet gradient =
+  5.09:1 / 5.76:1 (was ~1.0:1).
+- **D3 (LOW) selected mood sublabel** —
+  `.state-btn[aria-pressed="true"] small` darkened to `#4c6076`:
+  computed 5.40:1 on the selected ice tint `rgb(225,235,252)`
+  (was 4.29:1). Unselected sublabels unchanged.
+
+### Checks
+
+- `npx tsc --noEmit` clean; `npm run lint` 0 errors / 7 warnings
+  (identical pre-existing set); `npm run build` clean.
+- New probe `scripts/verify-rebrand-fixround.mjs` against the local
+  production build: **26/26 PASS** — labelled sample on empty store;
+  D2 pill white + contrast at both gradient ends; D3 sublabel
+  contrast; Maya call card sync (Callback Scheduled / Appointment
+  Booked / Service Request Created / Call Answered, live label);
+  **D1(a)** approve Maya → Review Approved on top, then simulated
+  callback confirm → Callback Completed above the older Review
+  Approved (store stamps confirm completion newer than approval,
+  same ticket Resolved); Command Center figures recomputed from
+  the store and matched (Calls Today 1, AI Resolved 100%,
+  Appointments 1, Needs Attention 0); Jordan (no callback) + Sam
+  cancel + handoff Maya → 4 tickets, Call Transferred on top;
+  **D1(b)** approving the older Jordan last surfaces Review
+  Approved (PIP-1002) on top of the max-4 stack; clear and
+  `?fresh=1` both return to labelled sample with an empty store;
+  390px zero overflow (top and bottom); zero app console/page
+  errors (concept-GIF network failures excluded, poster fallback).
+- Existing `scripts/verify-rebrand.mjs` re-run: **39/39 PASS**.
+- Headless limits as before: tap replies only, no mic/speakers,
+  390px is viewport emulation; the Preview could not be driven by
+  Playwright through the sandbox tunnel, so Preview verification
+  is marker fetch (below) and behavioural proof is the local
+  production build of the same commit.
+- File sizes vs the 92,160-byte cap: largest `app/demo.tsx`
+  83,916, `app/globals.css` 56,037, `app/business.tsx` 43,890,
+  `app/hero.tsx` 24,962 — all under cap, nothing skipped.
+
+### Preview
+
+- Preview: https://pip-ai-reception-desk-dl4wm6gri-rtumma756.vercel.app
+- Deployment: `dpl_J7kbfpiH9dLnctmarmHiN5rnomqa` (target null,
+  alias [] — Preview only, via `scripts/deploy-vercel.mjs`; the
+  first upload run was interrupted by a runtime restart at
+  ~120/208 files with no deployment created, the re-run resumed
+  from the staged shas and completed)
+- Code commit: `1ee395c` on `pip-rebrand-wholesome`
+- Preview marker verification: fetched after deploy — new title,
+  H1/lede/checklist/tagline, labelled sample activity, industries
+  examples, feature tiles, moods strip, Command Center honest
+  empty figures (0 / — / 0 / 0), Live Conversations + Call
+  Activity empty states, review queue, inbox, demo. No
+  Voxa/ReceptionAI in the Preview text.
+- Production untouched: no production deployment, no alias moved
+  or re-pinned.
