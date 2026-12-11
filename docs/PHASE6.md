@@ -240,3 +240,33 @@ present, so one tap clears it in either case.
   has no speakers and no real microphone; no audio was heard anywhere
   in this round. Recognition is proven only via stubbed results, as in
   Phase 3.
+
+## Fix round (Dec 11 — live-browser UAT defects, Preview only)
+
+UAT on the Phase 6 Preview found three defects; all three are fixed
+in commit `1fa35ed`, Preview
+https://pip-ai-reception-desk-mfynm7dyb-rtumma756.vercel.app
+(deployment `dpl_DSBDm6izJ5MUxQFgNb9LB4objhnD`). Full write-up:
+`docs/QA-REPORT-PHASE6-FIXROUND.md` (builder verification 140/140
+headless checks; independent QA + parent live UAT + merge still owed).
+
+- **Defect 1 — earlier tickets corrupted/renumbered; phantoms.**
+  The corruption did NOT reproduce in any single-tab path, before or
+  after the fix (exact 6-call sequence 53/53, alternate driver paths
+  29/29 on the unfixed code; a parallel investigation,
+  `docs/D1-INVESTIGATION.md`, independently reached "not a defect —
+  UAT-session accounting"). Fixed structurally anyway:
+  `persistTicket` now refuses to overwrite a stored record that
+  belongs to another scenario (claims a fresh number instead), and
+  `backToPicker()` releases `filedIdRef` like `start()`/`decline()`
+  already did. Re-proven with the same 6-call sequence: exactly 6
+  tickets, every finished ticket byte-identical afterwards.
+- **Defect 2 — export talk time contradicts the UI.** CSV Talk time
+  is now blank and JSON `talkTime` is `null` for tap-only tickets
+  (`talkTimeSecs: 0`, `callerSaid: []` kept); voice tickets keep
+  their real values. Proven with a mixed export; the unfixed build
+  failed exactly those checks.
+- **Defect 3 — search does not index spoken/transcript words.**
+  `ticketMatches` now indexes transcript turn texts (`text` +
+  `heard`) and the `preferred` field, so "Thursday morning" finds
+  a tap-only Maya ticket in both inbox and dashboard search.
