@@ -62,6 +62,18 @@ ticket (the product had satisfied all six — e.g. the JSON export
 already showed both utterances). Fixed to select by the live-panel
 ticket id; re-run 62/62.
 
+## Preview
+
+- Deployment `dpl_22BsvBrqYk43pfiAJcv4Eeadyu8y` —
+  https://pip-ai-reception-desk-ixh7ab3s2-rtumma756.vercel.app
+- Served page chunk byte-identical to the fresh local build's page
+  chunk (64,079 bytes, all 7 Phase 6 markers present); 5 of 7 served
+  chunks byte-identical, the other 2 differing only in build-ID bytes.
+- A live render check in headless Chrome from this VM was NOT possible
+  — Chrome here cannot reach the external internet (the egress proxy
+  needs auth Chrome cannot supply; curl reaches the Preview fine). The
+  parent's live-browser UAT covers the Preview render instead.
+
 ## Not verified here (open conditions)
 
 - **Independent QA** (separate pass) — then the parent's live-browser

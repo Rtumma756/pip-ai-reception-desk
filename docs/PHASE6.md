@@ -217,8 +217,17 @@ present, so one tap clears it in either case.
   instead of the current voice call's ticket, failing 6 checks that the
   product had actually satisfied — fixed to select by the live-panel
   ticket id; re-run 62/62.
-- Preview verification: split build byte-checked against a fresh local
-  build; Preview serves the new feature.
+- Preview verification: deployment
+  `dpl_22BsvBrqYk43pfiAJcv4Eeadyu8y` —
+  https://pip-ai-reception-desk-ixh7ab3s2-rtumma756.vercel.app — serves
+  the split build: the served page chunk is byte-identical to the fresh
+  local build's page chunk (64,079 bytes, all 7 Phase 6 markers
+  present); 5 of 7 served chunks byte-identical, the other 2 differing
+  only in build-ID bytes. A live render check in headless Chrome from
+  this VM was NOT possible — Chrome here cannot reach the external
+  internet (the egress proxy needs auth Chrome cannot supply; curl
+  reaches the Preview fine). The parent's live-browser UAT covers the
+  Preview render instead.
 
 ## Not verified here (open conditions)
 
