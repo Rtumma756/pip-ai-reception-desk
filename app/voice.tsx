@@ -123,9 +123,25 @@ const NEG_VALUE_SRC =
 const NEG_ACTION_SRC =
   "(?:cancel|book|move|rebook|change|reschedule|confirm|add|call|help|missed|miss|perfect|right|correct|great|yes|yeah|yep|okay|ok|fine|new patient|first visit|check up|maya patel|maya|jordan lee|jordan|sam rivera|sam|person|human|someone|callback)";
 const NEG_FILLER_SRC =
-  "(?:please|really|actually|just|in|on|at|the|a|an|to|for|it|that|this|do|make|want|need|like|go|come|have|take|pick|choose|select|set|put|be|available|fit|fits|suit|suits|manage|get|keep|use|try|going|gonna|able|think|know|sure|ever|way|chance|all|any|anything|me|my|us|again|back|about|with|from|into|onto)";
+  "(?:please|really|actually|just|in|on|at|the|a|an|to|for|it|that|this|do|make|want|need|like|go|come|have|take|pick|choose|select|set|put|be|available|fit|fits|suit|suits|manage|get|keep|use|try|going|gonna|able|think|know|sure|ever|way|chance|all|any|anything|me|my|us|again|back|about|with|from|into|onto|i|we|you|can|could|will|would|am|is|are|was|were|see|myself|making|doing|getting|coming|attending|seem|seems)";
+/* D-13 noun mediation: the negated action's object may be a full noun
+   phrase — determiner/possessive + adjective + appointment-class OR
+   person-class noun ("my daughter", "the appointment") — optionally
+   carrying a relative clause ("the appointment I have / that I made",
+   "the visit we booked"), a participial ("scheduled/booked for …"),
+   or a with/for phrase ("my visit with the doctor", "an appointment
+   for my son"), before the preposition + value. Negation scopes over
+   the whole object phrase to the value, however it is mediated. */
+const PERSON_NOUN_SRC =
+  "(?:daughter|son|wife|husband|partner|mother|father|mum|mom|dad|brother|sister|friend|colleague|boss|child|kid|baby|grandmother|grandfather|grandma|grandpa|aunt|uncle|cousin|neighbour|neighbor|carer|caregiver)";
+const OBJECT_NOUN_SRC =
+  `(?:appointment|check up|checkup|callback|call|visit|slot|booking|meeting|session|${PERSON_NOUN_SRC})`;
+const RELATIVE_CLAUSE_SRC =
+  "(?:(?:that|which|who) )?(?:i|we|you|he|she|they)(?: have| has| had| ve)? (?:booked|made|got|scheduled|arranged|need|want|have|has|had|asked for)";
+const OBJECT_NP_SRC =
+  `(?:me|us|him|her|them|it|that|this|my|your|his|their|our)? ?(?:in|for|to|on|at)? ?(?:in|for|to|on|at)? ?(?:a|an|the|any|my|your|his|her|their|our|this|that)? ?(?:early|late|new|next|first|follow up|regular|routine|other|same|existing|current|upcoming)? ?${OBJECT_NOUN_SRC}? ?(?:${RELATIVE_CLAUSE_SRC} )? ?(?:(?:scheduled|booked|arranged|set|planned) (?:for|on|at) )? ?(?:(?:with|for) (?:the|a|an|my|your|his|her|their|our)? ?(?:doctor|dentist|nurse|clinic|${PERSON_NOUN_SRC}) )? ?(?:in|for|to|on|at)? ?(?:for|to|on|at)? ?`;
 const NEG_TARGET_SRC =
-  `(?:${NEG_ACTION_SRC} (?:me|us|him|her|them|it|that|this|my|your|his|their|our)? ?(?:in|for|to|on|at)? ?(?:in|for|to|on|at)? ?(?:a|an|the|any|my|your|his|her|their|our)? ?(?:early|late|new|next|first|follow up|regular|routine)? ?(?:appointment|check up|checkup|callback|call|visit|slot|booking|meeting|session)? ?(?:in|for|to|on|at)? ?(?:for|to|on|at)? ?${NEG_VALUE_SRC}|${NEG_VALUE_SRC}|${NEG_ACTION_SRC})`;
+  `(?:${NEG_ACTION_SRC} ${OBJECT_NP_SRC}${NEG_VALUE_SRC}|${NEG_VALUE_SRC}|${NEG_ACTION_SRC})`;
 const NEG_OR_SRC = `(?: (?:or|nor) ${NEG_TARGET_SRC})*`;
 
 function parseNegatedSpan(span: string): NegatedCombo[] {
@@ -176,26 +192,27 @@ function stripNegatedExplicit(text: string): NegationStrip {
     return " ";
   };
   const trailingVerb =
-    "(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available|help)?";
+    "(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available|help|do)?";
+  /* D-13 trailing predicative negation: "ten is out", "Thursday
+     afternoon is off", "Thursday morning move is impossible", "a
+     different time is not an option" — a copula + rejection
+     predicate (out/off/impossible/not possible/unavailable/no go/
+     not happening/…) negates the value/action before it, exactly as
+     "doesn't work" does. */
+  const predicativeNeg =
+    "(?:is|are|was|were) (?:out|off|impossible|not possible|unavailable|not available|not an option|off the table|a no go|a non starter|not happening|not going to happen|bad|terrible|awful|dead)";
   /* Trailing negation first, so its cue cannot scope over a following
      alternative ("today at three doesn't work, tomorrow at ten"). */
   positive = positive.replace(
     new RegExp(
-      `\\b(?:${NEG_ACTION_SRC} (?:me|us|him|her|them|it|that|this|my|your|his|their|our)? ?(?:in|for|to|on|at)? ?(?:in|for|to|on|at)? ?(?:a|an|the|any|my|your|his|her|their|our)? ?(?:early|late|new|next|first|follow up|regular|routine)? ?(?:appointment|check up|checkup|callback|call|visit|slot|booking|meeting|session)? ?(?:in|for|to|on|at)? ?)?${NEG_VALUE_SRC} ?(?:(?:move|appointment|slot|booking|callback|call|visit) ?){0,3}(?:is|are|was|were)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?${trailingVerb}\\b${NEG_OR_SRC}`,
+      `\\b(?:${NEG_ACTION_SRC} ${OBJECT_NP_SRC})?${NEG_VALUE_SRC} ?(?:(?:move|appointment|slot|booking|callback|call|visit|check up|checkup|meeting|session) ?){0,3}(?:(?:is|are|was|were)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?${trailingVerb}|${predicativeNeg})\\b${NEG_OR_SRC}`,
       "g",
     ),
     record,
   );
   positive = positive.replace(
     new RegExp(
-      `\\b${NEG_ACTION_SRC} (?:it|that|this)? ?(?:is|are|was|were)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?${trailingVerb}\\b`,
-      "g",
-    ),
-    record,
-  );
-  positive = positive.replace(
-    new RegExp(
-      `\\b(?:${NEG_ACTION_SRC} (?:me|us|him|her|them|it|that|this|my|your|his|their|our)? ?(?:in|for|to|on|at)? ?(?:in|for|to|on|at)? ?(?:a|an|the|any|my|your|his|her|their|our)? ?(?:early|late|new|next|first|follow up|regular|routine)? ?(?:appointment|check up|checkup|callback|call|visit|slot|booking|meeting|session)? ?(?:in|for|to|on|at)? ?)?${NEG_VALUE_SRC} ?(?:(?:move|appointment|slot|booking|callback|call|visit) ?){0,3}(?:is|are|was|were)? ?(?:impossible|bad|terrible|awful)\\b${NEG_OR_SRC}`,
+      `\\b${NEG_ACTION_SRC} (?:it|that|this)? ?(?:(?:is|are|was|were)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?${trailingVerb}|${predicativeNeg})\\b`,
       "g",
     ),
     record,
@@ -231,9 +248,12 @@ function stripNegatedExplicit(text: string): NegationStrip {
       record,
     );
   }
-  const hasNegation = new RegExp(
-    `\\b(?:${NEG_CUE_SRC}|no|nope|nah)\\b`,
-  ).test(` ${text.trim()} `);
+  /* Predicative negation ("ten is out") carries no cue word, so it
+     must still register as a negation — otherwise the token-overlap
+     fallback would guess the ruled-out chip from the raw words. */
+  const hasNegation =
+    new RegExp(`\\b(?:${NEG_CUE_SRC}|no|nope|nah)\\b`).test(` ${text.trim()} `) ||
+    /\b(?:is|are|was|were) (?:out|off|impossible|not possible|unavailable|not available|not an option|off the table|a no go|a non starter|not happening|not going to happen)\b/.test(text.trim());
   return {
     positive: positive.replace(/\s+/g, " ").trim(),
     negated,
@@ -262,22 +282,99 @@ const DIGIT_WORDS: Record<string, string> = {
    BOTH candidates, or neither, is a no-match: the matcher never
    guesses a reference. Returns undefined when these choices are not
    reference choices (the caller then runs the normal rules). */
-/* D-12 structural hedge guard: a hedged utterance clarifies at
-   every beat instead of committing. Beyond the phrase lexicon, any
-   unrecognised -ly adverbial (tentatively, provisionally,
-   hypothetically, conceivably, presumably, apparently, ...) is
-   treated as a hedge — synonym lists kept leaking. Clear/emphatic
-   -ly words are whitelisted. */
-const HEDGE_PHRASE =
-  /\b(maybe|perhaps|possibly|probably|likely|might|may|sort of|kind of|i guess|i suppose|i think|i reckon|hopefully|in theory|in principle|seems like|looks like|more or less|not sure|dont know|not really)\b/;
+/* D-12/D-13 structural hedge guard: a hedged, conditional, or
+   otherwise non-committal utterance clarifies at every beat instead
+   of committing — the matcher never guesses. Synonym lists kept
+   leaking (-ly hedges in D-12, non-ly hedges/conditionals in D-13),
+   so the guard is built from grammatical classes, anywhere in the
+   utterance, leading or trailing:
+   - any unrecognised -ly adverbial (tentatively, provisionally,
+     hypothetically, conceivably, presumably, apparently, ...);
+     clear/emphatic -ly words are whitelisted;
+   - conditional/dependency clauses (if/unless/provided/assuming/
+     depending on/subject to/contingent/pending/in case/as long as/
+     barring/permitting/when-or-once-I-…/should-my-shift-…);
+   - epistemic-verb frames (I suspect/assume/imagine/believe/feel/
+     fear/hope/expect/wonder/bet …), evidential frames (as far as I
+     know, for all I know, from what I hear, it seems/appears);
+   - uncertainty nouns/adjectives in construction (at a guess,
+     chances/odds are, in all likelihood, tentative/provisional/
+     unsure/undecided, my hunch/feeling is …);
+   - partial-commitment frames (in a way, on balance, to some
+     extent, for the most part, leaning towards, aiming/hoping for,
+     pencil me in, or so / give or take, -ish approximators);
+   - fortune/wish frames (with luck, fingers crossed, god willing,
+     all being well, touch wood).
+   Polite-request conditionals addressed to PIP ("Thursday morning
+   if possible / if you have it", "as soon as possible", "how about
+   Thursday") and positive idioms ("no doubt", "can't wait") are
+   commitments, not hedges, and are stripped before the test. */
+const HEDGE_EXEMPT =
+  /\b(as soon as possible|if possible|if available|if you have it|if you can|if you could|if you dont mind|if you would|how about|no doubt|no problem|not a problem|no worries|cant wait|no complaints|sounds good|sounds great|sounds perfect|sounds fine)\b/g;
+const HEDGE_CLASS: RegExp[] = [
+  /* hedge adverbs / modals / approximators */
+  /\b(maybe|perhaps|possibly|probably|likely|might|may|perchance|sort of|kind of|more or less|not sure|dont know|not really|or so|give or take)\b/,
+  /\b\w+ish\b/,
+  /\b(around|about) (ten|three|four|two|thursday|wednesday|today|tomorrow|morning|afternoon|10|3|4|2)\b/,
+  /* conditional / dependency clauses, anywhere */
+  /\b(if|unless|provided|providing|assuming|supposing|depending|depends|depend|contingent|conditional|pending|barring|permitting|allowing|cooperating|in case|as long as|so long as|on condition|subject to|in the event|short of a|failing that|up to (my|the|you|him|her|them))\b/,
+  /\b(when|once|until|before) (i|we)\b/,
+  /\bshould (my|the|things|work|that) \w+ (change|fall through|not work|go wrong)\b/,
+  /\b(were|had) (i|it|that) to\b/,
+  /\b(hinges|hinging|rests|resting|reliant|relies|relying) on\b/,
+  /\b(awaiting|waiting on|waiting for) (confirmation|approval|my|the|a|an)\b/,
+  /\b(need|have|got) to check\b|\bcheck with\b|\bask (my|the) (boss|wife|husband|partner|manager|team|daughter|son|mother|father)\b/,
+  /* epistemic-verb frames */
+  /\b(i|we)( would| d| will)? (say|guess|suppose|reckon|think|believe|suspect|assume|imagine|feel|fear|hope|expect|wonder|bet|dare say)\b/,
+  /\b(id|wed) (say|guess|reckon|think|suppose|imagine)\b/,
+  /^(guess|suppose|suspect|assume|imagine|believe|hope|bet|reckon) \b/,
+  /\b(i|we) (am|m|are) (not sure|unsure|uncertain|undecided|torn|hesitant|not certain|not convinced|not committed)\b/,
+  /\bnot (fully|entirely|completely) (sure|certain|convinced|committed)\b/,
+  /\b(unsure|uncertain|undecided|unconfirmed|tentative|provisional|hypothetical|hesitant)\b/,
+  /\bi doubt\b|\bdoubt (it|that)\b/,
+  /* evidential / hearsay frames */
+  /\b(as far as i (know|recall|remember|can tell)|for all i know|to my knowledge|from what i (hear|heard|know|gather|understand)|by all accounts|word is|i hear|ive heard|they say|people say|in theory|in principle)\b/,
+  /\b(seems|appears)\b|\b(looks|sounds|feels) like\b/,
+  /* uncertainty nouns in construction */
+  /\b(at a guess|a guess|best guess|my guess|chances are|odds are|in all likelihood|likelihood|probability|possibility)\b/,
+  /\bmy (hunch|feeling|impression|suspicion|assumption|bet) (is|was)?\b/,
+  /\b(hunch|guess) is\b/,
+  /* partial-commitment frames */
+  /\b(in a way|in some way|in some sense|in a sense|to some extent|to a degree|in part|for the most part|by and large|all things considered|on balance|in general|as a rule|leaning|inclined|tend to|tending|aiming|hoping|trying to|pencil)\b/,
+  /\b(best case|worst case|at best|at worst|in an ideal world|wait and see|see how (it|things) go|play it by ear|up in the air|not set in stone)\b/,
+  /* fortune / wish frames */
+  /\b(with (any |a bit of |some )?luck|fingers crossed|god willing|all being well|all going well|everything being well|going to plan|touch wood|knock on wood|hopefully)\b/,
+  /* tentative modals in construction ("could we do …" is a request) */
+  /\b(could be|could possibly|should be|should work|would have thought)\b/,
+];
 const LY_OK = new Set([
   "really", "actually", "definitely", "certainly", "absolutely",
   "exactly", "finally", "clearly", "only", "early", "family",
   "apply", "reply", "daily", "weekly", "monthly", "friendly",
+  "surely", "gladly", "happily", "positively", "naturally",
+  "readily", "kindly", "eagerly", "firmly", "warmly", "fully",
+  "completely", "entirely", "totally", "truly", "please",
 ]);
 function hasHedge(text: string): boolean {
-  if (HEDGE_PHRASE.test(text)) return true;
-  return text.split(/\s+/).some((w) => /^[a-z]+ly$/.test(w) && !LY_OK.has(w));
+  const t = ` ${text.trim().replace(HEDGE_EXEMPT, " ").replace(/\s+/g, " ").trim()} `;
+  if (HEDGE_CLASS.some((re) => re.test(t))) return true;
+  return t.split(/\s+/).some((w) => /^[a-z]+ly$/.test(w) && !LY_OK.has(w));
+}
+
+/* D-13 third-party booking: a booking/move/callback for someone
+   other than the caller ("book my daughter in for Thursday",
+   "call my wife at ten", "book her in Thursday morning") clarifies —
+   the demo books the caller, and guessing a third party's slot is
+   exactly the guess the matcher must never make. */
+function hasThirdPartyBooking(text: string): boolean {
+  const t = ` ${text.trim()} `;
+  return (
+    new RegExp(
+      `\\b(book|move|reschedule|rebook|change|schedule|arrange|add|call|confirm)\\b( \\w+){0,4} \\b(my|his|her|their|our) ${PERSON_NOUN_SRC}\\b`,
+    ).test(t) ||
+    new RegExp(`\\bfor (my|his|her|their|our) ${PERSON_NOUN_SRC}\\b`).test(t) ||
+    /\b(book|move|reschedule|rebook|schedule|arrange) (him|her|them)\b/.test(t)
+  );
 }
 
 function matchCaseReference(spoken: string, choices: Choice[]): Choice | null | undefined {
@@ -344,7 +441,7 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
       /\b(dont|do not|not|never|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not)( \w+){0,3} \b(person|human|someone|anyone)\b/.test(nNeg) ||
       /\bno (person|human|someone|anyone)\b/.test(nNeg) ||
       /\b(dont|do not|cant|cannot|can not|wont|will not) (need|want|get)\b/.test(nNeg) ||
-      /\b(person|human|someone|anyone) (?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:help|work|good)?\b/.test(nNeg);
+      /\b(person|human|someone|anyone) (?:(?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:help|work|good)?|(?:is|are) (?:out|off|impossible|not possible|unavailable|not an option))\b/.test(nNeg);
     const wantsPerson = !negatedPerson &&
       /\b(person|human|someone|get someone|someone on the line)\b/.test(n);
     const bareNo = /^\s*(no|nope|nah)\b/.test(n) && !/\b(no problem|not a problem|no worries|no doubt)\b/.test(n);
@@ -397,6 +494,11 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
       };
     };
     const text = n.trim();
+    /* D-13: a hedged/conditional utterance clarifies at this beat
+       too — including hedged agrees/declines ("at a guess yes",
+       "maybe no callback") — and a callback for a third party
+       ("call my wife at ten") is never guessed. */
+    if (hasHedge(n) || hasThirdPartyBooking(n)) return null;
     /* D-9 scoped negation: remove negated day/time phrases however
        the negation is phrased — verb/filler-mediated ("don't do
        tomorrow morning", "not in the morning", "can't make it today
@@ -494,7 +596,7 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
        (book vs help) is not exhaustive, so a bare negation there
        clarifies instead of guessing. */
     const text = n.trim();
-    if (hasHedge(n)) return null;
+    if (hasHedge(n) || hasThirdPartyBooking(n)) return null;
     if (/\b(didnt|did not) say\b/.test(n)) return null;
     const bookedScene = !!(byTag("callback-confirm") || byTag("callback-change"));
     /* D-9 scoped negation: a cue within three words before the
@@ -504,17 +606,22 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
        good") all negate the keyword. A bare leading "no" is a
        rejection of the offer, not negation of what follows ("no, I
        need a different time" is the change chip's own reply). */
+    /* D-13: trailing predicative negation ("a different time is
+       out", "Thursday is impossible", "help is off") negates the
+       keyword just as "doesn't work" does. */
+    const trailingNegSrc =
+      "(?:(?:is|are)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available|help|do)?|(?:is|are|was|were) (?:out|off|impossible|not possible|unavailable|not available|not an option|off the table|a no go|a non starter|not happening|not going to happen))";
     const neg = (re: RegExp) =>
       new RegExp(`\\b(dont|do not|not|never|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not)( \\w+){0,3} ${re.source}`).test(n) ||
       new RegExp(`\\bno ${re.source}`).test(n) ||
-      new RegExp(`${re.source} ?(?:(?:move|appointment|slot|booking|callback|call|visit) ?){0,2}(?:is|are)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available|help)?\\b`).test(n);
+      new RegExp(`${re.source} ?(?:(?:move|appointment|slot|booking|callback|call|visit) ?){0,2}${trailingNegSrc}\\b`).test(n);
     const changeWords = /\b(different time|another time|different|change|reschedule)\b/;
     /* D-11: contradictory double negation ("don't change it, don't
        confirm it") clarifies instead of resolving to either chip. */
     const explicitNeg = (re: RegExp) =>
       new RegExp(`\\b(dont|do not|not|never|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not) (?:need |want |get )?${re.source}`).test(n) ||
       new RegExp(`\\bno ${re.source}`).test(n) ||
-      new RegExp(`${re.source} (?:is|are)? ?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:work|works|good|help)?\\b`).test(n);
+      new RegExp(`${re.source} ?${trailingNegSrc}\\b`).test(n);
     if (explicitNeg(changeWords) && explicitNeg(/\b(confirm|confirmed)\b/)) return null;
     if (explicitNeg(/\b(book|thursday)\b/) && explicitNeg(/\b(help|person|human|someone|something else)\b/)) return null;
     const helpWords = /\b(help|person|human|someone|something else)\b/;
@@ -530,10 +637,10 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
       !neg(confirmWords);
     if (bookedScene) {
       const doesntWork = /\b(doesnt|does not|wont|will not|cant|cannot|can not) work\b/.test(n) ||
-        /\b(thursday|ten thirty|10 30) (?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:work|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available)?\b/.test(n);
+        new RegExp(`\\b(thursday|ten thirty|10 30) ?(?:(?:move|appointment|slot|booking) ?){0,2}${trailingNegSrc}\\b`).test(n);
       const negatedChange = neg(changeWords);
       const changeTrailingNegated =
-        /\b(different time|another time|different|change|reschedule) (?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available)?\b/.test(n);
+        new RegExp(`\\b(different time|another time|different|change|reschedule) ?${trailingNegSrc}\\b`).test(n);
       if (changePos && confirmPos) return null; // contradictory
       if (negatedChange && doesntWork && !changeTrailingNegated) return null; // contradictory
       if (changeTrailingNegated && !ambiguous) return byTag("callback-confirm");
@@ -581,7 +688,7 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
   const hasNegation = strip.hasNegation;
   const p = ` ${strip.positive} `;
   const contrast = /\b(instead|but|rather)\b/.test(n);
-  if (hasHedge(n)) return null;
+  if (hasHedge(n) || hasThirdPartyBooking(n)) return null;
   if (hasNegation && !strip.removed && !contrast && !NEGATION_IDIOM.test(n)) return null;
   const negatedActions = new Set(strip.negated.flatMap((c) => c.actions));
   const slotRuledOut = (slot: string): boolean =>
@@ -677,8 +784,10 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
     return byLabel(/^thank/);
   }
   // Token-overlap fallback: at least 2 shared content words, score ≥ 0.4.
-  // Never under a negation (D-8): overlap would guess the negated chip.
-  if (hasNegation) return null;
+  // Never under a negation (D-8/D-13): overlap would guess the negated
+  // chip — including predicative negation with no cue word ("Thursday
+  // morning is impossible"), which the stripper removed.
+  if (hasNegation || strip.removed) return null;
   const spokenTokens = contentTokens(spoken);
   let best: Choice | null = null;
   let bestScore = 0;

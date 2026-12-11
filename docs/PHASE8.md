@@ -397,3 +397,33 @@ trailing stacked nouns. Builder probe
 `scripts/verify-phase8-d12-fixround.mjs` 244/244, D-11 probe
 244/244, build clean, lint 0 errors. Independent re-QA required
 before any production merge.
+
+## 14. D-13 fix round (Dec 11, 2026)
+
+Independent D-12 re-QA (`docs/QA-REPORT-PHASE8-D12-INDEPENDENT.md`,
+CONDITIONAL SHIP) found D-12 fixed 30/30 + residual D-11 2/2, plus
+D-13: non-ly hedges/conditionals committing 33/33 ("at a guess ten",
+"chances are …", "I suspect/assume/imagine …", "if I can make it …",
+"subject to my shift …"), relative-clause/third-party noun mediation
+("don't move the appointment I have to Thursday afternoon", "don't
+book my daughter in for Thursday morning"), and trailing predicative
+negation ("ten is out", "Thursday afternoon is out", "Thursday
+morning move is impossible"). Fix in `app/voice.tsx`, structural
+rather than phrase-list: the hedge guard is built from grammatical
+classes anywhere in the utterance — conditional/dependency clauses,
+epistemic-verb and evidential frames, uncertainty nouns in
+construction, partial-commitment and fortune/wish frames, plus the
+D-12 unrecognised -ly rule (emphatic -ly whitelisted, now including
+surely/gladly/happily/positively/naturally/readily); polite-request
+conditionals ("if possible", "as soon as possible", "how about …")
+and positive idioms ("no doubt", "can't wait") still commit. The
+negated target's object is a full noun phrase (appointment- or
+person-class noun, optional relative clause / participial / with-for
+phrase), and a booking/callback for a third party clarifies.
+Trailing copula + rejection predicate (out/off/impossible/not
+possible/unavailable/no go/…) negates the value/action before it at
+every beat, and token-overlap never runs after a stripped negation.
+Distinct stated alternatives, double-negation clarifications, and
+clear declines are preserved. Builder probe
+`scripts/verify-phase8-d13-fixround.mjs`; independent re-QA required
+before any production merge.
