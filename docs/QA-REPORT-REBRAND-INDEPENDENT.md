@@ -224,3 +224,141 @@ three spots only. Then merge per parent sequencing. User phone
 test on the Preview can proceed now in parallel — it is also the
 only judge of real voice, iOS, the mascot's on-device quality, and
 whether the dark concept media still belongs in the light page.
+
+---
+
+## Re-QA of fix round (D1/D2/D3) — 2026-12-11
+
+Independent re-QA agent (did not build the fix round; builder claims
+in `docs/QA-REPORT-REBRAND.md` treated as unverified and re-probed
+fresh with my own Playwright suite, not the builder's script).
+Branch `pip-rebrand-wholesome`, HEAD `80b080f` (fix code `1ee395c`).
+Behavioural probes ran against a local production build of HEAD
+(`npx tsc --noEmit` clean, `npm run build` clean, `next start` port
+3124). Preview https://pip-ai-reception-desk-dl4wm6gri-rtumma756.vercel.app
+(`dpl_J7kbfpiH9dLnctmarmHiN5rnomqa`) verified by read-only marker
+fetch. **Production untouched: no deploy, no alias move/re-pin was
+made by this re-QA; no code was changed (docs only).**
+
+Headless limits, plainly: no mic/speakers — calls driven by tap
+replies only, spoken audio not heard, no stubbed-voice check in this
+focused round; 390px was viewport emulation. Real voice, iOS Safari
+and the on-device 390px experience remain the user's phone test.
+
+### Verdict: SHIP
+
+**54 pass / 0 fail / 0 blocked** in the focused probe suite, plus
+`tsc` clean, `next build` clean, lint 0 errors / 7 warnings (the
+same pre-existing set), file-size cap, and Preview markers. All
+three defects are fixed; no new defect found. The CONDITIONAL
+conditions above are discharged — clear to merge per parent
+sequencing, with the user's phone test as the final device proof.
+
+### D1 — FIXED (activity cards newest-event-first)
+
+Both original repros reproduced and now pass:
+
+- **(a)** Maya (PIP-1001) book + in-call callback → review approve
+  (Review Approved on top) → simulated outbound callback → confirm.
+  Same ticket Resolved, `callbackCompletedAt`
+  2026-12-11T15:22:08.349Z > `reviewUpdatedAt`
+  2026-12-11T15:22:06.780Z, no phantom ticket (store still 1).
+  Stack: **Callback Completed / Review Approved / Callback
+  Scheduled / Appointment Booked** — the newest event leads (was:
+  Review Approved on top).
+- **(b)** With 4 tickets present (Maya PIP-1001, Jordan PIP-1002,
+  Sam PIP-1003 Cancelled, handoff Maya PIP-1004 Open — needs human;
+  Call Transferred on top), approving the older Jordan last surfaces
+  **Review Approved (PIP-1002)** on top of the max-4 stack, above
+  Call Transferred / Service Request (PIP-1004) / Call Answered
+  (PIP-1004). `reviewUpdatedAt` 15:22:55.982Z is the newest event
+  in the store (next: Call Transferred 15:22:53.362Z). Was: no
+  Review Approved card at all.
+- **Mixed-sequence timestamp order:** at five checkpoints (Maya
+  booking, Maya callback completion, Jordan booking, 4-ticket
+  handoff state, late Jordan approval) I recomputed every card's
+  event time independently from the store (timeline `at` /
+  `createdAt` / `reviewUpdatedAt` / `callbackCompletedAt`) and the
+  displayed top-4 titles matched the descending-time order exactly,
+  e.g. after Jordan booking: Appointment Booked 15:22:43.114 >
+  Service Request / Call Answered 15:22:42.031 > Callback Completed
+  (Maya) 15:22:08.349 — an older ticket's late event correctly
+  interleaves below a newer ticket's events. Same-moment filing
+  events tie-break by stage (Callback Scheduled > Appointment
+  Booked > Service Request > Call Answered); the handoff card is
+  floored at its ticket's `createdAt` so it leads its own ticket's
+  cards instead of trailing them by the milliseconds between the
+  handoff stamp and filing — judged correct, not a defect.
+- **Sample seed semantics unchanged:** empty store shows 4 cards
+  under "Sample activity — simulated" with the store verified empty
+  (`__pipTickets()` = []) and Command Center at honest 0 / — / 0 / 0
+  (samples never in store or figures); first real call flips the
+  label to "Live activity — simulated demo"; both clear-tickets and
+  `?fresh=1` (each tested with tickets present) return to the
+  labelled sample with an empty store and 0 / — / 0 / 0.
+
+### D2 — FIXED (moods-strip caption pill contrast)
+
+Caption pill computed `color: rgb(255, 255, 255)` on
+`linear-gradient(92deg, rgb(22, 104, 227), rgb(109, 75, 216))`:
+**5.09:1** against the blue end, **5.76:1** against the violet end
+(both ≥4.5:1; was ~1.0:1 / ~1.6:1). Still white after switching
+mood (Warm → Calm). Hero pill (`.mascot-state-row`) likewise white,
+5.09:1 / 5.76:1. The caption's descriptive text was not broken by
+the scoping fix: muted `rgb(91, 111, 136)` on white = 5.15:1.
+
+### D3 — FIXED (selected mood sublabel contrast)
+
+Selected sublabel computed `rgb(76, 96, 118)` on the selected ice
+tint `rgb(225, 235, 252)` = **5.40:1** (≥4.5:1; was 4.29:1),
+verified on the initial selection (Warm, "A new caller") and after
+switching mood (Calm, "A frustrated caller").
+
+### Regression spot-checks — PASS
+
+- Maya full call + callback arc resolves the same ticket (above).
+- Command Center figures recomputed independently from the store
+  matched the UI at six checkpoints: empty 0/—/0/0 (sub-line "No
+  completed calls yet"), after Maya arc 1/100%/1/0, 4 tickets
+  pre-approval 4/100%/2/2, after Jordan approval 4/100%/2/1, and
+  0/—/0/0 after both `?fresh=1` and clear.
+- Multi-call integrity: Maya's ticket byte-identical after Jordan,
+  Sam and the handoff call; Jordan's byte-identical after Sam and
+  handoff; Sam's byte-identical after handoff; exactly 4 tickets,
+  no phantoms.
+- CSV real downloads captured and read literally (parsed, quoted
+  cells intact): 1-ticket file `pip-tickets-2026-12-11.csv` with
+  PIP-1001 Resolved; 4-ticket file with PIP-1001…PIP-1004 and
+  statuses Resolved/Resolved/Cancelled/Open — needs human; tap-only
+  "Talk time" blank in every row.
+- Tour: shows on first visit, Skip dismisses, hero "See how it
+  works" reopens, `?fresh=1` re-shows it. Share copies
+  `?fresh=1#demo` to the clipboard (read back verbatim).
+- 390px emulation: zero horizontal overflow
+  (scrollWidth = clientWidth = 390) at hero, demo, Command Center
+  and page bottom; activity cards 350px wide, stacked, inside the
+  viewport.
+- Zero app console/page errors across desktop and 390px contexts.
+  Noted separately: 5 resource-load failures, all the two concept
+  GIFs from GitHub raw (`ERR_TUNNEL_CONNECTION_FAILED`, sandbox
+  tunnel) — poster elements present with real size (1086×611), so
+  the failure is poster-covered, not a blank box.
+- File sizes: every `app/*.tsx` + `globals.css` under the
+  92,160-byte cap — largest demo.tsx 83,916; globals.css 56,037;
+  business.tsx 43,890; voice.tsx 27,683; hero.tsx 24,962.
+- Preview marker fetch (HTTP 200, 40,318 bytes): title "PIP — AI
+  Front Desk & Contact Center", labelled sample activity, Command
+  Center with honest empty figures (stat-nums 0 / — / 0 / 0, "No
+  completed calls yet"), Live Conversations, Call Activity,
+  review section (`#review-queue`, "Review the notes. Approve the
+  slot."), inbox, demo, "Example businesses", "Simulated — AI
+  online", both hero CTAs. Zero Voxa / ReceptionAI in the Preview
+  text or raw HTML.
+
+### Release recommendation
+
+SHIP. D1, D2 and D3 are fixed and independently verified; the
+regression spot-checks hold. Merge per parent sequencing; the
+user's phone test on the Preview remains the final judge of real
+voice, iOS behaviour and on-device look. Production was not touched
+by this re-QA.
