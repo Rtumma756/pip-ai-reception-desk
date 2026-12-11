@@ -243,3 +243,46 @@ See `docs/QA-REPORT-PHASE8-INDEPENDENT.md` (CONDITIONAL SHIP) and
 - Approval with no callback yet pre-fills the scheduler purpose with
   the approved-slot purpose (D-5); the review intake summary includes
   the case reference row (D-6).
+
+## 9. D-8 fix round (independent re-QA, Dec 11)
+
+See `docs/QA-REPORT-PHASE8-FIXROUND-INDEPENDENT.md` (CONDITIONAL SHIP:
+D-1–D-7 fixed, new MEDIUM D-8) and
+`docs/QA-REPORT-PHASE8-D8-FIXROUND.md`. Matcher semantics, all in
+`app/voice.tsx`, negotiation beat first:
+
+- **Counter-offer before bare "no":** an explicit day/time
+  counter-offer is evaluated before any decline, so "no, tomorrow
+  morning instead" / "yes but tomorrow morning" pick the exact
+  alternative chip; they never decline the callback entirely and
+  never agree to the offer. A clear decline alongside a time
+  ("don't add it tomorrow morning") is contradictory → clarify.
+- **Negation guard before yes:** "not perfect" / "not really" /
+  "not good" / "that doesn't work" / "not today" or "not tomorrow"
+  with no explicit alternative are no-match — the beat stays,
+  clarifies, and sets no callback / changes no status. Scoped
+  negation ("not today, tomorrow morning") rules out the negated
+  value and still honours the explicit alternative; re-asserting a
+  negated value ("not tomorrow, tomorrow morning") clarifies.
+- **Clear declines decline:** "don't add it", "do not add it",
+  "no callback", "don't call me", "no thanks" (the decline chip's
+  own words, unambiguous at this beat), bare "no". "No" plus
+  anything that is not an explicit counter-offer clarifies.
+- D-1 day/time consistency is unchanged (bare day words and
+  ambiguous afternoon still clarify; exact agree/alt/decline by tap
+  and voice still work).
+- **Same-class audit of the other yes/no voice beats, fixed where
+  the same clear defect existed:** slot confirmation/pick/cancel
+  (scoped negated phrases removed before keyword rules — "don't
+  book it", "don't cancel it", "not Thursday morning" never pick
+  the negated chip; explicit alternatives after a negation still
+  match; token-overlap never runs under a negation; "yes, cancel
+  it" / "yes, that's right" now pick their own confirm chips),
+  callback scene ("not perfect" / "don't confirm" clarify;
+  "don't change it" confirms and "that doesn't work" requests a
+  different time in the binary booked scene; "don't book
+  Thursday" / "no help needed" / bare "no" clarify in the message
+  scene instead of guessing help), handoff ("don't get someone" /
+  "not a person" decline, "not sure" clarifies, contradictory
+  "no, get someone" clarifies), and case reference ("not 1042"
+  never picks 1042; "not 1042, it ends in three" picks 1043).
