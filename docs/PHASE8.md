@@ -354,3 +354,26 @@ alternatives still match ("don't book me for ten, three" agrees;
 `scripts/verify-phase8-d10-fixround.mjs` 244/244, D-8 probe 154/154,
 build clean, lint 0 errors. Independent re-QA required before any
 production merge.
+
+## 12. D-11 fix round (Dec 11, 2026)
+
+Independent D-10 re-QA (`docs/QA-REPORT-PHASE8-D10-INDEPENDENT.md`,
+CONDITIONAL SHIP) confirmed D-10 fixed and found D-11, same class:
+hedge synonyms of "maybe" committing ("perhaps/possibly/probably/
+might/sort of/kind of/I guess/I suppose … instead"), pronoun+noun
+mediated negated booking ("don't book me an appointment Thursday
+morning"), trailing noun mediation ("Thursday morning move won't
+work"), and booked-scene contradictory double negation ("don't
+change it, don't confirm it" confirming). Fix in `app/voice.tsx`:
+ambiguity guard extended to hedge synonyms (perhaps, possibly,
+probably, likely, might, may, sort of, kind of, I guess, I suppose,
+I think, hopefully) at every beat it already applied; object noun
+phrase (a/an/the + appointment/check up/callback/call/visit/slot/
+booking/meeting/session) allowed in the negated action+value target
+and trailing action phrase; optional noun between value and
+trailing negation; explicitly-negated both chips in the callback
+scene clarifies (distinct stated alternative after a negated chip
+still resolves). Builder probe
+`scripts/verify-phase8-d11-fixround.mjs` 244/244, D-10 probe
+244/244, build clean, lint 0 errors. Independent re-QA required
+before any production merge.
