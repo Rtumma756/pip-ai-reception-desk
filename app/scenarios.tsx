@@ -422,3 +422,77 @@ export function declinedRowsFor(sc: Scenario): TicketRows {
   };
 }
 
+
+/* ---------- Phase 7: human handoff (audit item 7, the Calm beat) ----
+   "Speak to a person" during intake runs PIP's Calm line — the exact
+   depicted words — and choosing it runs a simulated handoff: the
+   ticket is flagged "Needs human", the outcome is recorded, and it
+   stays assignable/actionable from the inbox. No real person is
+   connected, and the UI says so. Declining continues intake at the
+   same beat. */
+export const HANDOFF_OFFER =
+  "I can hear how frustrating this has been. Would you like me to get someone on the line?";
+export const HANDOFF_DONE =
+  "Of course — I'll get someone on the line for you now. I've flagged your ticket so the team can pick it up right away.";
+export const HANDOFF_CHOICES: Choice[] = [
+  { label: "Yes, get someone on the line", reply: "Yes, please get someone on the line.", tag: "handoff-accept" },
+  { label: "No, let's keep going", reply: "No, let's keep going.", tag: "handoff-decline" },
+];
+
+/* ---------- Phase 8: in-call callback negotiation ----------
+   The Reassuring beat: after the caller confirms the slot, PIP agrees
+   the callback time in-call ("I'll add that to your ticket") instead
+   of only scheduling after the call. Fixed spoken lines (recordings
+   say exactly what is on screen); the stored label uses the Phase 7
+   scheduler format with the real date. See docs/PHASE8.md §2. */
+const NEG_OFFER_TODAY =
+  "Would a callback today at 3:00 p.m. Toronto time work? I'll add that to your ticket.";
+const NEG_OFFER_TOMORROW =
+  "Would a callback tomorrow at 3:00 p.m. Toronto time work? I'll add that to your ticket.";
+export const NEG_AGREED =
+  "Perfect — I've added that callback to your ticket. We'll call you then to confirm everything is set.";
+export const NEG_DECLINED =
+  "No problem at all — I won't add a callback. Your ticket has everything on it.";
+
+export type Negotiation = {
+  line: string;
+  lineId: string;
+  offerLabel: string;
+  offerShort: string;
+  altLabel: string;
+  altShort: string;
+};
+
+export function negotiationFor(now = new Date()): Negotiation {
+  const dayFmt = new Intl.DateTimeFormat("en-US", {
+    weekday: "short", month: "short", day: "numeric",
+  });
+  const label = (offset: number, h: number, part: string) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, h, 0);
+    const time = new Intl.DateTimeFormat("en-US", {
+      hour: "numeric", minute: "2-digit",
+    }).format(d);
+    return `${offset === 0 ? "Today" : "Tomorrow"} · ${dayFmt.format(d)} · ${time} (${part})`;
+  };
+  const today3 = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 15, 0);
+  if (now.getTime() < today3.getTime() - 30 * 60 * 1000)
+    return {
+      line: NEG_OFFER_TODAY, lineId: "neg-offer-today",
+      offerLabel: label(0, 15, "afternoon"), offerShort: "today at 3:00 p.m.",
+      altLabel: label(1, 10, "morning"), altShort: "tomorrow at 10:00 a.m.",
+    };
+  return {
+    line: NEG_OFFER_TOMORROW, lineId: "neg-offer-tomorrow",
+    offerLabel: label(1, 15, "afternoon"), offerShort: "tomorrow at 3:00 p.m.",
+    altLabel: label(1, 16, "afternoon"), altShort: "tomorrow at 4:00 p.m.",
+  };
+}
+
+export function negotiationChoices(n: Negotiation): Choice[] {
+  return [
+    { label: `Yes — ${n.offerShort} works`, reply: `Yes — ${n.offerShort} works for me.`, tag: "callback-agree" },
+    { label: `${n.altShort[0].toUpperCase()}${n.altShort.slice(1)} instead`, reply: `Could we do ${n.altShort} instead?`, tag: "callback-alt" },
+    { label: "No callback needed", reply: "No callback needed, thanks.", tag: "callback-decline" },
+  ];
+}
+

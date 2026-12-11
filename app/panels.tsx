@@ -102,6 +102,12 @@ export type TicketPanelExtras = {
   routedTo?: string;
   routingReason?: string;
   callbackAgreedInCall?: boolean;
+  /* Phase 9 */
+  priority?: string;
+  phoneNumber?: string;
+  afterHours?: boolean;
+  promisedWindow?: string;
+  identityState?: string;
 };
 
 /* Live ticket panel — shows the current call's ticket. Shared by the
@@ -132,6 +138,12 @@ export function TicketPanel({
         <span className="ticket-status">{rows.status}</span>
         {rows.needsHuman ? (
           <span className="needs-human-flag">Needs human</span>
+        ) : null}
+        {rows.priority === "Urgent" ? (
+          <span className="needs-human-flag">Priority: Urgent</span>
+        ) : null}
+        {rows.afterHours ? (
+          <span className="needs-human-flag">After hours · morning queue</span>
         ) : null}
       </div>
       <dl>
@@ -171,6 +183,24 @@ export function TicketPanel({
           <div className="ticket-row">
             <dt>Callback purpose</dt>
             <dd>{rows.callbackPurpose}</dd>
+          </div>
+        ) : null}
+        {rows.phoneNumber ? (
+          <div className="ticket-row">
+            <dt>Callback phone (simulated)</dt>
+            <dd>{rows.phoneNumber}</dd>
+          </div>
+        ) : null}
+        {rows.promisedWindow ? (
+          <div className="ticket-row">
+            <dt>Promised follow-up</dt>
+            <dd>{rows.promisedWindow}</dd>
+          </div>
+        ) : null}
+        {rows.identityState ? (
+          <div className="ticket-row">
+            <dt>Identity (simulated)</dt>
+            <dd>{rows.identityState === "verified" ? "Verified — two identifiers" : "Not verified — callback to number on file"}</dd>
           </div>
         ) : null}
         <div className="ticket-row">

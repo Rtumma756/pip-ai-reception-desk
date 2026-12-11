@@ -177,8 +177,13 @@ export function useSpeech(voiceId: VoiceId) {
       timerRef.current = window.setTimeout(() => setSpeaking(false), est);
     };
     setSpeaking(true);
-    /* Primary voice: the pre-recorded line for this voice pack. */
-    const audioOk = await tryAudioLine(lineId, vid);
+    /* Phase 9: dynamic lines (FAQ answers from settings, identity
+       disclosure) carry a tts: id — no recording exists, because a
+       recording would lie after a settings edit. Browser TTS reads
+       the exact on-screen text. */
+    const audioOk = lineId.startsWith("tts:")
+      ? false
+      : await tryAudioLine(lineId, vid);
     if (audioOk) {
       // Safety net: if onended never fires, stop the waveform anyway.
       timerRef.current = window.setTimeout(() => setSpeaking(false), est + 8000);

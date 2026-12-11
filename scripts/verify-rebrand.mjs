@@ -45,11 +45,11 @@ check("hero H1", bodyText.includes("Your AI Receptionist. Your Complete") && bod
 check("brand lockup", bodyText.includes("AI FRONT DESK & CONTACT CENTER"));
 check("eyebrow + simulated qualifier", bodyText.includes("The AI Front Desk & Contact Center Platform") && bodyText.includes("Simulated demo"));
 check("lede", bodyText.includes("From the first hello to the final resolution"));
-check("checklist 6", ["24/7 call answering","Bookings & scheduling","Service & support","Human handoff when needed","Every callback tied to its ticket","Built for any service business"].every((t) => bodyText.includes(t)));
+check("checklist 6", ["24/7 call answering","Bookings & scheduling","Callback phone captured (simulated)","Human handoff when needed","Every callback tied to its ticket","Built for any service business"].every((t) => bodyText.includes(t)));
 check("tagline once in hero", (bodyText.match(/Every conversation\. Every customer\. Taken care of\./g) || []).length === 1);
 check("hero note simulated + Maplewood", bodyText.includes("Simulated demo for Maplewood Family Clinic"));
 check("no Voxa/ReceptionAI/trial/pricing/login", !/Voxa|ReceptionAI|free trial|Pricing|Log in/i.test(bodyText));
-check("no phone-number capture claim", !/phone number[^.]*captured/i.test(bodyText));
+check("phone capture claim labelled simulated (Phase 9)", bodyText.includes("Callback phone captured (simulated)"));
 check("mascot SVG present", await page.locator(".mascot-svg").count() === 1);
 check("speech bubble", bodyText.includes("Hi! I’m PIP."));
 check("sample activity labelled (empty store)", /sample activity — simulated/i.test(bodyText));

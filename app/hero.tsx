@@ -6,7 +6,8 @@
    activity cards derived from the ticket store, industries strip and
    feature row. Honesty rules: industries are labelled examples, the
    activity stack is labelled sample until real demo events exist,
-   and nothing here claims pricing, trial, login or phone capture. */
+   and nothing here claims pricing, trial or login; phone capture is
+   implemented in Phase 9 intake (simulated, synthetic numbers). */
 
 import { torontoTime, type SavedTicket } from "./business";
 
@@ -425,7 +426,7 @@ export function Mascot({ state, speaking }: { state: number; speaking: boolean }
 const CHECKS = [
   "24/7 call answering",
   "Bookings & scheduling",
-  "Service & support",
+  "Callback phone captured (simulated)",
   "Human handoff when needed",
   "Every callback tied to its ticket",
   "Built for any service business",

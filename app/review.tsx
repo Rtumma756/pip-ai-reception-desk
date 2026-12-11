@@ -14,12 +14,15 @@
 import { useState } from "react";
 
 import {
+  appendTimeline,
   fmtTicketTime,
+  loadTickets,
+  mergeWriteTickets,
   ticketBucket,
   torontoTime,
   type SavedTicket,
 } from "./business";
-import { callbackSlots, type CallbackSlot } from "./callback";
+import { callbackSlots, defaultPurposeFor, type CallbackSlot } from "./callback";
 
 export type ReviewState = "New" | "Reviewed" | "Approved";
 
@@ -352,4 +355,209 @@ export function ReviewPanel({
       </div>
     </div>
   );
+}
+
+/* Staff ticket actions, moved from app/demo.tsx in Phase 9 (deploy
+   cap). Behaviour unchanged: same store, same guards. */
+export function useTicketActions(deps: {
+  setTickets: (t: SavedTicket[]) => void;
+  setInboxScheduled: (fn: (prev: Record<string, string>) => Record<string, string>) => void;
+}) {
+  const { setTickets, setInboxScheduled } = deps;
+  /* ---------- Phase 4: ticket actions ----------
+     Assign / mark Resolved / add a note, from the inbox detail view.
+     Each writes the same localStorage store as the inbox and refreshes
+     the list, so the detail view, the dashboard, and the export all
+     read the same record. Assigning to "Unassigned" clears the field. */
+  const updateTicketFields = (id: string, patch: Partial<SavedTicket>) => {
+    const list = loadTickets();
+    const idx = list.findIndex((t) => t.id === id);
+    if (idx < 0) return;
+    list[idx] = {
+      ...list[idx],
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    };
+    setTickets(mergeWriteTickets(list));
+  };
+
+  /* Phase 8: one guarded mutation path for staff actions. Cancelled
+     is terminal — every staff write refuses it. */
+  const mutateTicket = (id: string, fn: (t: SavedTicket) => Partial<SavedTicket>) => {
+    const current = loadTickets().find((t) => t.id === id);
+    if (!current || ticketBucket(current.status) === "Cancelled") return;
+    updateTicketFields(id, fn(current));
+  };
+
+  const assignTicket = (id: string, assignee: string | null) => {
+    /* Cancelled is terminal — refuse the write even if an assign is
+       invoked on a cancelled ticket from anywhere (Q4-1). */
+    const current = loadTickets().find((t) => t.id === id);
+    if (current && ticketBucket(current.status) === "Cancelled") return;
+    /* Phase 8: manual re-assign wins over routing from now on and is
+       logged; the original routing record stays visible. */
+    mutateTicket(id, (t) => ({
+      assignee: assignee ?? undefined,
+      assigneeSource: "manual" as const,
+      timeline: appendTimeline(t.timeline, [
+        {
+          type: "reassigned",
+          label: "Re-assigned manually",
+          detail: assignee ?? "Unassigned",
+          at: new Date().toISOString(),
+        },
+      ]),
+    }));
+  };
+
+  const resolveTicket = (id: string) => {
+    /* Phase 7: resolving clears the needs-human flag — the timeline
+       keeps the record that it was flagged. Phase 8: staff status
+       wins over a live call's re-file (PHASE8.md §4). */
+    mutateTicket(id, (t) => ({
+      status: "Resolved",
+      staffStatus: "Resolved",
+      needsHuman: false,
+      timeline: appendTimeline(t.timeline, [
+        {
+          type: "staff-resolved",
+          label: "Resolved by staff",
+          detail: t.assignee ?? "Staff (simulated)",
+          at: new Date().toISOString(),
+        },
+      ]),
+    }));
+  };
+
+  /* ---------- Phase 8: staff review actions ---------- */
+  const reviewTicket = (id: string) =>
+    mutateTicket(id, (t) =>
+      reviewStateFor(t) !== "New"
+        ? {}
+        : {
+            reviewState: "Reviewed" as const,
+            reviewUpdatedAt: new Date().toISOString(),
+            reviewedBy: t.assignee ?? "Staff (simulated)",
+            timeline: appendTimeline(t.timeline, [
+              {
+                type: "staff-reviewed",
+                label: "Reviewed by staff",
+                detail: `Intake notes + transcript checked by ${t.assignee ?? "Staff (simulated)"}`,
+                at: new Date().toISOString(),
+              },
+            ]),
+          },
+    );
+
+  const approveTicket = (id: string) =>
+    mutateTicket(id, (t) => {
+      if (reviewStateFor(t) !== "Reviewed") return {};
+      const booked =
+        t.slot && t.slot !== "—" && !t.slot.startsWith("Cancelled");
+      /* Approval reflected in the callback purpose (the GIF's
+         "Purpose: confirm the approved slot"), idempotently. */
+      const purpose = t.callbackPurpose
+        ? t.callbackPurpose.includes("approved slot")
+          ? t.callbackPurpose
+          : `${t.callbackPurpose} · approved slot`
+        : booked
+          ? `Confirm the approved slot — ${t.slot}`
+          : "Confirm the approved slot";
+      return {
+        reviewState: "Approved" as const,
+        reviewUpdatedAt: new Date().toISOString(),
+        reviewedBy: t.assignee ?? "Staff (simulated)",
+        callbackPurpose: purpose,
+        timeline: appendTimeline(t.timeline, [
+          {
+            type: "slot-approved",
+            label: "Slot approved by staff",
+            detail: `${booked ? t.slot : "No slot booked"}${
+              t.callbackAt ? ` · Callback ${torontoTime(t.callbackAt)}` : ""
+            } · Purpose: ${purpose}`,
+            at: new Date().toISOString(),
+          },
+        ]),
+      };
+    });
+
+  const adjustSlot = (id: string, slotLabel: string) =>
+    mutateTicket(id, (t) => ({
+      slot: slotLabel,
+      preferred: slotLabel,
+      /* Adjusting after approval needs re-approval. */
+      reviewState:
+        reviewStateFor(t) === "Approved" ? ("Reviewed" as const) : t.reviewState,
+      timeline: appendTimeline(t.timeline, [
+        {
+          type: "slot-adjusted",
+          label: "Slot adjusted by staff",
+          detail: slotLabel,
+          at: new Date().toISOString(),
+        },
+      ]),
+    }));
+
+  const adjustCallback = (id: string, slot: CallbackSlot) => {
+    mutateTicket(id, (t) => ({
+      status: "Scheduled",
+      staffStatus: "Scheduled",
+      callback: `Callback scheduled — ${torontoTime(slot.label)}`,
+      callbackAt: slot.label,
+      callbackPurpose:
+        t.callbackPurpose ?? defaultPurposeFor(t.scenario, t.outcome),
+      callbackSource: "staff-adjusted" as const,
+      callbackAgreedInCall: false,
+      reviewState:
+        reviewStateFor(t) === "Approved" ? ("Reviewed" as const) : t.reviewState,
+      timeline: appendTimeline(t.timeline, [
+        {
+          type: "callback-adjusted",
+          label: "Callback adjusted by staff",
+          detail: torontoTime(slot.label),
+          at: new Date().toISOString(),
+        },
+      ]),
+    }));
+    setInboxScheduled((prev) => ({ ...prev, [id]: slot.label }));
+  };
+
+  const applyRouting = (id: string) =>
+    mutateTicket(id, (t) => {
+      if (t.routedTo) return {};
+      const r = routeFor({
+        scenario: t.scenario, need: t.need, needsHuman: t.needsHuman,
+      });
+      return {
+        routedTo: r.routedTo,
+        routingReason: r.reason,
+        routingRule: r.rule,
+        assignee: r.routedTo,
+        assigneeSource: "routing" as const,
+        timeline: appendTimeline(t.timeline, [
+          {
+            type: "routed",
+            label: `Routed to ${r.routedTo}`,
+            detail: `${r.reason} (${r.rule}, applied by staff)`,
+            at: new Date().toISOString(),
+          },
+        ]),
+      };
+    });
+
+  const addTicketNote = (id: string, text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const list = loadTickets();
+    const idx = list.findIndex((t) => t.id === id);
+    if (idx < 0) return;
+    /* Cancelled is terminal — refuse the write (Q4-1). */
+    if (ticketBucket(list[idx].status) === "Cancelled") return;
+    const notes = [
+      ...(list[idx].notes ?? []),
+      { text: trimmed, at: new Date().toISOString() },
+    ];
+    updateTicketFields(id, { notes });
+  };
+  return { assignTicket, resolveTicket, reviewTicket, approveTicket, adjustSlot, adjustCallback, applyRouting, addTicketNote };
 }

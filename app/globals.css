@@ -1087,3 +1087,35 @@ button { font: inherit; cursor: pointer; }
   .activity-card, .ai-online-pill i,
   .mascot-badge.speaking .mascot-badge-bars rect { animation: none !important; }
 }
+
+/* ---------- Phase 9: safety front door ---------- */
+.privacy-notice {
+  background: var(--surface-2); border: 1px solid var(--line-strong);
+  border-radius: 12px; padding: 12px 14px; margin-bottom: 14px;
+  font-size: 14px; line-height: 1.55; color: var(--body);
+}
+.privacy-notice p { margin: 0 0 8px; }
+.safety-panel {
+  background: var(--surface-2); border: 1px solid var(--line-strong);
+  border-radius: 12px; padding: 14px; margin-bottom: 14px;
+  font-size: 14px; line-height: 1.55; color: var(--body); overflow-wrap: anywhere;
+}
+.safety-panel p { margin: 0 0 8px; }
+.urgent-panel { background: #fef2f2; border-color: #f3b8b8; color: #7f1d1d; }
+.red-flag-list { margin: 0 0 8px; padding-left: 20px; columns: 2; column-gap: 24px; }
+.red-flag-list li { break-inside: avoid; margin-bottom: 2px; }
+.safety-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.safety-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.urgent-chip { border-color: #d97706; color: #92400e; font-weight: 700; }
+.identity-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin: 10px 0; }
+.identity-form .field { flex: 1 1 200px; min-width: 0; }
+.afterhours-toggle { margin: 14px auto; max-width: 560px; text-align: center; }
+.afterhours-toggle .safety-actions { justify-content: center; margin-bottom: 6px; }
+.morning-queue {
+  background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); padding: 18px; margin-bottom: 20px; min-width: 0;
+}
+.morning-queue h4 { margin: 0 0 4px; font-size: 17px; color: var(--ink); }
+@media (max-width: 560px) {
+  .red-flag-list { columns: 1; }
+}

@@ -5,7 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import {
   Dashboard,
   DEFAULT_PROFILE,
+  TICKET_STORE_KEY,
   TicketActions,
+  allocTicketNumber,
+  clearTicketStore,
+  loadTickets,
+  mergeWriteTickets,
+  peekTicketNumber,
   appendTimeline,
   loadProfile,
   saveProfile,
@@ -39,23 +45,38 @@ import {
   type VoiceId,
 } from "./panels";
 import {
+  HANDOFF_CHOICES,
+  HANDOFF_DONE,
+  HANDOFF_OFFER,
+  NEG_AGREED,
+  NEG_DECLINED,
   SCENARIOS,
   STATE_NAMES,
   SLOTS,
   declinedRowsFor,
   lineIdFor,
+  negotiationChoices,
+  negotiationFor,
   ticketRowsFor,
   type Action,
   type Choice,
   type Ctx,
   type Scenario,
+  type Negotiation,
   type ScenarioId,
   type Slot,
   type TicketRows,
 } from "./scenarios";
 export type { Choice, TicketRows } from "./scenarios";
+import {
+  AfterHoursToggle, PHONE_ASK_LINE, PRIVACY_LINE, PRIVACY_SEEN_KEY,
+  PROMISED_WINDOW, PhoneCapture, PrivacyNotice, SafetyExtra,
+  URGENT_BRANCHES, matchSafetyChoice, safetyChoices, safetyIntentForVoice,
+  safetyLine, simulatedAfterHours, verifyIdentity,
+  type SafetyState, type UrgentBranchId,
+} from "./safety";
 import { useSpeech } from "./speech";
-import { ReviewPanel, ReviewQueue, reviewStateFor, routeFor } from "./review";
+import { ReviewPanel, ReviewQueue, reviewStateFor, routeFor, useTicketActions } from "./review";
 import { ShareDemoButton } from "./share";
 import { TOUR_SEEN_KEY } from "./tour";
 import {
@@ -110,155 +131,6 @@ function fmtElapsed(s: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/* ---------- Tickets inbox store (browser only) ----------
-   Every answered or declined call files a ticket in localStorage, so the
-   inbox survives reload. Numbers continue from PIP-1001: the first ticket
-   this browser has ever filed is PIP-1001, the next PIP-1002, and so on.
-   The live ticket panel always shows the current call's number. */
-const TICKET_STORE_KEY = "pip-tickets-v1";
-const TICKET_COUNTER_KEY = "pip-ticket-counter-v1";
-
-/* SavedTicket (the stored ticket, with Phase 3 callbackAt and the Phase 4
-   createdAt / assignee / notes fields) and ticketBucket live in
-   app/business.tsx — the dashboard shares them. */
-
-function loadTickets(): SavedTicket[] {
-  try {
-    const raw = localStorage.getItem(TICKET_STORE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SavedTicket[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-/* Phase 5 fix: clear the ticket store as one unit (?fresh=1 and Clear). */
-function clearTicketStore() {
-  try {
-    localStorage.removeItem(TICKET_STORE_KEY);
-    localStorage.removeItem(TICKET_COUNTER_KEY);
-  } catch {
-    /* Storage unavailable — nothing to clear. */
-  }
-}
-
-function peekTicketNumber(): number {
-  const raw = localStorage.getItem(TICKET_COUNTER_KEY);
-  return raw ? parseInt(raw, 10) || 1001 : 1001;
-}
-
-function allocTicketNumber(): number {
-  /* Phase 8 two-tab guard: skip numbers already present in the store,
-     so a second tab that filed first can never be renumbered over. */
-  const taken = new Set(loadTickets().map((t) => t.id));
-  let next = peekTicketNumber();
-  while (taken.has(`PIP-${next}`)) next += 1;
-  localStorage.setItem(TICKET_COUNTER_KEY, String(next + 1));
-  return next;
-}
-
-/* Phase 8 two-tab merge guard: every ticket write merges by id with
-   what is currently stored — union of both lists, newer updatedAt
-   wins per ticket — so a stale tab cannot drop a ticket another tab
-   filed. Clearing saved tickets is the one deliberate whole-store
-   removal and bypasses this (clearTicketStore). Same-ticket
-   transcript interleaving from two tabs in the same call remains
-   last-writer-wins; localStorage has no transactions (PHASE8.md §4). */
-function mergeWriteTickets(list: SavedTicket[]): SavedTicket[] {
-  const stored = loadTickets();
-  const byId = new Map<string, SavedTicket>();
-  for (const t of stored) byId.set(t.id, t);
-  for (const t of list) {
-    const prev = byId.get(t.id);
-    if (!prev || (t.updatedAt ?? "") >= (prev.updatedAt ?? "")) byId.set(t.id, t);
-  }
-  const merged = [...byId.values()].sort(
-    (a, b) =>
-      (a.createdAt ?? "").localeCompare(b.createdAt ?? "") ||
-      a.id.localeCompare(b.id, undefined, { numeric: true }),
-  );
-  try {
-    localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(merged));
-  } catch {
-    /* Storage unavailable — the in-memory list still updates. */
-  }
-  return merged;
-}
-
-/* ---------- Phase 7: human handoff (audit item 7, the Calm beat) ----
-   "Speak to a person" during intake runs PIP's Calm line — the exact
-   depicted words — and choosing it runs a simulated handoff: the
-   ticket is flagged "Needs human", the outcome is recorded, and it
-   stays assignable/actionable from the inbox. No real person is
-   connected, and the UI says so. Declining continues intake at the
-   same beat. */
-const HANDOFF_OFFER =
-  "I can hear how frustrating this has been. Would you like me to get someone on the line?";
-const HANDOFF_DONE =
-  "Of course — I'll get someone on the line for you now. I've flagged your ticket so the team can pick it up right away.";
-const HANDOFF_CHOICES: Choice[] = [
-  { label: "Yes, get someone on the line", reply: "Yes, please get someone on the line.", tag: "handoff-accept" },
-  { label: "No, let's keep going", reply: "No, let's keep going.", tag: "handoff-decline" },
-];
-
-/* ---------- Phase 8: in-call callback negotiation ----------
-   The Reassuring beat: after the caller confirms the slot, PIP agrees
-   the callback time in-call ("I'll add that to your ticket") instead
-   of only scheduling after the call. Fixed spoken lines (recordings
-   say exactly what is on screen); the stored label uses the Phase 7
-   scheduler format with the real date. See docs/PHASE8.md §2. */
-const NEG_OFFER_TODAY =
-  "Would a callback today at 3:00 p.m. Toronto time work? I'll add that to your ticket.";
-const NEG_OFFER_TOMORROW =
-  "Would a callback tomorrow at 3:00 p.m. Toronto time work? I'll add that to your ticket.";
-const NEG_AGREED =
-  "Perfect — I've added that callback to your ticket. We'll call you then to confirm everything is set.";
-const NEG_DECLINED =
-  "No problem at all — I won't add a callback. Your ticket has everything on it.";
-
-type Negotiation = {
-  line: string;
-  lineId: string;
-  offerLabel: string;
-  offerShort: string;
-  altLabel: string;
-  altShort: string;
-};
-
-function negotiationFor(now = new Date()): Negotiation {
-  const dayFmt = new Intl.DateTimeFormat("en-US", {
-    weekday: "short", month: "short", day: "numeric",
-  });
-  const label = (offset: number, h: number, part: string) => {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, h, 0);
-    const time = new Intl.DateTimeFormat("en-US", {
-      hour: "numeric", minute: "2-digit",
-    }).format(d);
-    return `${offset === 0 ? "Today" : "Tomorrow"} · ${dayFmt.format(d)} · ${time} (${part})`;
-  };
-  const today3 = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 15, 0);
-  if (now.getTime() < today3.getTime() - 30 * 60 * 1000)
-    return {
-      line: NEG_OFFER_TODAY, lineId: "neg-offer-today",
-      offerLabel: label(0, 15, "afternoon"), offerShort: "today at 3:00 p.m.",
-      altLabel: label(1, 10, "morning"), altShort: "tomorrow at 10:00 a.m.",
-    };
-  return {
-    line: NEG_OFFER_TOMORROW, lineId: "neg-offer-tomorrow",
-    offerLabel: label(1, 15, "afternoon"), offerShort: "tomorrow at 3:00 p.m.",
-    altLabel: label(1, 16, "afternoon"), altShort: "tomorrow at 4:00 p.m.",
-  };
-}
-
-function negotiationChoices(n: Negotiation): Choice[] {
-  return [
-    { label: `Yes — ${n.offerShort} works`, reply: `Yes — ${n.offerShort} works for me.`, tag: "callback-agree" },
-    { label: `${n.altShort[0].toUpperCase()}${n.altShort.slice(1)} instead`, reply: `Could we do ${n.altShort} instead?`, tag: "callback-alt" },
-    { label: "No callback needed", reply: "No callback needed, thanks.", tag: "callback-decline" },
-  ];
-}
-
 export default function DemoCall({
   onStateChange,
   onFlowStep,
@@ -301,6 +173,18 @@ export default function DemoCall({
   >(null);
   /* Phase 8: another tab wrote the ticket store. */
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  /* Phase 9: safety overlay scene, simulated after-hours clock,
+     privacy-notice seen flag, captured callback phone. */
+  const [safety, setSafety] = useState<SafetyState | null>(null);
+  const [afterHoursToggle, setAfterHoursToggle] = useState(false);
+  const [privacySeen, setPrivacySeen] = useState(true);
+  const [phoneNumber, setPhoneNumber] = useState<string | null>(null);
+  useEffect(() => {
+    queueMicrotask(() => {
+      try { setPrivacySeen(localStorage.getItem(PRIVACY_SEEN_KEY) === "1"); }
+      catch { setPrivacySeen(false); }
+    });
+  }, []);
   /* Phase 7: the ticket whose simulated callback scene is open, and a
      launch counter so re-launching remounts the scene fresh. */
   const [callbackSceneId, setCallbackSceneId] = useState<string | null>(null);
@@ -321,7 +205,7 @@ export default function DemoCall({
   const voice = useVoiceCapture({
     onFinal: (f) => handleVoiceFinal(f),
     canRestart: () =>
-      started && handoff !== "done" && (handoff === "offer" || negotiation !== null || beat < scenario.beats.length - 1),
+      started && handoff !== "done" && (safety !== null || handoff === "offer" || negotiation !== null || beat < scenario.beats.length - 1),
     lang: voiceId === "warm-uk" ? "en-GB" : "en-US",
   });
   /* ---------- Phase 3: callback scheduling state ---------- */
@@ -366,17 +250,22 @@ export default function DemoCall({
   };
 
   const ctx: Ctx = { slot, action };
+  const afterHoursNow = simulatedAfterHours(profile, afterHoursToggle);
   /* Phase 7: Maya has seven beats; the final beat differs per scenario. */
   const finalBeat = scenario.beats.length - 1;
   const moodIndex =
-    handoff !== null
-      ? 3
-      : negotiation !== null || negResolved !== null
-        ? 4
-        : (scenario.beats[beat].mood ?? beat);
+    safety !== null
+      ? safety.view === "urgent" || safety.view === "afterhours" ? 3 : 2
+      : handoff !== null
+        ? 3
+        : negotiation !== null || negResolved !== null
+          ? 4
+          : (scenario.beats[beat].mood ?? beat);
   const pipLine = !started
     ? ""
-    : handoff === "offer"
+    : safety !== null
+      ? safetyLine(safety, profile, afterHoursNow).text
+      : handoff === "offer"
       ? HANDOFF_OFFER
       : handoff === "done"
         ? HANDOFF_DONE
@@ -453,7 +342,9 @@ export default function DemoCall({
     window.__pipMatchSpeech = (spoken: string) => {
       const m = matchSpeechToChoice(
         spoken,
-        handoff === "offer"
+        safety
+          ? safetyChoices(safety)
+          : handoff === "offer"
           ? HANDOFF_CHOICES
           : negotiation
             ? negotiationChoices(negotiation)
@@ -461,7 +352,7 @@ export default function DemoCall({
       );
       return m ? m.label : null;
     };
-  }, [scenario, beat, ctx, handoff, negotiation]);
+  }, [scenario, beat, ctx, handoff, negotiation, safety]);
 
   /* ---------- Phase 4: export test hooks ----------
      Read-only views of the ticket list for headless probing: the same
@@ -551,6 +442,47 @@ export default function DemoCall({
       appendCallerUtterance(f.text, f.talkSecs, true);
       return;
     }
+    /* Phase 9: safety keywords interrupt any beat (explicit lists,
+       never a guess); inside a safety scene they pick its chips. */
+    if (safety) {
+      if (safety.view === "identity" && !safety.identity) {
+        const n = f.text.toLowerCase();
+        if (/maya|1042/.test(n)) { voice.clearHeard(); voice.stopListening("matched"); submitIdentity("Maya Patel", "1042"); return; }
+        if (/sam|2077/.test(n)) { voice.clearHeard(); voice.stopListening("matched"); submitIdentity("Sam Rivera", "2077"); return; }
+        if (/don'?t know|do not know/.test(n)) { voice.clearHeard(); voice.stopListening("matched"); submitIdentity(scenario.caller, ""); return; }
+      }
+      const sm = matchSafetyChoice(f.text, safetyChoices(safety));
+      if (sm) {
+        voice.clearHeard();
+        voice.stopListening("matched");
+        chooseSafety(sm, { heard: f.text, talkSecs: f.talkSecs });
+        return;
+      }
+    } else if (handoff === null && beat < finalBeat) {
+      const intent = safetyIntentForVoice(f.text);
+      if (intent) {
+        voice.clearHeard();
+        voice.stopListening("matched");
+        const label =
+          intent.kind === "urgent" ? "This is urgent"
+          : intent.kind === "faq" ? "Clinic questions" : "My appointment details";
+        const turns = [...transcript, {
+          who: scenario.caller, text: f.text, heard: f.text,
+          talkSecs: f.talkSecs, matched: true, matchedLabel: label,
+        }];
+        if (intent.kind === "urgent" && intent.branch) {
+          fileUrgent(intent.branch, turns);
+        } else {
+          openSafety(
+            intent.kind === "urgent" ? { view: "urgent" }
+            : intent.kind === "faq" ? { view: "faq", faqTopic: intent.topic }
+            : { view: "identity" },
+            turns,
+          );
+        }
+        return;
+      }
+    }
     const choices =
       handoff === "offer"
         ? HANDOFF_CHOICES
@@ -576,201 +508,10 @@ export default function DemoCall({
     }
   };
 
-  /* ---------- Phase 4: ticket actions ----------
-     Assign / mark Resolved / add a note, from the inbox detail view.
-     Each writes the same localStorage store as the inbox and refreshes
-     the list, so the detail view, the dashboard, and the export all
-     read the same record. Assigning to "Unassigned" clears the field. */
-  const updateTicketFields = (id: string, patch: Partial<SavedTicket>) => {
-    const list = loadTickets();
-    const idx = list.findIndex((t) => t.id === id);
-    if (idx < 0) return;
-    list[idx] = {
-      ...list[idx],
-      ...patch,
-      updatedAt: new Date().toISOString(),
-    };
-    setTickets(mergeWriteTickets(list));
-  };
-
-  /* Phase 8: one guarded mutation path for staff actions. Cancelled
-     is terminal — every staff write refuses it. */
-  const mutateTicket = (id: string, fn: (t: SavedTicket) => Partial<SavedTicket>) => {
-    const current = loadTickets().find((t) => t.id === id);
-    if (!current || ticketBucket(current.status) === "Cancelled") return;
-    updateTicketFields(id, fn(current));
-  };
-
-  const assignTicket = (id: string, assignee: string | null) => {
-    /* Cancelled is terminal — refuse the write even if an assign is
-       invoked on a cancelled ticket from anywhere (Q4-1). */
-    const current = loadTickets().find((t) => t.id === id);
-    if (current && ticketBucket(current.status) === "Cancelled") return;
-    /* Phase 8: manual re-assign wins over routing from now on and is
-       logged; the original routing record stays visible. */
-    mutateTicket(id, (t) => ({
-      assignee: assignee ?? undefined,
-      assigneeSource: "manual" as const,
-      timeline: appendTimeline(t.timeline, [
-        {
-          type: "reassigned",
-          label: "Re-assigned manually",
-          detail: assignee ?? "Unassigned",
-          at: new Date().toISOString(),
-        },
-      ]),
-    }));
-  };
-
-  const resolveTicket = (id: string) => {
-    /* Phase 7: resolving clears the needs-human flag — the timeline
-       keeps the record that it was flagged. Phase 8: staff status
-       wins over a live call's re-file (PHASE8.md §4). */
-    mutateTicket(id, (t) => ({
-      status: "Resolved",
-      staffStatus: "Resolved",
-      needsHuman: false,
-      timeline: appendTimeline(t.timeline, [
-        {
-          type: "staff-resolved",
-          label: "Resolved by staff",
-          detail: t.assignee ?? "Staff (simulated)",
-          at: new Date().toISOString(),
-        },
-      ]),
-    }));
-  };
-
-  /* ---------- Phase 8: staff review actions ---------- */
-  const reviewTicket = (id: string) =>
-    mutateTicket(id, (t) =>
-      reviewStateFor(t) !== "New"
-        ? {}
-        : {
-            reviewState: "Reviewed" as const,
-            reviewUpdatedAt: new Date().toISOString(),
-            reviewedBy: t.assignee ?? "Staff (simulated)",
-            timeline: appendTimeline(t.timeline, [
-              {
-                type: "staff-reviewed",
-                label: "Reviewed by staff",
-                detail: `Intake notes + transcript checked by ${t.assignee ?? "Staff (simulated)"}`,
-                at: new Date().toISOString(),
-              },
-            ]),
-          },
-    );
-
-  const approveTicket = (id: string) =>
-    mutateTicket(id, (t) => {
-      if (reviewStateFor(t) !== "Reviewed") return {};
-      const booked =
-        t.slot && t.slot !== "—" && !t.slot.startsWith("Cancelled");
-      /* Approval reflected in the callback purpose (the GIF's
-         "Purpose: confirm the approved slot"), idempotently. */
-      const purpose = t.callbackPurpose
-        ? t.callbackPurpose.includes("approved slot")
-          ? t.callbackPurpose
-          : `${t.callbackPurpose} · approved slot`
-        : booked
-          ? `Confirm the approved slot — ${t.slot}`
-          : "Confirm the approved slot";
-      return {
-        reviewState: "Approved" as const,
-        reviewUpdatedAt: new Date().toISOString(),
-        reviewedBy: t.assignee ?? "Staff (simulated)",
-        callbackPurpose: purpose,
-        timeline: appendTimeline(t.timeline, [
-          {
-            type: "slot-approved",
-            label: "Slot approved by staff",
-            detail: `${booked ? t.slot : "No slot booked"}${
-              t.callbackAt ? ` · Callback ${torontoTime(t.callbackAt)}` : ""
-            } · Purpose: ${purpose}`,
-            at: new Date().toISOString(),
-          },
-        ]),
-      };
-    });
-
-  const adjustSlot = (id: string, slotLabel: string) =>
-    mutateTicket(id, (t) => ({
-      slot: slotLabel,
-      preferred: slotLabel,
-      /* Adjusting after approval needs re-approval. */
-      reviewState:
-        reviewStateFor(t) === "Approved" ? ("Reviewed" as const) : t.reviewState,
-      timeline: appendTimeline(t.timeline, [
-        {
-          type: "slot-adjusted",
-          label: "Slot adjusted by staff",
-          detail: slotLabel,
-          at: new Date().toISOString(),
-        },
-      ]),
-    }));
-
-  const adjustCallback = (id: string, slot: CallbackSlot) => {
-    mutateTicket(id, (t) => ({
-      status: "Scheduled",
-      staffStatus: "Scheduled",
-      callback: `Callback scheduled — ${torontoTime(slot.label)}`,
-      callbackAt: slot.label,
-      callbackPurpose:
-        t.callbackPurpose ?? defaultPurposeFor(t.scenario, t.outcome),
-      callbackSource: "staff-adjusted" as const,
-      callbackAgreedInCall: false,
-      reviewState:
-        reviewStateFor(t) === "Approved" ? ("Reviewed" as const) : t.reviewState,
-      timeline: appendTimeline(t.timeline, [
-        {
-          type: "callback-adjusted",
-          label: "Callback adjusted by staff",
-          detail: torontoTime(slot.label),
-          at: new Date().toISOString(),
-        },
-      ]),
-    }));
-    setInboxScheduled((prev) => ({ ...prev, [id]: slot.label }));
-  };
-
-  const applyRouting = (id: string) =>
-    mutateTicket(id, (t) => {
-      if (t.routedTo) return {};
-      const r = routeFor({
-        scenario: t.scenario, need: t.need, needsHuman: t.needsHuman,
-      });
-      return {
-        routedTo: r.routedTo,
-        routingReason: r.reason,
-        routingRule: r.rule,
-        assignee: r.routedTo,
-        assigneeSource: "routing" as const,
-        timeline: appendTimeline(t.timeline, [
-          {
-            type: "routed",
-            label: `Routed to ${r.routedTo}`,
-            detail: `${r.reason} (${r.rule}, applied by staff)`,
-            at: new Date().toISOString(),
-          },
-        ]),
-      };
-    });
-
-  const addTicketNote = (id: string, text: string) => {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    const list = loadTickets();
-    const idx = list.findIndex((t) => t.id === id);
-    if (idx < 0) return;
-    /* Cancelled is terminal — refuse the write (Q4-1). */
-    if (ticketBucket(list[idx].status) === "Cancelled") return;
-    const notes = [
-      ...(list[idx].notes ?? []),
-      { text: trimmed, at: new Date().toISOString() },
-    ];
-    updateTicketFields(id, { notes });
-  };
+  const {
+    assignTicket, resolveTicket, reviewTicket, approveTicket,
+    adjustSlot, adjustCallback, applyRouting, addTicketNote,
+  } = useTicketActions({ setTickets, setInboxScheduled });
 
   /* Drive the hero mascot pill, the states strip and the flow strip live. */
   useEffect(() => {
@@ -807,6 +548,12 @@ export default function DemoCall({
       /* Phase 8: callback agreed in-call. */
       callbackAt?: string;
       callbackPurpose?: string;
+      /* Phase 9: safety fields + explicit routing override. */
+      priority?: "Urgent" | "Normal";
+      phoneNumber?: string;
+      identityState?: "verified" | "failed";
+      urgentBranch?: string;
+      routeTo?: { routedTo: string; reason: string; rule: string };
     },
   ) => {
     let id = filedIdRef.current ?? `PIP-${allocTicketNumber()}`;
@@ -847,6 +594,13 @@ export default function DemoCall({
         { type: "inbound", label: "Inbound call captured", at: now },
         { type: "ticket-created", label: "Ticket created", at: now },
       );
+      if (afterHoursNow)
+        events.push({
+          type: "after-hours",
+          label: "After-hours request — morning queue",
+          detail: `Promised follow-up: ${PROMISED_WINDOW} (simulated)`,
+          at: now,
+        });
     }
     if (extra?.caseReference)
       events.push({
@@ -880,6 +634,13 @@ export default function DemoCall({
             callbackAgreedInCall: true,
           }
         : {}),
+      ...(extra?.priority ? { priority: extra.priority } : {}),
+      ...(extra?.phoneNumber ? { phoneNumber: extra.phoneNumber } : {}),
+      ...(extra?.identityState ? { identityState: extra.identityState } : {}),
+      ...(extra?.urgentBranch ? { urgentBranch: extra.urgentBranch } : {}),
+      ...(afterHoursNow
+        ? { afterHours: true, promisedWindow: PROMISED_WINDOW }
+        : {}),
     };
     if (idx >= 0) {
       /* Update in place, so a ticket keeps its position in the list —
@@ -899,7 +660,21 @@ export default function DemoCall({
         routingRule: prev.routingRule,
         assigneeSource: prev.assigneeSource,
       };
-      if (extra?.needsHuman && prev.routingRule !== "R1") {
+      if (extra?.routeTo && prev.assigneeSource !== "manual") {
+        routingFields = {
+          assignee: extra.routeTo.routedTo,
+          routedTo: extra.routeTo.routedTo,
+          routingReason: extra.routeTo.reason,
+          routingRule: extra.routeTo.rule,
+          assigneeSource: "routing",
+        };
+        events.push({
+          type: "routed",
+          label: `Routed to ${extra.routeTo.routedTo}`,
+          detail: `${extra.routeTo.reason} (${extra.routeTo.rule})`,
+          at: now,
+        });
+      } else if (extra?.needsHuman && prev.routingRule !== "R1") {
         const r = routeFor({ scenario: sc.name, need: rows.need, needsHuman: true });
         if (prev.assigneeSource === "manual") {
           events.push({
@@ -948,11 +723,17 @@ export default function DemoCall({
         reviewedBy: prev.reviewedBy,
         caseReference: record.caseReference ?? prev.caseReference,
         needsHuman: record.needsHuman ?? prev.needsHuman,
+        priority: record.priority ?? prev.priority,
+        phoneNumber: record.phoneNumber ?? prev.phoneNumber,
+        afterHours: record.afterHours ?? prev.afterHours,
+        promisedWindow: record.promisedWindow ?? prev.promisedWindow,
+        identityState: record.identityState ?? prev.identityState,
+        urgentBranch: record.urgentBranch ?? prev.urgentBranch,
         timeline: appendTimeline(prev.timeline, events),
       };
     } else {
       /* Phase 8: route once, at first filing, by the visible rules. */
-      const r = routeFor({
+      const r = extra?.routeTo ?? routeFor({
         scenario: sc.name,
         need: rows.need,
         callerWords: turns
@@ -982,8 +763,237 @@ export default function DemoCall({
     setTickets(mergeWriteTickets(list));
   };
 
+  /* ---------- Phase 9: safety front door actions ----------
+     Overlay scenes beside the beats (docs/PHASE9.md §0): opening one
+     never moves the beat; closing returns to it. Ticket effects file
+     on the SAME ticket (or file it, if intake never started). */
+  const speakSafety = (st: SafetyState) => {
+    if (voiceOn && !paused) {
+      const l = safetyLine(st, profile, afterHoursNow);
+      speakLine(l.text, l.lineId);
+    }
+  };
+  const callerTurnFor = (c: Choice, v?: { heard: string; talkSecs: number }): Turn => ({
+    who: scenario.caller,
+    text: c.reply,
+    ...(v ? { heard: v.heard, talkSecs: v.talkSecs, matched: true, matchedLabel: c.label } : {}),
+  });
+  const openSafety = (st: SafetyState, turns: Turn[] = transcript) => {
+    if (voice.listening) voice.stopListening("safety-opened");
+    const l = safetyLine(st, profile, afterHoursNow);
+    setTranscript([...turns, { who: "PIP", text: l.text }]);
+    setSafety(st);
+    speakSafety(st);
+  };
+  const fileSafetyTicket = (
+    rows: TicketRows,
+    turns: Turn[],
+    extra: Parameters<typeof persistTicket>[6] extends never ? never : {
+      needsHuman?: boolean; priority?: "Urgent" | "Normal";
+      identityState?: "verified" | "failed"; urgentBranch?: string;
+      routeTo?: { routedTo: string; reason: string; rule: string };
+      events?: TicketEvent[];
+    },
+  ) =>
+    persistTicket(scenario, beat, slot, action, preferred, turns, rows, {
+      caseReference: caseReference ?? undefined,
+      phoneNumber: phoneNumber ?? undefined,
+      ...extra,
+    });
+
+  const fileUrgent = (branch: UrgentBranchId, withCaller: Turn[]) => {
+    const b = URGENT_BRANCHES[branch];
+    const st: SafetyState = { view: "urgent", branch };
+    const turns = [...withCaller, { who: "PIP", text: b.line }];
+    const base = ticketRowsFor(scenario, beat, slot, action, preferred);
+    fileSafetyTicket(
+      {
+        ...base,
+        status: "Open — URGENT, needs human",
+        caller: scenario.caller,
+        need: beat >= 1 && base.need !== "—" ? base.need : `Urgent escalation — ${b.label}`,
+        callback: "Needs human — urgent follow-up (simulated)",
+        outcome: `Urgent guidance given — ${b.guidance}`,
+      },
+      turns,
+      {
+        needsHuman: true,
+        priority: "Urgent",
+        urgentBranch: branch,
+        routeTo: {
+          routedTo: "Nurse Alex",
+          reason: "Urgent escalation — human follow-up (simulated)",
+          rule: "R1",
+        },
+        events: [{
+          type: "urgent-escalation",
+          label: "Urgent escalation (simulated)",
+          detail: `${b.label} — ${b.guidance}`,
+          at: new Date().toISOString(),
+        }],
+      },
+    );
+    setTranscript(turns);
+    setSafety(st);
+    speakSafety(st);
+  };
+
+  const chooseSafety = (c: Choice, v?: { heard: string; talkSecs: number }) => {
+    if (voice.listening) voice.stopListening("safety-choice");
+    const withCaller = [...transcript, callerTurnFor(c, v)];
+    const tag = c.tag ?? "";
+    if (tag.startsWith("urgent-")) {
+      fileUrgent(tag.slice("urgent-".length) as UrgentBranchId, withCaller);
+      return;
+    }
+    if (tag.startsWith("faq-")) {
+      const st: SafetyState = { view: "faq", faqTopic: tag.slice(4) as SafetyState["faqTopic"] };
+      openSafety(st, withCaller);
+      return;
+    }
+    switch (tag) {
+      case "safety-urgent":
+        openSafety({ view: "urgent" }, withCaller);
+        return;
+      case "safety-faq":
+        openSafety({ view: "faq" }, withCaller);
+        return;
+      case "safety-queue": {
+        const st: SafetyState = { view: "afterhours", queued: true };
+        const turns = [...withCaller, { who: "PIP", text: safetyLine(st, profile, afterHoursNow).text }];
+        const base = ticketRowsFor(scenario, beat, slot, action, preferred);
+        fileSafetyTicket(
+          {
+            ...base,
+            status: beat >= 1 ? base.status : "Open — after-hours morning queue",
+            caller: scenario.caller,
+            need: base.need === "—" ? declinedRowsFor(scenario).need : base.need,
+            callback: `Morning queue — promised ${PROMISED_WINDOW}`,
+          },
+          turns,
+          {},
+        );
+        setTranscript(turns);
+        setSafety(st);
+        speakSafety(st);
+        return;
+      }
+      case "safety-continue": {
+        const greeting = scenario.beats[0].pip({ slot: SLOTS[0], action: null });
+        setTranscript([...withCaller, { who: "PIP", text: greeting }]);
+        setSafety(null);
+        if (voiceOn && !paused) speakLine(greeting, "b0");
+        return;
+      }
+      case "safety-end":
+        setTranscript(withCaller);
+        backToPicker();
+        return;
+      default: // safety-back
+        setTranscript(withCaller);
+        setSafety(null);
+        return;
+    }
+  };
+
+  const submitIdentity = (name: string, second: string) => {
+    const rec = verifyIdentity(name, second, caseReference);
+    const caller: Turn = {
+      who: scenario.caller,
+      text: second.trim()
+        ? `My name is ${name.trim()}, and my reference is ${second.trim()}.`
+        : `My name is ${name.trim()}.`,
+    };
+    if (rec) {
+      const existing = tickets.find((t) => t.id === filedIdRef.current);
+      const disclosure = `${rec.summary}${
+        existing && existing.slot !== "—"
+          ? ` On this call's ticket ${existing.id}: ${existing.status}, slot ${existing.slot}.`
+          : ""
+      }`;
+      const st: SafetyState = { view: "identity", identity: "verified", disclosure };
+      const turns = [...transcript, caller, { who: "PIP", text: safetyLine(st, profile, afterHoursNow).text }];
+      const base = ticketRowsFor(scenario, beat, slot, action, preferred);
+      fileSafetyTicket(
+        beat >= 1
+          ? base
+          : { ...base, status: "Open — identity verified (simulated)", caller: scenario.caller, need: "Appointment details — identity verified (simulated)" },
+        turns,
+        {
+          identityState: "verified",
+          events: [{
+            type: "identity-verified",
+            label: "Identity verified (simulated)",
+            detail: "Two identifiers stated and matched — details shared",
+            at: new Date().toISOString(),
+          }],
+        },
+      );
+      setTranscript(turns);
+      setSafety(st);
+      speakSafety(st);
+      return;
+    }
+    const st: SafetyState = { view: "identity", identity: "failed" };
+    const turns = [...transcript, caller, { who: "PIP", text: safetyLine(st, profile, afterHoursNow).text }];
+    const base = ticketRowsFor(scenario, beat, slot, action, preferred);
+    fileSafetyTicket(
+      {
+        ...base,
+        status: "Open — identity not verified",
+        caller: scenario.caller,
+        need: "Appointment details — identity not verified; callback to number on file",
+        callback: "Callback to the number on file (simulated)",
+        outcome: "No details shared — identity not verified",
+      },
+      turns,
+      {
+        needsHuman: true,
+        identityState: "failed",
+        routeTo: {
+          routedTo: "Priya — Reception",
+          reason: "Identity callback — front desk owns number-on-file callbacks",
+          rule: "R4",
+        },
+        events: [{
+          type: "identity-failed",
+          label: "Identity not verified (simulated)",
+          detail: "No details shared — callback to number on file ticketed",
+          at: new Date().toISOString(),
+        }],
+      },
+    );
+    setTranscript(turns);
+    setSafety(st);
+    speakSafety(st);
+  };
+
+  const savePhone = (formatted: string) => {
+    setPhoneNumber(formatted);
+    if (!filedIdRef.current) return;
+    persistTicket(scenario, beat, slot, action, preferred, transcript, undefined, {
+      caseReference: caseReference ?? undefined,
+      phoneNumber: formatted,
+      events: [{
+        type: "phone-captured",
+        label: "Callback phone captured (simulated)",
+        detail: formatted,
+        at: new Date().toISOString(),
+      }],
+    });
+  };
+
+
   const start = (vid: VoiceId = voiceId) => {
-    const firstTurn: Turn[] = [{ who: "PIP", text: scenario.beats[0].pip({ slot: SLOTS[0], action: null }) }];
+    const ahState: SafetyState | null = afterHoursNow ? { view: "afterhours" } : null;
+    const firstTurn: Turn[] = [
+      {
+        who: "PIP",
+        text: ahState
+          ? safetyLine(ahState, profile, true).text
+          : scenario.beats[0].pip({ slot: SLOTS[0], action: null }),
+      },
+    ];
     /* Provisional number: the live panel shows the number this call will
        file under, but nothing is filed (and the counter not advanced)
        until the caller says something or the call is declined. */
@@ -1000,6 +1010,8 @@ export default function DemoCall({
     setAction(null);
     setPreferred(null);
     setCaseReference(null);
+    setSafety(ahState);
+    setPhoneNumber(null);
     setHandoff(null);
     setNegotiation(null);
     setNegotiated(false);
@@ -1013,7 +1025,7 @@ export default function DemoCall({
     if (voice.listening) voice.stopListening("call-started");
     setStarted(true);
     if (voiceOn)
-      speakLine(scenario.beats[0].pip({ slot: SLOTS[0], action: null }), "b0", vid);
+      speakLine(firstTurn[0].text, ahState ? "afterhours-preamble" : "b0", vid);
   };
 
   /* Phase 8 nit: Replay resets the voice picker to the default
@@ -1035,6 +1047,8 @@ export default function DemoCall({
        Claim a fresh number, mirroring start(). */
     filedIdRef.current = null;
     setCaseReference(null);
+    setSafety(null);
+    setPhoneNumber(null);
     setHandoff(null);
     setNegotiation(null);
     setNegotiated(false);
@@ -1286,7 +1300,9 @@ export default function DemoCall({
   };
 
   const currentLineId =
-    handoff === "offer"
+    safety !== null
+      ? safetyLine(safety, profile, afterHoursNow).lineId
+      : handoff === "offer"
       ? "handoff-offer"
       : handoff === "done"
         ? "handoff-done"
@@ -1337,6 +1353,8 @@ export default function DemoCall({
     stopSpeech();
     setStarted(false);
     setDeclined(false);
+    setSafety(null);
+    setPhoneNumber(null);
     setHandoff(null);
     setNegotiation(null);
     setNegotiated(false);
@@ -1435,6 +1453,11 @@ export default function DemoCall({
     routedTo: liveTicketRecord?.routedTo,
     routingReason: liveTicketRecord?.routingReason,
     callbackAgreedInCall: liveTicketRecord?.callbackAgreedInCall,
+    priority: liveTicketRecord?.priority,
+    phoneNumber: liveTicketRecord?.phoneNumber ?? phoneNumber ?? undefined,
+    afterHours: liveTicketRecord?.afterHours ?? (afterHoursNow || undefined),
+    promisedWindow: liveTicketRecord?.promisedWindow,
+    identityState: liveTicketRecord?.identityState,
   };
   const ticket = liveTicketRecord
     ? {
@@ -1624,6 +1647,7 @@ export default function DemoCall({
               <h3>{scenario.caller}</h3>
               <p className="incoming-sub">{scenario.incomingSub}</p>
               <p className="incoming-practice">Answering for {profile.name}</p>
+              <AfterHoursToggle on={afterHoursToggle} profile={profile} onChange={setAfterHoursToggle} />
               <VoicePicker voiceId={voiceId} onChange={changeVoice} centered />
               <div className="incoming-actions">
                 <button type="button" className="btn btn-primary" onClick={() => start()}>
@@ -1634,7 +1658,9 @@ export default function DemoCall({
                 </button>
               </div>
               <p className="demo-fineprint">
-                Simulated demo — no real calls, synthetic data only. PIP speaks
+                Simulated demo — no real calls, synthetic data only. This
+                simulated call may be recorded for the demo — please
+                don&rsquo;t share real health information. PIP speaks
                 with a natural pre-recorded voice; no microphone is used unless
                 you tap the mic on the call screen — then your browser listens
                 so you can speak a reply instead of tapping one. If the
@@ -1674,6 +1700,24 @@ export default function DemoCall({
                   Voice unavailable in this browser — showing text + waveform.
                 </p>
               )}
+
+              <PrivacyNotice
+                seen={privacySeen}
+                onGotIt={() => {
+                  setPrivacySeen(true);
+                  try { localStorage.setItem(PRIVACY_SEEN_KEY, "1"); } catch { /* in-memory only */ }
+                }}
+                onHear={() => { if (voiceOn && !paused) speakLine(PRIVACY_LINE, "privacy-notice"); }}
+              />
+              {safety ? (
+                <SafetyExtra
+                  safety={safety}
+                  profile={profile}
+                  afterHours={afterHoursNow}
+                  presetRef={caseReference}
+                  onIdentitySubmit={submitIdentity}
+                />
+              ) : null}
 
               <VoicePicker voiceId={voiceId} onChange={changeVoice} />
 
@@ -1758,22 +1802,50 @@ export default function DemoCall({
                     <p className="choices-label">
                       {scenario.caller.split(" ")[0]} replies — tap one to continue the call:
                     </p>
-                    {(handoff === "offer"
-                      ? HANDOFF_CHOICES
-                      : negotiation
-                        ? negotiationChoices(negotiation)
-                        : scenario.beats[beat].maya(ctx)
+                    {(safety
+                      ? safetyChoices(safety)
+                      : handoff === "offer"
+                        ? HANDOFF_CHOICES
+                        : negotiation
+                          ? negotiationChoices(negotiation)
+                          : scenario.beats[beat].maya(ctx)
                     ).map((c) => (
-                      <button key={c.label} type="button" className="chip" onClick={() => choose(c)}>
+                      <button
+                        key={c.label}
+                        type="button"
+                        className="chip"
+                        onClick={() => (safety ? chooseSafety(c) : choose(c))}
+                      >
                         {c.label}
                       </button>
                     ))}
                   </div>
+                  {/* Phase 9: safety front door, from call start. */}
+                  {safety === null && handoff === null && negotiation === null ? (
+                    <div className="safety-chips" role="group" aria-label="Safety and clinic help — simulated">
+                      <button type="button" className="chip urgent-chip" onClick={() => openSafety({ view: "urgent" })}>
+                        This is urgent
+                      </button>
+                      <button type="button" className="chip" onClick={() => openSafety({ view: "faq" })}>
+                        Clinic questions
+                      </button>
+                      <button type="button" className="chip" onClick={() => openSafety({ view: "identity" })}>
+                        My appointment details
+                      </button>
+                    </div>
+                  ) : null}
                   {/* Phase 7: human handoff, available during intake. */}
-                  {handoff === null && negotiation === null ? (
+                  {safety === null && handoff === null && negotiation === null ? (
                     <button type="button" className="ctl handoff-btn" onClick={requestHandoff}>
                       Speak to a person
                     </button>
+                  ) : null}
+                  {safety === null && beat >= 1 ? (
+                    <PhoneCapture
+                      current={liveTicketRecord?.phoneNumber ?? phoneNumber}
+                      onSave={savePhone}
+                      onHear={() => { if (voiceOn && !paused) speakLine(PHONE_ASK_LINE, "phone-ask"); }}
+                    />
                   ) : null}
                 </>
               ) : (
@@ -1794,6 +1866,13 @@ export default function DemoCall({
                     />
                   )}
                   {simulateBtn(liveTicketRecord)}
+                  {ticket.status !== "Cancelled" && !liveTicketRecord?.phoneNumber ? (
+                    <PhoneCapture
+                      current={phoneNumber}
+                      onSave={savePhone}
+                      onHear={() => { if (voiceOn && !paused) speakLine(PHONE_ASK_LINE, "phone-ask"); }}
+                    />
+                  ) : null}
                   <button type="button" className="btn btn-primary" onClick={() => start()}>
                     Run it again
                   </button>
@@ -1964,6 +2043,13 @@ export default function DemoCall({
                     ) : null}
                     {t.needsHuman ? (
                       <small className="row-callback">Needs human</small>
+                    ) : null}
+                    {t.priority === "Urgent" || t.afterHours || t.phoneNumber ? (
+                      <small className="row-callback">
+                        {t.priority === "Urgent" ? "Priority: Urgent" : ""}
+                        {t.afterHours ? `${t.priority === "Urgent" ? " · " : ""}After hours · morning queue` : ""}
+                        {t.phoneNumber ? ` · Phone (simulated): ${t.phoneNumber}` : ""}
+                      </small>
                     ) : null}
                     <small className="row-callback">
                       {reviewStateFor(t)

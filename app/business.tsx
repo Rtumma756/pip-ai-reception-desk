@@ -13,6 +13,83 @@ import { callerUtterances, fmtTalkSecs, hasVoiceTurns, talkTimeSecs } from "./vo
    business profile, the search matcher, the export generators, and the
    dashboard + actions UI. See docs/PHASE4.md. */
 
+/* ---------- Tickets inbox store (browser only) ----------
+   Every answered or declined call files a ticket in localStorage, so the
+   inbox survives reload. Numbers continue from PIP-1001: the first ticket
+   this browser has ever filed is PIP-1001, the next PIP-1002, and so on.
+   The live ticket panel always shows the current call's number. */
+export const TICKET_STORE_KEY = "pip-tickets-v1";
+const TICKET_COUNTER_KEY = "pip-ticket-counter-v1";
+
+/* SavedTicket (the stored ticket, with Phase 3 callbackAt and the Phase 4
+   createdAt / assignee / notes fields) and ticketBucket live in
+   app/business.tsx — the dashboard shares them. */
+
+export function loadTickets(): SavedTicket[] {
+  try {
+    const raw = localStorage.getItem(TICKET_STORE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SavedTicket[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/* Phase 5 fix: clear the ticket store as one unit (?fresh=1 and Clear). */
+export function clearTicketStore() {
+  try {
+    localStorage.removeItem(TICKET_STORE_KEY);
+    localStorage.removeItem(TICKET_COUNTER_KEY);
+  } catch {
+    /* Storage unavailable — nothing to clear. */
+  }
+}
+
+export function peekTicketNumber(): number {
+  const raw = localStorage.getItem(TICKET_COUNTER_KEY);
+  return raw ? parseInt(raw, 10) || 1001 : 1001;
+}
+
+export function allocTicketNumber(): number {
+  /* Phase 8 two-tab guard: skip numbers already present in the store,
+     so a second tab that filed first can never be renumbered over. */
+  const taken = new Set(loadTickets().map((t) => t.id));
+  let next = peekTicketNumber();
+  while (taken.has(`PIP-${next}`)) next += 1;
+  localStorage.setItem(TICKET_COUNTER_KEY, String(next + 1));
+  return next;
+}
+
+/* Phase 8 two-tab merge guard: every ticket write merges by id with
+   what is currently stored — union of both lists, newer updatedAt
+   wins per ticket — so a stale tab cannot drop a ticket another tab
+   filed. Clearing saved tickets is the one deliberate whole-store
+   removal and bypasses this (clearTicketStore). Same-ticket
+   transcript interleaving from two tabs in the same call remains
+   last-writer-wins; localStorage has no transactions (PHASE8.md §4). */
+export function mergeWriteTickets(list: SavedTicket[]): SavedTicket[] {
+  const stored = loadTickets();
+  const byId = new Map<string, SavedTicket>();
+  for (const t of stored) byId.set(t.id, t);
+  for (const t of list) {
+    const prev = byId.get(t.id);
+    if (!prev || (t.updatedAt ?? "") >= (prev.updatedAt ?? "")) byId.set(t.id, t);
+  }
+  const merged = [...byId.values()].sort(
+    (a, b) =>
+      (a.createdAt ?? "").localeCompare(b.createdAt ?? "") ||
+      a.id.localeCompare(b.id, undefined, { numeric: true }),
+  );
+  try {
+    localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(merged));
+  } catch {
+    /* Storage unavailable — the in-memory list still updates. */
+  }
+  return merged;
+}
+
+
 export type TicketNote = { text: string; at: string };
 
 /* Phase 7: one entry in the ticket timeline (the depicted Outcome
@@ -70,6 +147,14 @@ export type SavedTicket = TicketRows & {
   staffStatus?: string;
   /* Phase 8: last write (ISO), for the two-tab merge guard. */
   updatedAt?: string;
+  /* Phase 9: safety front door. Absent on older tickets — priority
+     derives "Normal", flags derive false; nothing is fabricated. */
+  priority?: "Urgent" | "Normal";
+  phoneNumber?: string;
+  afterHours?: boolean;
+  promisedWindow?: string;
+  identityState?: "verified" | "failed";
+  urgentBranch?: string;
 };
 
 /* Phase 7: callback times are Toronto time, and say so wherever they
@@ -102,6 +187,11 @@ export function appendTimeline(
 const TIMELINE_ORDER = [
   "inbound",
   "ticket-created",
+  "after-hours",
+  "urgent-escalation",
+  "identity-verified",
+  "identity-failed",
+  "phone-captured",
   "routed",
   "reassigned",
   "callback-agreed-in-call",
@@ -236,7 +326,17 @@ export const STAFF = ["Priya — Reception", "Dr. Lee", "Nurse Alex"] as const;
    business reference in it, so there is nothing to reflect there — the
    pre-recorded greeting audio says the same words as the on-screen
    line, and changing the words would make the audio lie. */
-export type BusinessProfile = { name: string; hours: string; services: string[] };
+export type BusinessProfile = {
+  name: string;
+  hours: string;
+  services: string[];
+  /* Phase 9: FAQ + after-hours source of truth (settings-editable). */
+  address: string;
+  parking: string;
+  whatToBring: string;
+  openTime: string; // "09:00" 24h
+  closeTime: string; // "17:00" 24h
+};
 
 export const PROFILE_STORE_KEY = "pip-profile-v1";
 
@@ -244,6 +344,13 @@ export const DEFAULT_PROFILE: BusinessProfile = {
   name: "Maplewood Family Clinic",
   hours: "Mon–Fri 9:00 a.m.–5:00 p.m. · Sat 9:00 a.m.–1:00 p.m.",
   services: ["Check-ups", "New-patient visits", "Prescription renewals"],
+  address: "128 Maplewood Avenue, Toronto (simulated address)",
+  parking:
+    "Free parking behind the clinic off Maplewood Lane; two accessible spots by the side entrance (simulated).",
+  whatToBring:
+    "Your appointment confirmation and a list of your current medications. Please don't bring or share a real health-card number in this demo.",
+  openTime: "09:00",
+  closeTime: "17:00",
 };
 
 export function loadProfile(): BusinessProfile {
@@ -262,6 +369,20 @@ export function loadProfile(): BusinessProfile {
       services: Array.isArray(p.services)
         ? p.services.filter((s): s is string => typeof s === "string")
         : DEFAULT_PROFILE.services,
+      /* Phase 9 fields: pre-Phase-9 profiles gain the defaults —
+         settings the demo always implied, now editable. */
+      address: typeof p.address === "string" ? p.address : DEFAULT_PROFILE.address,
+      parking: typeof p.parking === "string" ? p.parking : DEFAULT_PROFILE.parking,
+      whatToBring:
+        typeof p.whatToBring === "string" ? p.whatToBring : DEFAULT_PROFILE.whatToBring,
+      openTime:
+        typeof p.openTime === "string" && /^\d{2}:\d{2}$/.test(p.openTime)
+          ? p.openTime
+          : DEFAULT_PROFILE.openTime,
+      closeTime:
+        typeof p.closeTime === "string" && /^\d{2}:\d{2}$/.test(p.closeTime)
+          ? p.closeTime
+          : DEFAULT_PROFILE.closeTime,
     };
   } catch {
     return DEFAULT_PROFILE;
@@ -309,6 +430,15 @@ export function ticketMatches(t: SavedTicket, query: string): boolean {
     t.routingReason ?? "",
     t.callbackSource ?? "",
     t.callbackAgreedInCall ? "callback agreed in call" : "",
+    /* Phase 9: priority, phone, after-hours, identity, branch. */
+    t.priority ?? "Normal",
+    t.priority === "Urgent" ? "urgent" : "",
+    t.phoneNumber ?? "",
+    (t.phoneNumber ?? "").replace(/\D/g, ""),
+    t.afterHours ? "after hours morning queue" : "",
+    t.promisedWindow ?? "",
+    t.identityState ? `identity ${t.identityState}` : "",
+    t.urgentBranch ?? "",
     t.createdAt ?? "",
     t.preferred,
     ...(t.notes ?? []).map((n) => n.text),
@@ -369,6 +499,12 @@ const EXPORT_COLUMNS = [
   /* Phase 6: what the caller actually said, and how long they talked. */
   "Caller said",
   "Talk time",
+  /* Phase 9 */
+  "Priority",
+  "Callback phone (simulated)",
+  "After hours",
+  "Promised window",
+  "Identity",
 ] as const;
 
 /* Phase 6: one captured utterance as an export cell — the raw heard
@@ -422,6 +558,11 @@ export function ticketsToCsv(list: SavedTicket[]): string {
       hasVoiceTurns(t.transcript ?? [])
         ? fmtTalkSecs(talkTimeSecs(t.transcript ?? []))
         : "",
+      t.priority ?? "Normal",
+      t.phoneNumber ?? "",
+      t.afterHours ? "Yes" : "",
+      t.promisedWindow ?? "",
+      t.identityState ?? "",
     ]
       .map(esc)
       .join(","),
@@ -484,6 +625,13 @@ export function ticketsToJson(list: SavedTicket[]): string {
     talkTime: hasVoiceTurns(t.transcript ?? [])
       ? fmtTalkSecs(talkTimeSecs(t.transcript ?? []))
       : null,
+    /* Phase 9 */
+    priority: t.priority ?? "Normal",
+    phoneNumber: t.phoneNumber ?? null,
+    afterHours: t.afterHours ?? false,
+    promisedWindow: t.promisedWindow ?? null,
+    identityState: t.identityState ?? null,
+    urgentBranch: t.urgentBranch ?? null,
   }));
   return JSON.stringify(rows, null, 2);
 }
@@ -633,6 +781,11 @@ export function ProfileSettings({
   const [name, setName] = useState(profile.name);
   const [hours, setHours] = useState(profile.hours);
   const [servicesText, setServicesText] = useState(profile.services.join("\n"));
+  const [address, setAddress] = useState(profile.address);
+  const [parking, setParking] = useState(profile.parking);
+  const [whatToBring, setWhatToBring] = useState(profile.whatToBring);
+  const [openTime, setOpenTime] = useState(profile.openTime);
+  const [closeTime, setCloseTime] = useState(profile.closeTime);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -646,6 +799,11 @@ export function ProfileSettings({
       setName(profile.name);
       setHours(profile.hours);
       setServicesText(profile.services.join("\n"));
+      setAddress(profile.address);
+      setParking(profile.parking);
+      setWhatToBring(profile.whatToBring);
+      setOpenTime(profile.openTime);
+      setCloseTime(profile.closeTime);
     });
   }, [profile]);
 
@@ -667,6 +825,11 @@ export function ProfileSettings({
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean),
+      address: address.trim(),
+      parking: parking.trim(),
+      whatToBring: whatToBring.trim(),
+      openTime: openTime || DEFAULT_PROFILE.openTime,
+      closeTime: closeTime || DEFAULT_PROFILE.closeTime,
     });
     setSaved(true);
     window.setTimeout(() => setSaved(false), 4000);
@@ -676,8 +839,10 @@ export function ProfileSettings({
     <div className="profile-settings" aria-label="Business profile settings">
       <h4>Business profile</h4>
       <p className="tickets-sub">
-        The name shows in the demo header and the hero; hours and services
-        show here in the Command Center. Saved in this browser only.
+        The name shows in the demo header and the hero; hours, services,
+        address, parking and what-to-bring are what PIP answers clinic
+        questions from, and open/close times decide the simulated
+        after-hours clock. Saved in this browser only.
       </p>
       <div className="profile-form">
         <label className="field">
@@ -697,6 +862,26 @@ export function ProfileSettings({
             placeholder="Mon–Fri 9:00 a.m.–5:00 p.m."
             aria-label="Business hours"
           />
+        </label>
+        <label className="field">
+          <span>Opens (for after-hours clock)</span>
+          <input type="time" value={openTime} onChange={(e) => setOpenTime(e.target.value)} aria-label="Opening time" />
+        </label>
+        <label className="field">
+          <span>Closes (for after-hours clock)</span>
+          <input type="time" value={closeTime} onChange={(e) => setCloseTime(e.target.value)} aria-label="Closing time" />
+        </label>
+        <label className="field field-wide">
+          <span>Address / directions</span>
+          <input value={address} onChange={(e) => setAddress(e.target.value)} aria-label="Address and directions" />
+        </label>
+        <label className="field field-wide">
+          <span>Parking</span>
+          <input value={parking} onChange={(e) => setParking(e.target.value)} aria-label="Parking details" />
+        </label>
+        <label className="field field-wide">
+          <span>What to bring</span>
+          <textarea value={whatToBring} onChange={(e) => setWhatToBring(e.target.value)} rows={2} aria-label="What to bring" />
         </label>
         <label className="field field-wide">
           <span>Services — one per line</span>
@@ -820,6 +1005,12 @@ export function Dashboard({
       ticketBucket(t.status) !== "Cancelled",
   ).length;
   const needsHumanCount = tickets.filter((t) => t.needsHuman).length;
+  const urgentCount = tickets.filter((t) => t.priority === "Urgent").length;
+  /* Phase 9: morning queue — after-hours tickets, urgent first. */
+  const morningQueue = tickets
+    .filter((t) => t.afterHours)
+    .sort((a, b) =>
+      (a.priority === "Urgent" ? 0 : 1) - (b.priority === "Urgent" ? 0 : 1));
   const unapprovedCount = tickets.filter(
     (t) =>
       ticketBucket(t.status) !== "Cancelled" &&
@@ -934,7 +1125,7 @@ export function Dashboard({
           <span className="stat-num">{attention}</span>
           <span className="stat-label">Needs Attention</span>
           <span className="stat-sub">
-            {needsHumanCount} high priority (needs human) · {countFor("Open")} open ·{" "}
+            {urgentCount} urgent · {needsHumanCount} needs human · {countFor("Open")} open ·{" "}
             {unapprovedCount} not yet approved
           </span>
         </div>
@@ -1037,6 +1228,40 @@ export function Dashboard({
             </>
           )}
         </div>
+      </div>
+
+      <div className="morning-queue" aria-label="Morning queue — after-hours requests (simulated)">
+        <h4>Morning queue — after-hours requests (simulated)</h4>
+        <p className="cc-sub">
+          Requests left while the simulated clock was after hours, urgent
+          first. Routine requests are promised a follow-up in the window on
+          their ticket; urgent ones were given emergency guidance on the call.
+        </p>
+        {morningQueue.length === 0 ? (
+          <p className="cc-empty">
+            No after-hours requests yet — set the simulated time to after
+            hours on the incoming-call screen, answer, and leave a request.
+          </p>
+        ) : (
+          <ul className="live-conv-list">
+            {morningQueue.map((t) => (
+              <li key={t.id}>
+                <button type="button" className="live-conv" onClick={() => onSelectTicket(t.id)}
+                  aria-label={`Open morning-queue ticket ${t.id} for ${t.caller}`}>
+                  <span className="live-conv-main">
+                    <b>{t.caller} · {t.id}</b>
+                    <small>
+                      {t.need} · Priority: {t.priority ?? "Normal"} · After hours
+                      {t.promisedWindow ? ` · Promised: ${t.promisedWindow}` : ""}
+                      {t.phoneNumber ? ` · Phone (simulated): ${t.phoneNumber}` : ""}
+                    </small>
+                  </span>
+                  <span className="ticket-status">{t.status}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="practice-line" aria-label="Practice services">
