@@ -16,6 +16,15 @@ import {
   type SavedTicket,
 } from "./business";
 import { ShareDemoButton } from "./share";
+import {
+  fmtTalkSecs,
+  hasVoiceTurns,
+  isIOSDevice,
+  matchSpeechToChoice,
+  talkTimeSecs,
+  useVoiceCapture,
+  type VoiceFinal,
+} from "./voice";
 
 /* Interactive demo — SIMULATED incoming calls. No real calls, no mic
    unless the caller taps it: PIP's lines are spoken from pre-recorded
@@ -34,7 +43,10 @@ import { ShareDemoButton } from "./share";
    and Sam Rivera are synthetic demo data.
    See docs/VOICE-SMOOTHING.md for the voice comparison that picked this
    design, docs/PHASE2.md for the Phase 2 scenarios + Tickets inbox, and
-   docs/PHASE3.md for voice input + callback scheduling. */
+   docs/PHASE3.md for voice input + callback scheduling. Phase 6
+   (docs/PHASE6.md) splits the recognition lifecycle, matcher and
+   diagnostics into app/voice.tsx and captures every spoken utterance
+   with its talk duration. */
 
 const STATE_NAMES = ["Warm", "Empathetic", "Curious", "Calm", "Reassuring", "Delighted"] as const;
 
@@ -53,7 +65,7 @@ type Action = "reschedule" | "cancel" | null;
 
 type Ctx = { slot: Slot; action: Action };
 
-type Choice = { label: string; reply: string; slotId?: Slot["id"]; action?: Exclude<Action, null> };
+export type Choice = { label: string; reply: string; slotId?: Slot["id"]; action?: Exclude<Action, null> };
 
 type Beat = {
   flow: number; // index into the six-step flow strip
@@ -340,23 +352,8 @@ const lineIdFor = (scenarioId: ScenarioId, beat: number, slot: Slot, action: Act
    timeout message, never a silent stuck button. The button is never
    silently reset — its label always says what it will do next. */
 
-type SpeechRecognitionCtor = new () => {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  maxAlternatives: number;
-  onresult: ((e: { results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }> }) => void) | null;
-  onend: (() => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-};
-
 declare global {
   interface Window {
-    SpeechRecognition?: SpeechRecognitionCtor;
-    webkitSpeechRecognition?: SpeechRecognitionCtor;
     __pipMatchSpeech?: (spoken: string) => string | null;
     __pipCallbackSlots?: () => { id: string; label: string }[];
     /* Phase 4 test hooks (headless probing only, read-only views of the
@@ -365,141 +362,6 @@ declare global {
     __pipExportCsv?: () => string;
     __pipExportJson?: () => string;
     __pipTickets?: () => SavedTicket[];
-  }
-}
-
-const isIOSDevice = (): boolean => {
-  if (typeof navigator === "undefined") return false;
-  return (
-    /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-  );
-};
-
-const STOPWORDS = new Set(
-  "a an the i id i'd i'll i'm ive it its it's this that please hi hello hey thanks thank you so much really very just can could would will want need like get me my for to of in on at and or but if then now".split(" "),
-);
-
-const normSpeech = (s: string): string =>
-  s
-    .toLowerCase()
-    // Strip apostrophes first ("it's" -> "its"): replacing them with a
-    // space would turn "it's maya" into "it s maya", which no `it'?s`
-    // pattern matches. "that's perfect" still matches /that'?s perfect/.
-    .replace(/'/g, "")
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
-const contentTokens = (s: string): string[] =>
-  normSpeech(s)
-    .split(" ")
-    .filter((t) => t && !STOPWORDS.has(t));
-
-/* Fuzzy-match spoken words to one of the current reply chips. Returns
-   the matched Choice, or null when nothing matches well enough.
-   Explicit keyword rules run first (slot / yes / cancel / name /
-   intent), then a token-overlap score — a choice needs at least two
-   shared content words and a score of 0.4, so "Thursday" alone (one
-   word, ambiguous between morning and afternoon) never picks a slot. */
-function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice | null {
-  const n = ` ${normSpeech(spoken)} `;
-  if (!n.trim()) return null;
-  const bySlot = (id: Slot["id"]) => choices.find((c) => c.slotId === id) ?? null;
-  const byAction = (a: Exclude<Action, null>) => choices.find((c) => c.action === a) ?? null;
-  const byLabel = (re: RegExp) => choices.find((c) => re.test(c.label.toLowerCase())) ?? null;
-
-  // Cancel is a destructive branch — only ever match it to the cancel chip.
-  if (/\bcancel\b/.test(n)) return byAction("cancel");
-  // Slot picks: "Thursday morning" / "Thursday afternoon" / "Wednesday"
-  // / "sooner". "Sooner" is the Wednesday slot in every scenario.
-  if (/\bwednesday\b/.test(n) || /\bsooner\b/.test(n) || /\bearlier\b/.test(n) || /as soon as possible/.test(n) || /\b9:?\s*15\b/.test(n) || /\bnine fifteen\b/.test(n))
-    return bySlot("wed-am");
-  if (/\bthursday\b/.test(n) && /\bmorning\b/.test(n)) return bySlot("thu-am");
-  if (/\bthursday\b/.test(n) && /\bafternoon\b/.test(n)) return bySlot("thu-pm");
-  if (/\b10:?\s*30\b/.test(n) || /\bten thirty\b/.test(n)) return bySlot("thu-am");
-  if (/\b2:?\s*00\b/.test(n) || /\btwo (o'clock|pm)\b/.test(n) || /\btwo\b/.test(n)) return bySlot("thu-pm");
-  // Confirmation: "yes" / "that's perfect" / "please book it" / "move it".
-  // The specific phrasing picks its own chip first ("please book it" is
-  // the book-it chip, not the first yes chip) — the chips are near
-  // synonyms, but the caller's words should land on the chip that says
-  // them.
-  if (/please book/.test(n) || /book it/.test(n))
-    return byLabel(/book it/) ?? byLabel(/^yes/);
-  if (/please move/.test(n) || /move it/.test(n))
-    return byLabel(/move it/) ?? byLabel(/^yes/);
-  if (
-    /^(yes|yeah|yep|yup|sure|correct|absolutely)\b/.test(n.trim()) ||
-    /that'?s perfect/.test(n) ||
-    /that'?s right/.test(n)
-  )
-    return byLabel(/^yes/);
-  // Names. "It's Maya" picks the "It's Maya Patel" chip; a bare name
-  // picks the bare-name chip.
-  if (/\bit'?s maya\b/.test(n)) return byLabel(/^it'?s maya/) ?? byLabel(/maya patel/);
-  if (/\bmaya patel\b/.test(n)) return byLabel(/maya patel/);
-  if (/\bit'?s jordan\b/.test(n)) return byLabel(/^it'?s jordan/) ?? byLabel(/jordan lee/);
-  if (/\bjordan lee\b/.test(n)) return byLabel(/jordan lee/);
-  if (/\bit'?s sam\b/.test(n)) return byLabel(/^it'?s sam/) ?? byLabel(/sam rivera/);
-  if (/\bsam rivera\b/.test(n)) return byLabel(/sam rivera/);
-  // Intents at beat 0 / beat 2. Rebook is checked before "missed":
-  // "I need to rebook" contains neither "missed" nor "rebook" in the
-  // other chip, but the shared /missed|rebook/ pattern used to return
-  // the missed chip first for a rebook utterance (wrong chip).
-  if (/\brebook\b/.test(n)) return byLabel(/rebook/);
-  if (/\bmissed\b/.test(n)) return byLabel(/missed/);
-  if (/\bnew patient\b/.test(n) || /\bfirst visit\b/.test(n)) return byLabel(/first visit|new patient/);
-  if (/\bcheck-?up\b/.test(n) && /\bthursday\b/.test(n)) return byLabel(/check-up/);
-  if (/\bchange\b/.test(n) || /\breschedule\b/.test(n)) return byLabel(/change|reschedule/);
-  if (/\bthank/.test(n)) {
-    // "Great, thanks so much" is its own chip, not the "Thank you!" chip.
-    if (/\bgreat\b/.test(n)) return byLabel(/great/) ?? byLabel(/^thank/);
-    return byLabel(/^thank/);
-  }
-  // Token-overlap fallback: at least 2 shared content words, score ≥ 0.4.
-  const spokenTokens = contentTokens(spoken);
-  let best: Choice | null = null;
-  let bestScore = 0;
-  for (const c of choices) {
-    const choiceTokens = new Set(contentTokens(`${c.label} ${c.reply}`));
-    const shared = spokenTokens.filter((t) => choiceTokens.has(t)).length;
-    const score = choiceTokens.size ? shared / Math.min(choiceTokens.size, 6) : 0;
-    if (shared >= 2 && score > bestScore) {
-      best = c;
-      bestScore = score;
-    }
-  }
-  return bestScore >= 0.4 ? best : null;
-}
-
-/* ---------- Phase 3: on-device voice diagnostics ----------
-   Every recognition event is appended to localStorage
-   (`pip-voice-diag-v1`, last 100 events) so a failure on a real phone
-   leaves evidence even though nothing is sent anywhere. Shown in the
-   call panel under "Voice diagnostics". */
-const DIAG_KEY = "pip-voice-diag-v1";
-type DiagEvent = { t: string; event: string; detail: string };
-
-function loadDiag(): DiagEvent[] {
-  try {
-    const raw = localStorage.getItem(DIAG_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as DiagEvent[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function logVoiceDiag(event: string, detail = ""): DiagEvent[] {
-  try {
-    const list = loadDiag();
-    list.push({ t: new Date().toISOString(), event, detail: detail.slice(0, 200) });
-    while (list.length > 100) list.shift();
-    localStorage.setItem(DIAG_KEY, JSON.stringify(list));
-    return list;
-  } catch {
-    return [];
   }
 }
 
@@ -578,7 +440,21 @@ const BARS = [
   0.5, 0.8, 0.35, 0.9, 0.6, 1, 0.4,
 ];
 
-export type Turn = { who: string; text: string };
+/* Phase 6: a caller turn captured by voice keeps the raw heard words
+   (`heard`), the chip they matched to (`matchedLabel`), the talk
+   duration in seconds (`talkSecs`), whether the matcher matched
+   (`matched` — false = saved but not matched, never silently dropped),
+   and whether the 60 s cap stopped the utterance (`capped`). Turns from
+   tapped replies and PIP lines carry none of these fields. */
+export type Turn = {
+  who: string;
+  text: string;
+  heard?: string;
+  matchedLabel?: string;
+  talkSecs?: number;
+  matched?: boolean;
+  capped?: boolean;
+};
 
 function fmtElapsed(s: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -740,6 +616,7 @@ function TicketPanel({
   rows,
   assignee,
   hint,
+  talkSecs,
 }: {
   id: string;
   rows: TicketRows;
@@ -748,6 +625,9 @@ function TicketPanel({
   /* Phase 5: a visible note when the filed record was changed from the
      inbox while this call is still live (see liveStatusHint below). */
   hint?: string | null;
+  /* Phase 6: total caller talk time for this ticket, when anything was
+     captured (undefined = no voice turns, so no "0:00" noise). */
+  talkSecs?: number;
 }) {
   return (
     <aside className="ticket-panel" aria-label={`Ticket ${id}`}>
@@ -786,6 +666,12 @@ function TicketPanel({
           <dt>Outcome</dt>
           <dd>{rows.outcome}</dd>
         </div>
+        {talkSecs !== undefined ? (
+          <div className="ticket-row">
+            <dt>Caller talk time</dt>
+            <dd>{fmtTalkSecs(talkSecs)}</dd>
+          </div>
+        ) : null}
         {assignee ? (
           <div className="ticket-row">
             <dt>Assigned to</dt>
@@ -803,6 +689,31 @@ function TicketPanel({
         </p>
       ) : null}
     </aside>
+  );
+}
+
+/* Phase 6: one transcript line. A voice-captured caller turn shows
+   what was heard vs. what PIP understood, plus its talk duration — so
+   the raw words are never lost behind the matched chip. A not-matched
+   turn shows the heard words themselves, marked as not matched. */
+function TranscriptTurn({ turn }: { turn: Turn }) {
+  const voiceNote =
+    turn.heard === undefined ? null : turn.matched ? (
+      <>
+        You said: &ldquo;{turn.heard}&rdquo; · matched &ldquo;{turn.matchedLabel}&rdquo; ·{" "}
+        {fmtTalkSecs(turn.talkSecs ?? 0)}
+      </>
+    ) : (
+      <>
+        Not matched — tap a reply · {fmtTalkSecs(turn.talkSecs ?? 0)}
+        {turn.capped ? " · stopped at 60 seconds" : ""}
+      </>
+    );
+  return (
+    <p className={turn.who === "PIP" ? "t-pip" : "t-maya"}>
+      <b>{turn.who}:</b> {turn.text}
+      {voiceNote ? <span className="turn-voice">{voiceNote}</span> : null}
+    </p>
   );
 }
 
@@ -878,25 +789,16 @@ export default function DemoCall({
      never mistaken for audible speech. */
   const [voiceUnavailable, setVoiceUnavailable] = useState(false);
   const [voiceId, setVoiceId] = useState<VoiceId>("warm-us");
-  /* ---------- Phase 3: caller voice input state ----------
-     voiceSupported / diag are initialised lazily (not set in an effect):
-     the support check reads window only, and loadDiag() is guarded by
-     its own try/catch, so server prerender safely yields null / []. */
-  const [voiceSupported] = useState<boolean | null>(() =>
-    typeof window !== "undefined" &&
-    !!(window.SpeechRecognition || window.webkitSpeechRecognition),
-  );
-  const [listening, setListening] = useState(false);
-  const [heard, setHeard] = useState("");
-  const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [diag, setDiag] = useState<DiagEvent[]>(() => loadDiag());
-  const recogRef = useRef<InstanceType<SpeechRecognitionCtor> | null>(null);
-  /* wantListening = the desktop auto-restart intent. iOS never sets it:
-     push-to-talk ends on result/end and only a fresh user tap restarts. */
-  const wantListeningRef = useRef(false);
-  const heardAnyRef = useRef(false);
-  const watchdogRef = useRef<number | null>(null);
-  const micStreamRef = useRef<MediaStream | null>(null);
+  /* ---------- Phase 3/6: caller voice input ----------
+     Recognition lives in app/voice.tsx (useVoiceCapture); this component
+     only decides what a final result means (handleVoiceFinal, below —
+     it needs choose(), defined later, so the hook reads it through its
+     options ref and always sees the current call state). */
+  const voice = useVoiceCapture({
+    onFinal: (f) => handleVoiceFinal(f),
+    canRestart: () => started && beat < 5,
+    lang: voiceId === "warm-uk" ? "en-GB" : "en-US",
+  });
   /* ---------- Phase 3: callback scheduling state ---------- */
   /* Callback time scheduled for the CURRENT call's ticket (live panel). */
   const [callbackScheduled, setCallbackScheduled] = useState<string | null>(null);
@@ -1006,204 +908,7 @@ export default function DemoCall({
     window.__pipTickets = () => tickets;
   }, [tickets]);
 
-  const clearWatchdog = () => {
-    if (watchdogRef.current !== null) {
-      window.clearTimeout(watchdogRef.current);
-      watchdogRef.current = null;
-    }
-  };
 
-  const stopMicStream = () => {
-    micStreamRef.current?.getTracks().forEach((t) => t.stop());
-    micStreamRef.current = null;
-  };
-
-  /* Stop recognition and leave the button in an explicit, honest state:
-     the label returns to "Tap to speak" and any error message stays
-     visible until the next attempt — never a silent reset. */
-  const stopListening = (reason: string) => {
-    wantListeningRef.current = false;
-    clearWatchdog();
-    const recog = recogRef.current;
-    recogRef.current = null;
-    if (recog) {
-      try {
-        recog.onresult = null;
-        recog.onend = null;
-        recog.onerror = null;
-        recog.abort();
-      } catch {
-        /* Already ended — nothing to stop. */
-      }
-    }
-    stopMicStream();
-    setListening(false);
-    setDiag(logVoiceDiag("stop", reason));
-  };
-
-  const mapVoiceError = (code: string): string => {
-    switch (code) {
-      case "not-allowed":
-      case "service-not-allowed":
-        return "Microphone is blocked — allow microphone access in your browser's site settings, then tap the mic again.";
-      case "network":
-        return "No connection — check Wi-Fi or mobile data, then try again.";
-      case "no-speech":
-        return "Didn't catch that — try again, or tap a reply.";
-      case "audio-capture":
-        return "No microphone found on this device — tap a reply instead.";
-      case "aborted":
-        return "";
-      default:
-        return "Voice input didn't work — tap a reply instead, or tap the mic to try again.";
-    }
-  };
-
-  /* One recognition session. Runs only from the mic button's user
-     gesture (toggleMic) or from the DESKTOP auto-restart in onend —
-     never from a timer on iOS, where a timer-started recognition is
-     refused with not-allowed. Split from the toggle so the restart
-     can't trip over the toggle's "already listening → stop" check
-     (that bug used to stop desktop listening after the first
-     utterance instead of restarting it). */
-  const startSession = async () => {
-    const Ctor = window.SpeechRecognition ?? window.webkitSpeechRecognition;
-    if (!Ctor) {
-      setVoiceError("Voice input isn't available in this browser — tap a reply instead.");
-      setDiag(logVoiceDiag("unsupported", navigator.userAgent));
-      return;
-    }
-    if (recogRef.current) return; // a session is already live
-    setVoiceError(null);
-    setHeard("");
-    setDiag(logVoiceDiag("start-attempt", isIOSDevice() ? "ios-push-to-talk" : "desktop-continuous"));
-    /* Prime the mic with getUserMedia before start() (iOS 18
-       grant-abort): the permission grant must exist before
-       recognition starts. The stream itself is stopped right away —
-       recognition opens the mic itself; the prime is only the grant. */
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((t) => t.stop());
-    } catch (e) {
-      const name = e instanceof Error ? e.name : "NotAllowedError";
-      const msg =
-        name === "NotAllowedError" || name === "SecurityError"
-          ? "Microphone is blocked — allow microphone access in your browser's site settings, then tap the mic again."
-          : name === "NotFoundError"
-            ? "No microphone found on this device — tap a reply instead."
-            : "Couldn't open the microphone — tap a reply instead, or tap the mic to try again.";
-      setVoiceError(msg);
-      setDiag(logVoiceDiag("mic-prime-failed", name));
-      return;
-    }
-    const recog = new Ctor();
-    recogRef.current = recog;
-    recog.lang = voiceId === "warm-uk" ? "en-GB" : "en-US";
-    recog.interimResults = true;
-    recog.continuous = !isIOSDevice(); // iOS ignores continuous anyway
-    recog.maxAlternatives = 1;
-    heardAnyRef.current = false;
-    wantListeningRef.current = !isIOSDevice();
-    setListening(true);
-    /* 15 s watchdog (WebKit bug 321436 silent hang after audio
-       playback): recognition that hears nothing for 15 s is aborted
-       with a plain timeout message — never a stuck Listening button. */
-    clearWatchdog();
-    watchdogRef.current = window.setTimeout(() => {
-      if (!heardAnyRef.current && recogRef.current === recog) {
-        stopListening("watchdog-15s");
-        setVoiceError("Voice input timed out — no speech heard. Tap the mic to try again, or tap a reply.");
-        setDiag(logVoiceDiag("watchdog-15s", "no result in 15s"));
-      }
-    }, 15000);
-    recog.onresult = (e) => {
-      heardAnyRef.current = true;
-      clearWatchdog();
-      let interim = "";
-      let finalText = "";
-      for (let i = 0; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) finalText += r[0].transcript;
-        else interim += r[0].transcript;
-      }
-      const text = (finalText || interim).trim();
-      if (text) setHeard(text);
-      if (!finalText.trim()) return; // interim only — keep listening
-      setDiag(logVoiceDiag("result-final", finalText.trim()));
-      const choices = scenario.beats[beat].maya(ctx);
-      const match = matchSpeechToChoice(finalText, choices);
-      if (match) {
-        setDiag(logVoiceDiag("match", `${finalText.trim()} -> ${match.label}`));
-        setHeard("");
-        stopListening("matched");
-        choose(match);
-      } else {
-        /* Never guess a wrong option: show what was heard and invite a
-           retry or a tap. On iOS push-to-talk the session ends here
-           anyway; on desktop it keeps listening for the retry. */
-        setVoiceError(
-          `Heard "${finalText.trim()}" — that didn't match any reply. Try again, or tap a reply.`,
-        );
-        setDiag(logVoiceDiag("no-match", finalText.trim()));
-        if (isIOSDevice()) stopListening("no-match-ios-end");
-      }
-    };
-    recog.onerror = (e) => {
-      /* A timer auto-restart refusal surfaces as not-allowed too — but
-         this path only ever starts from a user tap, so a not-allowed
-         here genuinely means the mic is blocked. */
-      const msg = mapVoiceError(e.error);
-      setDiag(logVoiceDiag("error", e.error));
-      if (e.error === "aborted") return;
-      wantListeningRef.current = false;
-      setListening(false);
-      /* Q4-2: clear the stale recognition ref (and disarm the watchdog)
-         so the next mic tap starts a fresh session instead of hitting
-         startSession's "a session is already live" early-return — and
-         so the watchdog can't later swap this error for a misleading
-         timeout message (O-2). The plain-language error stays visible
-         until the next attempt. */
-      clearWatchdog();
-      recogRef.current = null;
-      if (msg) setVoiceError(msg);
-    };
-    recog.onend = () => {
-      setDiag(logVoiceDiag("end", wantListeningRef.current ? "auto-restart-desktop" : "ended"));
-      if (wantListeningRef.current && !isIOSDevice() && started && beat < 5) {
-        /* Desktop continuous + auto-restart: a fresh session from the
-           end event (not a timer) keeps listening across the pauses
-           iOS-style browsers insert. Guarded by wantListening, so a
-           user stop or an error never restarts. Calls startSession
-           directly — the toggle would see listening===true and stop. */
-        window.setTimeout(() => {
-          if (wantListeningRef.current) void startSession();
-        }, 300);
-      } else {
-        setListening(false);
-      }
-    };
-    try {
-      recog.start();
-    } catch (e) {
-      setDiag(logVoiceDiag("start-failed", e instanceof Error ? e.message : "unknown"));
-      /* Same stale-ref trap as onerror (Q4-2): a failed start must not
-         leave a dead session behind that blocks the next tap. */
-      clearWatchdog();
-      recogRef.current = null;
-      setListening(false);
-      setVoiceError("Voice input didn't start — tap a reply instead, or tap the mic to try again.");
-    }
-  };
-
-  /* Mic button toggle — the ONLY user-gesture entry to recognition.
-     Tapping while listening stops; tapping while idle starts a session. */
-  const toggleMic = async () => {
-    if (listening) {
-      stopListening("user-tap-stop");
-      return;
-    }
-    await startSession();
-  };
 
   /* ---------- Phase 3: callback scheduling ----------
      Moves the ticket to Scheduled with the picked callback time, in the
@@ -1230,6 +935,55 @@ export default function DemoCall({
     setTickets(list);
     if (filedIdRef.current === id) setCallbackScheduled(slot.label);
     setInboxScheduled((prev) => ({ ...prev, [id]: slot.label }));
+  };
+
+  /* ---------- Phase 6: what a final result means ----------
+     Matched -> the same choose() path as a tap, with the raw heard words
+     and the talk duration kept on the caller line. Not matched -> the
+     heard words are saved as a caller line (marked, never dropped) and
+     the beat does not advance. Capped (60 s auto-stop) -> saved as
+     not-matched: a long monologue is confirmed, never guessed at. */
+  const appendCallerUtterance = (text: string, secs: number, capped: boolean) => {
+    const turn: Turn = {
+      who: scenario.caller,
+      text,
+      heard: text,
+      talkSecs: secs,
+      matched: false,
+      ...(capped ? { capped: true } : {}),
+    };
+    const newTranscript = [...transcript, turn];
+    setTranscript(newTranscript);
+    /* File it now when this call already has a ticket; before the first
+       choice there is no ticket yet, and the live transcript carries it
+       until the first choice files. */
+    if (filedIdRef.current)
+      persistTicket(scenario, beat, slot, action, preferred, newTranscript);
+  };
+
+  const handleVoiceFinal = (f: VoiceFinal) => {
+    if (f.capped) {
+      appendCallerUtterance(f.text, f.talkSecs, true);
+      return;
+    }
+    const choices = scenario.beats[beat].maya(ctx);
+    const match = matchSpeechToChoice(f.text, choices);
+    if (match) {
+      voice.logDiag("match", `${f.text} -> ${match.label}`);
+      voice.clearHeard();
+      voice.stopListening("matched");
+      choose(match, { heard: f.text, talkSecs: f.talkSecs });
+    } else {
+      /* Never guess a wrong option: save what was heard and invite a
+         retry or a tap. On iOS push-to-talk the session ends here
+         anyway; on desktop it keeps listening for the retry. */
+      voice.setVoiceError(
+        `Heard "${f.text}" — that didn't match any reply. Try again, or tap a reply.`,
+      );
+      voice.logDiag("no-match", f.text);
+      appendCallerUtterance(f.text, f.talkSecs, false);
+      if (isIOSDevice()) voice.stopListening("no-match-ios-end");
+    }
   };
 
   /* ---------- Phase 4: ticket actions ----------
@@ -1548,12 +1302,7 @@ export default function DemoCall({
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       if (typeof window !== "undefined") window.speechSynthesis?.cancel();
       audioRef.current?.pause();
-      try {
-        recogRef.current?.abort();
-      } catch {
-        /* Recognition already ended. */
-      }
-      if (watchdogRef.current !== null) window.clearTimeout(watchdogRef.current);
+      /* Recognition cleanup (abort + timers) lives in useVoiceCapture. */
     };
   }, []);
 
@@ -1638,15 +1387,14 @@ export default function DemoCall({
     setDeclined(false);
     setElapsed(0);
     setCallbackScheduled(null);
-    setHeard("");
-    setVoiceError(null);
-    if (listening) stopListening("call-started");
+    voice.resetVoice();
+    if (voice.listening) voice.stopListening("call-started");
     setStarted(true);
     if (voiceOn) speakLine(scenario.beats[0].pip({ slot: SLOTS[0], action: null }), "b0");
   };
 
   const decline = () => {
-    if (listening) stopListening("call-declined");
+    if (voice.listening) voice.stopListening("call-declined");
     setDeclined(true);
     /* Fix round: a decline must file its own ticket. filedIdRef still
        holds the previous call's number when Decline is reached from
@@ -1659,10 +1407,10 @@ export default function DemoCall({
     persistTicket(scenario, 0, SLOTS[0], null, null, [], declinedRowsFor(scenario));
   };
 
-  const choose = (c: Choice) => {
+  const choose = (c: Choice, voiceInput?: { heard: string; talkSecs: number }) => {
     /* A tap answers the call — stop any live recognition first so PIP's
        next line is never picked up as the caller's reply. */
-    if (listening) stopListening("choice-tapped");
+    if (voice.listening) voice.stopListening("choice-tapped");
     const nextSlot = c.slotId ? SLOTS.find((s) => s.id === c.slotId) ?? slot : slot;
     const nextAction: Action = c.action ?? action;
     if (c.slotId) {
@@ -1676,7 +1424,20 @@ export default function DemoCall({
       next > beat ? { who: "PIP", text: scenario.beats[next].pip(nextCtx) } : null;
     const newTranscript: Turn[] = [
       ...transcript,
-      { who: scenario.caller, text: c.reply },
+      {
+        who: scenario.caller,
+        text: c.reply,
+        /* Phase 6: a voice-matched choice keeps the raw heard words, the
+           matched chip label, and the talk duration on the caller line. */
+        ...(voiceInput
+          ? {
+              heard: voiceInput.heard,
+              talkSecs: voiceInput.talkSecs,
+              matched: true,
+              matchedLabel: c.label,
+            }
+          : {}),
+      },
       ...(pipTurn ? [pipTurn] : []),
     ];
     setTranscript(newTranscript);
@@ -1731,7 +1492,7 @@ export default function DemoCall({
      is reached, with no storage-clearing by hand. Resetting beat to 0
      re-fires the hero-pill / flow-strip effect for the picked scenario. */
   const backToPicker = () => {
-    if (listening) stopListening("back-to-picker");
+    if (voice.listening) voice.stopListening("back-to-picker");
     stopSpeech();
     setStarted(false);
     setDeclined(false);
@@ -1813,6 +1574,10 @@ export default function DemoCall({
     started && beat < 5 && liveTicketRecord && liveTicketRecord.status !== ticketBase.status
       ? "Changed from the inbox — while this call is still live, the next reply re-files the ticket with the call's status."
       : null;
+
+  /* Phase 6: total caller talk time for this call, from the transcript —
+     undefined when nothing was captured, so no "0:00" noise. */
+  const liveTalkSecs = hasVoiceTurns(transcript) ? talkTimeSecs(transcript) : undefined;
 
   /* Outcome panel copy for the finished call. */
   const outcomeHeading =
@@ -1993,7 +1758,7 @@ export default function DemoCall({
                 <>
                   {/* ---------- Phase 3: caller voice input ---------- */}
                   <div className="voice-input" aria-label="Voice input — speak your reply">
-                    {voiceSupported === false ? (
+                    {voice.voiceSupported === false ? (
                       <p className="voice-note" role="status">
                         Voice input isn&rsquo;t available in this browser — tap a reply instead.
                       </p>
@@ -2001,34 +1766,46 @@ export default function DemoCall({
                       <>
                         <button
                           type="button"
-                          className={`mic-btn${listening ? " listening" : ""}`}
-                          aria-pressed={listening}
-                          onClick={toggleMic}
+                          className={`mic-btn${voice.listening ? " listening" : ""}`}
+                          aria-pressed={voice.listening}
+                          onClick={voice.toggleMic}
                         >
-                          {listening ? "Listening… tap to stop" : "Tap to speak"}
+                          {voice.listening ? "Listening… tap to stop" : "Tap to speak"}
                         </button>
                         <span className="mic-hint">
-                          {isIOSDevice()
-                            ? "Push-to-talk: one tap, one reply — say it like you'd tap it."
-                            : "Speak a reply — e.g. “Thursday morning” or “Yes, that's perfect.”"}
+                          {voice.listening ? (
+                            /* Phase 6: live recording timer — elapsed talk
+                               time for this utterance, resetting per
+                               utterance (see useVoiceCapture). */
+                            <span
+                              role="timer"
+                              aria-label={`Listening, ${fmtTalkSecs(voice.talkSecs)} elapsed`}
+                            >
+                              Listening… {fmtTalkSecs(voice.talkSecs)}
+                            </span>
+                          ) : isIOSDevice() ? (
+                            "Push-to-talk: one tap, one reply — say it like you'd tap it."
+                          ) : (
+                            "Speak a reply — e.g. “Thursday morning” or “Yes, that's perfect.”"
+                          )}
                         </span>
                       </>
                     )}
-                    {heard && (
+                    {voice.heard && (
                       <p className="heard" aria-live="polite">
-                        Heard: &ldquo;{heard}&rdquo;
+                        Heard: &ldquo;{voice.heard}&rdquo;
                       </p>
                     )}
-                    {voiceError && (
+                    {voice.voiceError && (
                       <p className="voice-error" role="status">
-                        {voiceError}
+                        {voice.voiceError}
                       </p>
                     )}
-                    {diag.length > 0 && (
+                    {voice.diag.length > 0 && (
                       <details className="voice-diag">
-                        <summary>Voice diagnostics ({diag.length})</summary>
+                        <summary>Voice diagnostics ({voice.diag.length})</summary>
                         <ul>
-                          {diag.slice(-8).map((d, i) => (
+                          {voice.diag.slice(-8).map((d, i) => (
                             <li key={`${d.t}-${i}`}>
                               {new Date(d.t).toLocaleTimeString()} — {d.event}
                               {d.detail ? `: ${d.detail}` : ""}
@@ -2110,9 +1887,7 @@ export default function DemoCall({
 
               <div className="transcript" role="log" aria-label="Call transcript so far">
                 {transcript.map((t, i) => (
-                  <p key={i} className={t.who === "PIP" ? "t-pip" : "t-maya"}>
-                    <b>{t.who}:</b> {t.text}
-                  </p>
+                  <TranscriptTurn key={i} turn={t} />
                 ))}
               </div>
             </div>
@@ -2123,6 +1898,7 @@ export default function DemoCall({
               rows={ticket}
               assignee={liveTicketRecord?.assignee ?? null}
               hint={liveStatusHint}
+              talkSecs={liveTalkSecs}
             />
           </div>
         )}
@@ -2229,6 +2005,11 @@ export default function DemoCall({
               id={selectedTicket.id}
               rows={selectedTicket}
               assignee={selectedTicket.assignee ?? null}
+              talkSecs={
+                hasVoiceTurns(selectedTicket.transcript)
+                  ? talkTimeSecs(selectedTicket.transcript)
+                  : undefined
+              }
             />
             {/* Phase 4: assign, mark resolved, add a note. Cancelled
                 tickets get no actions (see TicketActions). */}
@@ -2255,9 +2036,7 @@ export default function DemoCall({
             ) : (
               <div className="transcript" role="log" aria-label={`Transcript for ticket ${selectedTicket.id}`}>
                 {selectedTicket.transcript.map((turn, i) => (
-                  <p key={i} className={turn.who === "PIP" ? "t-pip" : "t-maya"}>
-                    <b>{turn.who}:</b> {turn.text}
-                  </p>
+                  <TranscriptTurn key={i} turn={turn} />
                 ))}
               </div>
             )}

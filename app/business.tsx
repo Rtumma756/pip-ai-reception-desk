@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { TicketRows, Turn } from "./demo";
+import { callerUtterances, fmtTalkSecs, hasVoiceTurns, talkTimeSecs } from "./voice";
 
 /* ---------- Phase 4: the business side ----------
    Dashboard, ticket actions, business profile, search, export — all
@@ -94,8 +95,9 @@ export function saveProfile(p: BusinessProfile): void {
 
 /* ---------- ticket search ----------
    Matches caller name, ticket number, need/keyword (need, outcome,
-   slot, callback, assignee, scenario, note text). Every word must
-   match somewhere, so "maya thursday" narrows instead of widening. */
+   slot, callback, assignee, scenario, note text, and — Phase 6 — the
+   words the caller actually said). Every word must match somewhere, so
+   "maya thursday" narrows instead of widening. */
 export function ticketMatches(t: SavedTicket, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -111,6 +113,8 @@ export function ticketMatches(t: SavedTicket, query: string): boolean {
     t.assignee ?? "",
     t.createdAt ?? "",
     ...(t.notes ?? []).map((n) => n.text),
+    /* Phase 6: a ticket can be found by what the caller actually said. */
+    ...callerUtterances(t.transcript ?? []).map((u) => u.text),
   ]
     .join(" ")
     .toLowerCase();
@@ -147,7 +151,26 @@ const EXPORT_COLUMNS = [
   "Assigned to",
   "Notes",
   "Filed at",
+  /* Phase 6: what the caller actually said, and how long they talked. */
+  "Caller said",
+  "Talk time",
 ] as const;
+
+/* Phase 6: one captured utterance as an export cell — the raw heard
+   words, the duration, and what PIP understood (or that it didn't
+   match). Capped utterances say so. */
+export function formatCallerSaid(t: SavedTicket): string {
+  return callerUtterances(t.transcript ?? [])
+    .map(
+      (u) =>
+        `"${u.text}" (${fmtTalkSecs(u.talkSecs)}, ${
+          u.matched
+            ? `matched "${u.matchedLabel ?? ""}"`
+            : "not matched"
+        }${u.capped ? ", stopped at 60 seconds" : ""})`,
+    )
+    .join(" | ");
+}
 
 export function ticketsToCsv(list: SavedTicket[]): string {
   const esc = (v: string) =>
@@ -167,6 +190,8 @@ export function ticketsToCsv(list: SavedTicket[]): string {
         .map((n) => `${n.text} (${fmtTicketTime(n.at)})`)
         .join(" | "),
       t.createdAt ?? "",
+      formatCallerSaid(t),
+      fmtTalkSecs(talkTimeSecs(t.transcript ?? [])),
     ]
       .map(esc)
       .join(","),
@@ -187,6 +212,16 @@ export function ticketsToJson(list: SavedTicket[]): string {
     assignee: t.assignee ?? null,
     notes: (t.notes ?? []).map((n) => ({ text: n.text, at: n.at })),
     filedAt: t.createdAt ?? null,
+    /* Phase 6: captured utterances + total talk time. */
+    callerSaid: callerUtterances(t.transcript ?? []).map((u) => ({
+      text: u.text,
+      talkSecs: u.talkSecs,
+      matched: u.matched,
+      matchedLabel: u.matchedLabel ?? null,
+      capped: u.capped ?? false,
+    })),
+    talkTimeSecs: talkTimeSecs(t.transcript ?? []),
+    talkTime: fmtTalkSecs(talkTimeSecs(t.transcript ?? [])),
   }));
   return JSON.stringify(rows, null, 2);
 }
@@ -557,14 +592,25 @@ export function Dashboard({
             ? ` — ${history.length} of ${tickets.length}`
             : ` — ${tickets.length} call${tickets.length === 1 ? "" : "s"}`}
         </h4>
-        <input
-          className="search-input"
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search — caller, ticket number, or keyword"
-          aria-label="Search call history by caller, ticket number, or keyword"
-        />
+        <div className="history-search">
+          <input
+            className="search-input"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search — caller, ticket number, or keyword"
+            aria-label="Search call history by caller, ticket number, or keyword"
+          />
+          {/* Phase 6 fix (carried over): Clear search used to render only
+              when a search matched nothing — with matches, the query had
+              to be deleted by hand. It now renders whenever a query is
+              present, so one tap clears it in either case. */}
+          {query ? (
+            <button type="button" className="ctl" onClick={() => setQuery("")}>
+              Clear search
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {tickets.length === 0 ? (
@@ -594,8 +640,13 @@ export function Dashboard({
                   <b>{t.caller}</b>
                   <small>
                     {t.scenario} · {t.outcome}
-                    {t.assignee ? ` · Assigned: ${t.assignee}` : ""} ·{" "}
-                    {fmtTicketTime(t.createdAt)}
+                    {t.assignee ? ` · Assigned: ${t.assignee}` : ""}
+                    {/* Phase 6: total caller talk time, when anything was
+                        captured on this ticket. */}
+                    {hasVoiceTurns(t.transcript ?? [])
+                      ? ` · Talk ${fmtTalkSecs(talkTimeSecs(t.transcript ?? []))}`
+                      : ""}{" "}
+                    · {fmtTicketTime(t.createdAt)}
                   </small>
                 </span>
                 <span className="ticket-status">{t.status}</span>

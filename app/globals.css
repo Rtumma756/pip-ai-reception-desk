@@ -519,6 +519,17 @@ button { font: inherit; cursor: pointer; }
 .voice-diag summary { cursor: pointer; color: var(--muted-2); }
 .voice-diag ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.6; }
 
+/* ---------- Phase 6: voice capture + talk timer ----------
+   turn-voice is the sub-line on a captured caller turn ("You said: … ·
+   matched … · 0:06" / "Not matched — tap a reply · 0:04"): block, small,
+   muted, so it never crowds the reply on a 390px screen. The listening
+   timer is plain teal text in the mic hint. history-search is the
+   dashboard history search + its Clear button, wrapping on narrow
+   screens like .ticket-search. */
+.turn-voice { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+.mic-hint [role="timer"] { font-weight: 700; color: var(--teal); font-variant-numeric: tabular-nums; }
+.history-search { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
 .callback-scheduler { margin: 16px 0; }
 .callback-label { color: var(--muted); font-size: 13px; font-weight: 700; margin: 0 0 10px; }
 .callback-done {
