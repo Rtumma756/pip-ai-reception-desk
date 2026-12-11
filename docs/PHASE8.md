@@ -286,3 +286,46 @@ D-1–D-7 fixed, new MEDIUM D-8) and
   "not a person" decline, "not sure" clarifies, contradictory
   "no, get someone" clarifies), and case reference ("not 1042"
   never picks 1042; "not 1042, it ends in three" picks 1043).
+
+## 10. D-9 fix round (independent re-QA, Dec 11)
+
+See `docs/QA-REPORT-PHASE8-D8-INDEPENDENT.md` (CONDITIONAL SHIP:
+D-8 fixed, new MEDIUM D-9) and `docs/QA-REPORT-PHASE8-D9-FIXROUND.md`.
+The D-8 scoped patterns only recognised a negation immediately
+before a day/time. D-9 generalises negation scoping in
+`app/voice.tsx` (`stripNegatedExplicit`) across every voice beat:
+
+- **Verb/filler-mediated negation** removes the explicit value:
+  "don't book Thursday morning", "don't move it to Thursday
+  afternoon", "don't do tomorrow morning", "not in the morning",
+  "can't make it today at three", "won't do tomorrow morning",
+  "never at ten".
+- **Trailing negation** removes the value it follows: "today at
+  three doesn't work", "Thursday morning doesn't work", "ten is no
+  good", "three is no good", "morning won't work", "two is no
+  good".
+- **Bare "no <value>"** negates the value: "no ten", "no three",
+  "no today at three", "no Thursday morning", "no sooner". A
+  counter-offer marked with "instead" stays positive ("no,
+  tomorrow morning instead"; "no, Thursday morning instead"), and
+  negated cancel/change leaves a following slot as the alternative
+  ("no cancel, Thursday afternoon"; "don't cancel, Thursday
+  morning").
+- **Distinct alternatives still match** ("not in the morning,
+  afternoon"; "ten is no good, three"; "today at three doesn't
+  work, tomorrow at ten"; "not tomorrow morning, tomorrow at
+  four"), while re-asserting a negated value clarifies ("not
+  tomorrow, tomorrow morning"; "not morning, Thursday morning").
+  A clear decline alongside any explicit time clarifies. Ambiguous
+  phrases ("maybe tomorrow morning", "not sure tomorrow morning")
+  and negations the stripper cannot scope clarify rather than
+  guess; positive idioms ("no problem", "can't wait", "no doubt")
+  still match.
+- **Same-class audit:** case reference ("can't pick 1042", "1042
+  doesn't work" clarify; asserted alternative still picks), handoff
+  ("can't get someone" / "someone doesn't help" decline; "not sure,
+  get someone" clarifies), callback scene ("Thursday doesn't work"
+  requests a different time in the booked scene; "change doesn't
+  work" confirms; message-scene negated book/help clarifies), and
+  intent/name/confirm beats ("can't rebook", "Maya doesn't work",
+  "book it doesn't work", "yes doesn't work" clarify).

@@ -89,6 +89,159 @@ const contentTokens = (s: string): string[] =>
     .split(" ")
     .filter((t) => t && !STOPWORDS.has(t));
 
+/* D-9: negation scoping over explicit values/actions.
+   The D-8 scoped patterns only recognised a negation immediately
+   before a day/time ("not today", "not Thursday morning"). Natural
+   phrasings put verbs/fillers between the cue and the value
+   ("don't book Thursday morning", "not in the morning", "can't make
+   it today at three"), put the cue after the value ("today at three
+   doesn't work", "ten is no good"), or use a bare "no <value>"
+   ("no ten"). In every case the explicit value must be removed from
+   the positive reading before any explicit-value rule fires, while a
+   distinct explicit alternative can still match ("not Thursday
+   morning, Thursday afternoon instead"; "no cancel, Thursday
+   afternoon"). Re-asserting the negated value is contradictory and
+   clarifies. Anything the stripper cannot scope is caught by the
+   callers' unscoped-negation guards: clarify, never guess. */
+type NegatedCombo = {
+  day?: string;
+  part?: string;
+  hour?: number;
+  slot?: string;
+  actions: string[];
+};
+type NegationStrip = {
+  positive: string;
+  negated: NegatedCombo[];
+  removed: boolean;
+  hasNegation: boolean;
+};
+const NEG_CUE_SRC =
+  "(?:not|dont|do not|doesnt|does not|cant|cannot|can not|wont|will not|isnt|is not|didnt|did not|never)";
+const NEG_VALUE_SRC =
+  "(?:(?:today|tomorrow|thursday|wednesday)(?: (?:morning|afternoon))?(?: at (?:ten|three|four|10|3|4)(?: (?:am|pm|oclock))?)?|(?:morning|afternoon)|ten thirty|10 30|nine fifteen|9 15|(?:at )?(?:ten|three|four|10|3|4|two|2 00)(?: (?:am|pm|oclock))?|sooner|earlier)";
+const NEG_ACTION_SRC =
+  "(?:cancel|book|move|rebook|change|reschedule|confirm|add|call|help|missed|miss|perfect|right|correct|great|yes|yeah|yep|okay|ok|fine|new patient|first visit|check up|maya patel|maya|jordan lee|jordan|sam rivera|sam|person|human|someone|callback)";
+const NEG_FILLER_SRC =
+  "(?:please|really|actually|just|in|on|at|the|a|an|to|for|it|that|this|do|make|want|need|like|go|come|have|take|pick|choose|select|set|put|be|available|fit|fits|suit|suits|manage|get|keep|use|try|going|gonna|able|think|know|sure|ever|way|chance|all|any|anything|me|my|us|again|back|about|with|from|into|onto)";
+const NEG_TARGET_SRC =
+  `(?:${NEG_ACTION_SRC} (?:it|that|this)? ?(?:to|for|on|at)? ?${NEG_VALUE_SRC}|${NEG_VALUE_SRC}|${NEG_ACTION_SRC})`;
+const NEG_OR_SRC = `(?: (?:or|nor) ${NEG_TARGET_SRC})*`;
+
+function parseNegatedSpan(span: string): NegatedCombo[] {
+  return span
+    .split(/\b(?:or|nor)\b/)
+    .map((seg) => {
+      const combo: NegatedCombo = { actions: [] };
+      const day = seg.match(/\b(today|tomorrow|thursday|wednesday)\b/)?.[1];
+      const part = seg.match(/\b(morning|afternoon)\b/)?.[1];
+      if (day) combo.day = day;
+      if (part) combo.part = part;
+      if (/\bten thirty\b|\b10 30\b/.test(seg)) {
+        combo.day = "thursday"; combo.part = "morning"; combo.hour = 10; combo.slot = "thu-am";
+      } else if (/\bnine fifteen\b|\b9 15\b|\bsooner\b|\bearlier\b/.test(seg)) {
+        combo.day = "wednesday"; combo.part = "morning"; combo.slot = "wed-am";
+      } else if (/\btwo\b|\b2 00\b/.test(seg)) {
+        combo.day = "thursday"; combo.part = "afternoon"; combo.slot = "thu-pm";
+      } else {
+        const hour = seg.match(/\b(ten|three|four|10|3|4)\b/)?.[1];
+        if (hour) combo.hour = hour === "ten" || hour === "10" ? 10 : hour === "four" || hour === "4" ? 16 : 15;
+      }
+      if (combo.day === "thursday" && combo.part === "morning") combo.slot = "thu-am";
+      if (combo.day === "thursday" && combo.part === "afternoon") combo.slot = "thu-pm";
+      if (combo.day === "wednesday") combo.slot = "wed-am";
+      for (const a of [
+        "cancel", "book", "move", "rebook", "change", "reschedule", "confirm",
+        "add", "call", "help", "missed", "miss", "perfect", "right", "correct",
+        "great", "yes", "yeah", "yep", "okay", "ok", "fine", "person", "human",
+        "someone", "callback", "maya", "jordan", "sam",
+      ]) {
+        if (new RegExp(`\\b${a}\\b`).test(seg)) combo.actions.push(a);
+      }
+      if (/\bnew patient\b/.test(seg)) combo.actions.push("new patient");
+      if (/\bfirst visit\b/.test(seg)) combo.actions.push("first visit");
+      if (/\bcheck up\b/.test(seg)) combo.actions.push("check up");
+      return combo;
+    })
+    .filter((c) => c.day || c.part || c.hour !== undefined || c.slot || c.actions.length > 0);
+}
+
+function stripNegatedExplicit(text: string): NegationStrip {
+  let positive = ` ${text.trim()} `;
+  const negated: NegatedCombo[] = [];
+  let removed = false;
+  const record = (span: string): string => {
+    removed = true;
+    negated.push(...parseNegatedSpan(span));
+    return " ";
+  };
+  const trailingVerb =
+    "(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available|help)?";
+  /* Trailing negation first, so its cue cannot scope over a following
+     alternative ("today at three doesn't work, tomorrow at ten"). */
+  positive = positive.replace(
+    new RegExp(
+      `\\b(?:${NEG_ACTION_SRC} (?:it|that|this)? ?(?:to|for|on|at)? )?${NEG_VALUE_SRC} (?:is|are|was|were)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?${trailingVerb}\\b${NEG_OR_SRC}`,
+      "g",
+    ),
+    record,
+  );
+  positive = positive.replace(
+    new RegExp(
+      `\\b${NEG_ACTION_SRC} (?:it|that|this)? ?(?:is|are|was|were)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?${trailingVerb}\\b`,
+      "g",
+    ),
+    record,
+  );
+  positive = positive.replace(
+    new RegExp(
+      `\\b(?:${NEG_ACTION_SRC} (?:it|that|this)? ?(?:to|for|on|at)? )?${NEG_VALUE_SRC} (?:is|are|was|were)? ?(?:impossible|bad|terrible|awful)\\b${NEG_OR_SRC}`,
+      "g",
+    ),
+    record,
+  );
+  /* Negated cancel/change is a rejected action; a following slot is
+     the alternative ("don't cancel, Thursday morning"; "no cancel,
+     Thursday afternoon"). Only the cue+action span is removed. */
+  positive = positive.replace(/\b(?:not|dont|do not|no) (cancel|change)\b/g, record);
+  /* Pre-negation with verb/filler mediation. */
+  positive = positive.replace(
+    new RegExp(
+      `\\b${NEG_CUE_SRC}(?: ${NEG_FILLER_SRC}){0,8}? ${NEG_TARGET_SRC}\\b${NEG_OR_SRC}`,
+      "g",
+    ),
+    record,
+  );
+  /* Bare "no <value/action>" ("no ten", "no Thursday morning"),
+     except a counter-offer marked with instead/but ("no, tomorrow
+     morning instead" is the alternative, not a negated value). */
+  /* A bare-"no" counter-offer marked with instead is positive, so
+     the no-pattern does not run at all there — otherwise regex
+     backtracking would strip a shorter prefix of the value phrase
+     ("no Thursday" out of "no Thursday morning instead"). */
+  if (!/\bno\b.*\binstead\b/.test(text.trim())) {
+    positive = positive.replace(
+      new RegExp(
+        `\\bno(?: (?:way|chance))?(?: ${NEG_FILLER_SRC}){0,4}? ${NEG_TARGET_SRC}\\b${NEG_OR_SRC}(?! (?:instead|but)\\b)`,
+        "g",
+      ),
+      record,
+    );
+  }
+  const hasNegation = new RegExp(
+    `\\b(?:${NEG_CUE_SRC}|no|nope|nah)\\b`,
+  ).test(` ${text.trim()} `);
+  return {
+    positive: positive.replace(/\s+/g, " ").trim(),
+    negated,
+    removed,
+    hasNegation,
+  };
+}
+
+const NEGATION_IDIOM =
+  /\b(no problem|not a problem|no worries|not bad|no doubt|cant wait|no complaints)\b/;
+
 /* Fuzzy-match spoken words to one of the current reply chips. Returns
    the matched Choice, or null when nothing matches well enough.
    Explicit keyword rules run first (slot / yes / cancel / name /
@@ -127,7 +280,7 @@ function matchCaseReference(spoken: string, choices: Choice[]): Choice | null | 
      asserted reference after it counts ("not 1042, it ends in three"
      -> 1043); anything else clarifies. */
   const text = tokens.join(" ");
-  if (/\b(not|dont|do not|never|no)\b/.test(text)) {
+  if (/\b(not|dont|do not|never|no|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not)\b/.test(text)) {
     const asserted = refChoices.filter((c) => {
       const ref = c.caseRef as string;
       const last = ref.slice(-1);
@@ -136,7 +289,7 @@ function matchCaseReference(spoken: string, choices: Choice[]): Choice | null | 
         `\\b(ends in|last digit( is)?|digit is|its|it is) (${last}|${word}|${ref})\\b`,
       ).test(text);
     });
-    return asserted.length === 1 && !new RegExp(`\\b(not|dont|do not|never|no) (its |it is )?(${asserted[0]?.caseRef})\\b`).test(text)
+    return asserted.length === 1 && !new RegExp(`\\b(not|dont|do not|never|no|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not) (its |it is )?(${asserted[0]?.caseRef})\\b`).test(text)
       ? asserted[0]
       : null;
   }
@@ -159,16 +312,21 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
     const keepGoing = /\b(keep going|continue|carry on|stay)\b/.test(n) &&
       !/\b(dont|do not|not|never) (keep going|continue|carry on|stay)\b/.test(n);
     const negatedPerson =
-      /\b(dont|do not|not|never)( \w+){0,2} \b(person|human|someone|anyone)\b/.test(n) ||
+      /\b(dont|do not|not|never|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not)( \w+){0,3} \b(person|human|someone|anyone)\b/.test(n) ||
       /\bno (person|human|someone|anyone)\b/.test(n) ||
-      /\b(dont|do not) (need|want|get)\b/.test(n);
+      /\b(dont|do not|cant|cannot|can not|wont|will not) (need|want|get)\b/.test(n) ||
+      /\b(person|human|someone|anyone) (?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:help|work|good)?\b/.test(n);
     const wantsPerson = !negatedPerson &&
       /\b(person|human|someone|get someone|someone on the line)\b/.test(n);
-    const bareNo = /^\s*(no|nope|nah)\b/.test(n) && !/\b(no problem|not a problem|no worries)\b/.test(n);
+    const bareNo = /^\s*(no|nope|nah)\b/.test(n) && !/\b(no problem|not a problem|no worries|no doubt)\b/.test(n);
     const yesWord = /\b(no problem|not a problem|no worries)\b/.test(n) || /\b(yes|yeah|yep)\b/.test(n) ||
       (/\bsure\b/.test(n) && !/\bnot sure\b/.test(n)) ||
       (/\bplease\b/.test(n) && !/\bplease (dont|do not|not)\b/.test(n) && !/\b(dont|do not) please\b/.test(n));
-    if (/\b(not sure|dont know|not really|maybe)\b/.test(n) && !keepGoing && !wantsPerson)
+    const clearNegatedPerson =
+      /\b(dont|do not|cant|cannot|can not|wont|will not|never)( \w+){0,3} \b(person|human|someone|anyone)\b/.test(n) ||
+      /\bno (person|human|someone|anyone)\b/.test(n) ||
+      /\b(dont|do not|cant|cannot|can not|wont|will not) (need|want|get)\b/.test(n);
+    if (/\b(not sure|dont know|not really|maybe)\b/.test(n) && !keepGoing && !clearNegatedPerson)
       return null;
     if (keepGoing || negatedPerson) {
       if (wantsPerson) return null; // contradictory: clarify
@@ -203,33 +361,18 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
       };
     };
     const text = n.trim();
-    /* Scoped negation: remove negated day/time phrases ("not today",
-       "not tomorrow morning", "today doesn't work") from the
-       positive reading and remember what was negated, so a chip the
-       caller just ruled out can never be picked, while an explicit
-       alternative after it still can ("not today, tomorrow
-       morning" -> the tomorrow-morning alternative). A bare leading
-       "no" is NOT scoped negation of what follows — it rejects the
-       offer, and what follows is the counter-offer. */
-    const negated = new Set<string>();
-    let positive = ` ${text} `;
-    positive = positive.replace(
-      /\b(?:not|dont|do not|never)\s+(?:on\s+|at\s+)?(today|tomorrow)(?:\s+(morning|afternoon))?(?:\s+at\s+(ten|three|four|10|3|4))?\b/g,
-      (_m, day: string, part?: string, hour?: string) => {
-        negated.add(day);
-        if (part) negated.add(part);
-        if (hour) negated.add(hour);
-        return " ";
-      },
-    );
-    positive = positive.replace(
-      /\b(?:not|dont|do not|never)\s+(?:at\s+)?(morning|afternoon|ten|three|four|10|3|4)\b/g,
-      (_m, v: string) => { negated.add(v); return " "; },
-    );
-    positive = positive.replace(
-      /\b(today|tomorrow|morning|afternoon)\s+(?:doesnt|does not|wont|will not|isnt|is not)(?:\s+(?:work|good|perfect|ok|okay))?\b/g,
-      (_m, v: string) => { negated.add(v); return " "; },
-    );
+    /* D-9 scoped negation: remove negated day/time phrases however
+       the negation is phrased — verb/filler-mediated ("don't do
+       tomorrow morning", "not in the morning", "can't make it today
+       at three"), trailing ("today at three doesn't work", "ten is
+       no good"), or bare "no <value>" ("no ten") — and remember the
+       negated combination, so a chip the caller ruled out can never
+       be picked while a distinct explicit alternative still can
+       ("not today, tomorrow morning"; "not tomorrow morning,
+       tomorrow at four"). A counter-offer marked instead/but after a
+       bare "no" is positive ("no, tomorrow morning instead"). */
+    const strip = stripNegatedExplicit(text);
+    const positive = ` ${strip.positive} `;
     const days = ["today", "tomorrow"].filter((d) => new RegExp(`\\b${d}\\b`).test(positive));
     const hours = [10, 16, 15].filter((h) =>
       h === 10 ? /\b(10|ten)\b/.test(positive)
@@ -241,27 +384,30 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
     const saidDay = days[0] ?? null;
     const saidHour = hours[0] ?? null;
     const saidPart = parts[0] ?? null;
-    const hourWord = (h: number | null) => h === 10 ? "ten" : h === 16 ? "four" : h === 15 ? "three" : null;
     const consistent = (c: Choice | null): boolean => {
       if (!c) return false;
       const p = parse(c);
       if (saidDay && p.day !== saidDay) return false;
       if (saidHour !== null && p.hour !== saidHour) return false;
       if (saidPart && p.part !== saidPart) return false;
-      /* A chip matching a value the caller negated is ruled out,
+      /* A chip matching the full negated combination is ruled out,
          even if the same value is also asserted ("not tomorrow,
-         tomorrow morning" is contradictory, not a counter-offer). */
-      if (p.day && negated.has(p.day) && saidDay === p.day) return false;
-      if (p.part && negated.has(p.part) && saidPart === p.part) return false;
-      const hw = hourWord(p.hour);
-      if (hw && (negated.has(hw) || negated.has(String(p.hour === 10 ? 10 : p.hour === 16 ? 4 : 3))) && saidHour === p.hour) return false;
+         tomorrow morning" is contradictory, not a counter-offer).
+         A same-day different-time alternative is not ruled out by
+         negating one time that day. */
+      const ruledOut = strip.negated.some((combo) =>
+        (combo.day || combo.part || combo.hour !== undefined) &&
+        (!combo.day || combo.day === p.day) &&
+        (!combo.part || combo.part === p.part) &&
+        (combo.hour === undefined || combo.hour === p.hour));
+      if (ruledOut) return false;
       return true;
     };
     const clearDecline =
       /\b(no callback|no thanks|no thank you|not needed|not necessary|no need|dont need|do not need|dont want|do not want|dont add|do not add|never add|dont call|do not call|never call|dont bother|skip it|skip that|skip the callback|decline)\b/.test(n);
     const noProblem = /\b(no problem|not a problem|no worries|not bad)\b/.test(n);
     const ambiguousNegation = !noProblem &&
-      /\b(not|dont|do not|doesnt|does not|wont|will not|isnt|never|nope|nah|cant|cannot)\b/.test(n);
+      /\b(not|dont|do not|doesnt|does not|wont|will not|isnt|is not|didnt|did not|never|nope|nah|cant|cannot|can not|maybe)\b/.test(n);
     const yes = noProblem ||
       /\b(yes|yeah|yep|sure|works|perfect|ok|okay|fine|great|good|add it|add that|that works|sounds good)\b/.test(positive);
     /* Explicit time counter-offer / exact time answer first — before
@@ -270,9 +416,20 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
        clear decline alongside a time is contradictory: clarify. */
     if (saidHour !== null || saidPart) {
       if (clearDecline) return null;
+      /* D-9 safety guards: an ambiguous phrase or a negation the
+         stripper could not scope must never let an explicit value
+         guess a chip. A contrast-marked counter-offer and positive
+         idioms ("no problem", "can't wait") are exempt. */
+      const contrast = /\b(instead|but|rather)\b/.test(n);
+      if (/\b(not sure|dont know|not really|maybe)\b/.test(n) && !contrast) return null;
+      if (strip.hasNegation && !strip.removed && !contrast && !NEGATION_IDIOM.test(n)) return null;
       const hits = [agree, alt].filter((c) => consistent(c));
       return hits.length === 1 ? hits[0] : null;
     }
+    /* A clear decline alongside any explicit time in the original
+       utterance is contradictory, even when that time was itself
+       negated ("don't add it tomorrow morning"): clarify. */
+    if (clearDecline && /\b(today|tomorrow|morning|afternoon|ten|three|four|10|3|4)\b/.test(n)) return null;
     if (clearDecline) return byTag("callback-decline");
     /* Bare "no" with nothing after it declines; "no" plus anything
        that is not an explicit counter-offer above clarifies ("no,
@@ -302,14 +459,17 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
        clarifies instead of guessing. */
     const text = n.trim();
     const bookedScene = !!(byTag("callback-confirm") || byTag("callback-change"));
-    /* Scoped negation only: "don't/not/never" within two words of
-       the keyword, or an immediate "no <keyword>" ("no change",
-       "no help"). A bare leading "no" is a rejection of the offer,
-       not negation of what follows ("no, I need a different time"
-       is the change chip's own reply). */
+    /* D-9 scoped negation: a cue within three words before the
+       keyword ("can't book Thursday"), an immediate "no <keyword>"
+       ("no change", "no help", "no Thursday"), or a trailing
+       negation after it ("Thursday doesn't work", "help is no
+       good") all negate the keyword. A bare leading "no" is a
+       rejection of the offer, not negation of what follows ("no, I
+       need a different time" is the change chip's own reply). */
     const neg = (re: RegExp) =>
-      new RegExp(`\\b(dont|do not|not|never)( \\w+){0,2} ${re.source}`).test(n) ||
-      new RegExp(`\\bno ${re.source}`).test(n);
+      new RegExp(`\\b(dont|do not|not|never|cant|cannot|can not|wont|will not|doesnt|does not|isnt|is not|didnt|did not)( \\w+){0,3} ${re.source}`).test(n) ||
+      new RegExp(`\\bno ${re.source}`).test(n) ||
+      new RegExp(`${re.source} (?:is|are)? ?(?:doesnt|does not|wont|will not|isnt|is not|cant|cannot|can not|not|no) ?(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available|help)?\\b`).test(n);
     const changeWords = /\b(different|change|another time|reschedule)\b/;
     const helpWords = /\b(help|person|human|someone|something else)\b/;
     const bookWords = /\b(book|thursday|ten thirty|10\s*30)\b/;
@@ -319,12 +479,18 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
     const helpPos = helpWords.test(n) && !neg(helpWords);
     const bookPos = bookWords.test(n) && !neg(bookWords);
     const confirmPos = confirmWords.test(n) && !ambiguous &&
-      !/\b(dont|do not|not|never) (confirm|book)\b/.test(n) &&
-      !/\b(doesnt|does not|wont|will not) work\b/.test(n);
+      !/\b(dont|do not|not|never|cant|cannot|can not|wont|will not) (confirm|book)\b/.test(n) &&
+      !/\b(doesnt|does not|wont|will not|cant|cannot|can not) work\b/.test(n) &&
+      !neg(confirmWords);
     if (bookedScene) {
-      const doesntWork = /\b(doesnt|does not|wont|will not) work\b/.test(n);
+      const doesntWork = /\b(doesnt|does not|wont|will not|cant|cannot|can not) work\b/.test(n) ||
+        /\b(thursday|ten thirty|10 30) (?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:work|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available)?\b/.test(n);
       const negatedChange = neg(changeWords);
+      const changeTrailingNegated =
+        /\b(different|change|another time|reschedule) (?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:work|works|good|perfect|ok|okay|fine|suit|suits|fit|fits|right|possible|available)?\b/.test(n);
       if (changePos && confirmPos) return null; // contradictory
+      if (negatedChange && doesntWork && !changeTrailingNegated) return null; // contradictory
+      if (changeTrailingNegated && !ambiguous) return byTag("callback-confirm");
       if (changePos || doesntWork) return byTag("callback-change");
       if (negatedChange && !ambiguous) return byTag("callback-confirm");
       if (/^(no|nope|nah)$/.test(text)) return byTag("callback-change");
@@ -351,22 +517,48 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
   const byLabel = (re: RegExp) =>
     choices.find((c) => re.test(c.label.toLowerCase())) ?? null;
 
-  /* D-8 audit (slot confirmation + slot pick + cancel): scoped
-     negated phrases are removed before the keyword rules run, so
-     "don't book it" / "don't cancel it" / "not Thursday morning" /
-     "that's not perfect" can never pick the chip they negate, while
-     an explicit alternative after the negation still can ("not
-     Thursday morning, Thursday afternoon instead"). A bare leading
-     "no" is not scoped negation ("no, Thursday morning instead"
-     is a counter-offer). Token-overlap never runs under a negation
+  /* D-8/D-9 audit (slot confirmation + slot pick + cancel): negated
+     phrases are removed before the keyword rules run, however the
+     negation is phrased — verb/filler-mediated ("don't book
+     Thursday morning", "can't make it Thursday", "not in the
+     morning"), trailing ("Thursday morning doesn't work", "two is
+     no good"), or bare "no <value>" ("no Thursday morning") — so a
+     negated chip can never be picked, while a distinct explicit
+     alternative still can ("not Thursday morning, Thursday
+     afternoon instead"; "no cancel, Thursday afternoon"). A
+     counter-offer marked instead/but after a bare "no" is positive
+     ("no, Thursday morning instead"). Re-asserting a negated
+     slot/action/name clarifies. A negation the stripper cannot
+     scope also clarifies. Token-overlap never runs under a negation
      — overlap is exactly how a negated phrase would guess. */
-  const hasNegation = /\b(not|dont|do not|never|didnt|isnt|doesnt|wont)\b/.test(n);
-  let p = n;
-  p = p.replace(/\b(?:not|dont|do not|never)\s+(?:do\s+|want\s+)?(?:thursday|wednesday)(?:\s+(?:morning|afternoon))?\b/g, " ");
-  p = p.replace(/\b(?:not|dont|do not|never)\s+(?:morning|afternoon|sooner|earlier|two|ten thirty|9\s*15|10\s*30|2\s*00)\b/g, " ");
-  p = p.replace(/\b(?:not|dont|do not|never|didnt|isnt)\s+(?:please\s+)?(?:cancel|book|move|rebook|change|reschedule|miss|missed|perfect|right|sure|correct|great)\b/g, " ");
-  p = p.replace(/\b(?:not|isnt)\s+(?:a\s+)?(?:new patient|first visit|check up|maya(?: patel)?|jordan(?: lee)?|sam(?: rivera)?)\b/g, " ");
-  p = p.replace(/\b(?:not sure|dont know|not really)\b/g, " ");
+  const strip = stripNegatedExplicit(n.trim());
+  const hasNegation = strip.hasNegation;
+  const p = ` ${strip.positive} `;
+  const contrast = /\b(instead|but|rather)\b/.test(n);
+  if (/\b(not sure|dont know|not really|maybe)\b/.test(n) && !contrast) return null;
+  if (hasNegation && !strip.removed && !contrast && !NEGATION_IDIOM.test(n)) return null;
+  const negatedActions = new Set(strip.negated.flatMap((c) => c.actions));
+  const slotRuledOut = (slot: string): boolean =>
+    strip.negated.some((c) =>
+      c.slot === slot ||
+      (slot === "thu-am" && ((c.day === "thursday" && !c.part) || (c.part === "morning" && !c.day) || c.hour === 10)) ||
+      (slot === "thu-pm" && ((c.day === "thursday" && !c.part) || (c.part === "afternoon" && !c.day))) ||
+      (slot === "wed-am" && c.day === "wednesday"));
+  const positiveSlots = [
+    /\bwednesday\b|\bsooner\b|\bearlier\b|as soon as possible|\b9:?\s*15\b|\bnine fifteen\b/.test(p) ? "wed-am" : null,
+    (/\bthursday\b/.test(p) && /\bmorning\b/.test(p)) || /\b10:?\s*30\b/.test(p) || /\bten thirty\b/.test(p) ? "thu-am" : null,
+    (/\bthursday\b/.test(p) && /\bafternoon\b/.test(p)) || /\btwo\b/.test(p) || /\b2:?\s*00\b/.test(p) ? "thu-pm" : null,
+  ].filter((x): x is string => x !== null);
+  if (positiveSlots.some((slot) => slotRuledOut(slot))) return null;
+  const distinctSlotAlternative =
+    positiveSlots.length === 1 && !slotRuledOut(positiveSlots[0]);
+  if (!distinctSlotAlternative) {
+    for (const action of ["book", "move", "confirm", "cancel", "rebook", "change", "reschedule", "help", "person", "human", "someone", "maya", "jordan", "sam", "perfect", "right", "correct", "great", "yes", "yeah", "yep", "okay", "ok", "fine", "new patient", "first visit", "check up"]) {
+      if (negatedActions.has(action) && new RegExp(`\\b${action}\\b`).test(p)) return null;
+    }
+    if (negatedActions.has("missed") && /\bmissed\b/.test(p)) return null;
+    if (negatedActions.has("miss") && /\bmiss\b/.test(p)) return null;
+  }
 
   // Cancel is a destructive branch — only ever match it to the cancel
   // chip. At the cancel-confirm beat there is no action chip ("Yes,
