@@ -141,6 +141,22 @@ export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice |
       return byTag("handoff-accept");
     return null;
   }
+  /* Phase 8: in-call callback negotiation — agree / alternative /
+     decline. Decline is checked first ("no callback" must never read
+     as agreement); a bare time word picks that chip; never guess. */
+  if (byTag("callback-agree") || byTag("callback-alt") || byTag("callback-decline")) {
+    if (/\b(no callback|no thanks|not needed|dont need|do not need|skip)\b/.test(n) || /^\s*no\b/.test(n))
+      return byTag("callback-decline");
+    if (/\b(tomorrow morning|10:?\s*00|ten)\b/.test(n) && byTag("callback-alt")?.label.toLowerCase().includes("10:00"))
+      return byTag("callback-alt");
+    if (/\b(4:?\s*00|four)\b/.test(n) && byTag("callback-alt")?.label.toLowerCase().includes("4:00"))
+      return byTag("callback-alt");
+    if (/\b(3:?\s*00|three|today|tomorrow)\b/.test(n))
+      return byTag("callback-agree");
+    if (/\b(yes|yeah|yep|sure|works|perfect|ok|okay|add it|that works)\b/.test(n))
+      return byTag("callback-agree");
+    return null;
+  }
   if (
     byTag("callback-confirm") || byTag("callback-change") ||
     byTag("callback-book") || byTag("callback-help")

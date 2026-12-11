@@ -38,7 +38,26 @@ import {
   Waveform,
   type VoiceId,
 } from "./panels";
+import {
+  SCENARIOS,
+  STATE_NAMES,
+  SLOTS,
+  declinedRowsFor,
+  lineIdFor,
+  ticketRowsFor,
+  type Action,
+  type Choice,
+  type Ctx,
+  type Scenario,
+  type ScenarioId,
+  type Slot,
+  type TicketRows,
+} from "./scenarios";
+export type { Choice, TicketRows } from "./scenarios";
+import { useSpeech } from "./speech";
+import { ReviewPanel, ReviewQueue, reviewStateFor, routeFor } from "./review";
 import { ShareDemoButton } from "./share";
+import { TOUR_SEEN_KEY } from "./tour";
 import {
   fmtTalkSecs,
   hasVoiceTurns,
@@ -55,314 +74,6 @@ import {
    fallback, then text + waveform. Caller voice input maps speech onto
    the reply chips (app/voice.tsx). Maya Patel, Jordan Lee and Sam
    Rivera are synthetic demo data. See docs/PHASE2.md–PHASE7.md. */
-
-const STATE_NAMES = ["Warm", "Empathetic", "Curious", "Calm", "Reassuring", "Delighted"] as const;
-
-const SLOTS = [
-  { id: "thu-am", label: "Thursday at 10:30 a.m.", day: "Thursday" },
-  { id: "thu-pm", label: "Thursday at 2:00 p.m.", day: "Thursday" },
-  { id: "wed-am", label: "Wednesday at 9:15 a.m.", day: "Wednesday" },
-] as const;
-
-type Slot = (typeof SLOTS)[number];
-
-/* Reschedule/cancel (Scenario B) branches at beat 2: the caller either
-   moves the appointment (action "reschedule", with a new slot) or cancels
-   it (action "cancel", no new slot). The other scenarios never set it. */
-type Action = "reschedule" | "cancel" | null;
-
-type Ctx = { slot: Slot; action: Action };
-
-export type Choice = {
-  label: string;
-  reply: string;
-  slotId?: Slot["id"];
-  action?: Exclude<Action, null>;
-  /* Phase 7: Maya's confirmed case reference, on the reference chips. */
-  caseRef?: string;
-  /* Phase 7: tagged choices (handoff offer, callback scene) the
-     matcher handles on their own rules — see app/voice.tsx. */
-  tag?: string;
-};
-
-type Beat = {
-  flow: number; // index into the six-step flow strip
-  /* Phase 7: index into STATE_NAMES when it differs from the beat
-     index (Maya has seven beats; her reference beat is Curious and
-     the existing beats keep their moods). Defaults to the beat. */
-  mood?: number;
-  pip: (ctx: Ctx) => string;
-  maya: (ctx: Ctx) => Choice[];
-};
-
-/* ---- Scenario: Maya Patel — missed appointment, rebook (Phase 1) ---- */
-const MAYA_BEATS: Beat[] = [
-  {
-    flow: 0,
-    pip: () => "Hi, this is Pip, your AI receptionist. How can I help today?",
-    maya: () => [
-      { label: "I missed my appointment", reply: "Hi — I missed my appointment today." },
-      { label: "I need to rebook", reply: "Hello, I need to rebook my appointment." },
-    ],
-  },
-  {
-    flow: 1,
-    pip: () =>
-      "I'm so sorry you missed your appointment — let's get you rebooked. Can I take your name?",
-    maya: () => [
-      { label: "Maya Patel", reply: "Maya Patel." },
-      { label: "It's Maya Patel", reply: "It's Maya Patel — M-A-Y-A." },
-    ],
-  },
-  {
-    /* Phase 7 (audit item 5): the depicted Curious beat — confirm the
-       case reference, disambiguate the last digit. The matcher accepts
-       spoken digits/words and never guesses (app/voice.tsx). */
-    flow: 1,
-    mood: 2,
-    pip: () =>
-      "Thanks, Maya — can I confirm your case reference? I heard 1042 or 1043. Could you read the last digit again?",
-    maya: () => [
-      { label: "It ends in 2 — 1042", reply: "It ends in two — 1042.", caseRef: "1042" },
-      { label: "It ends in 3 — 1043", reply: "It ends in three — 1043.", caseRef: "1043" },
-    ],
-  },
-  {
-    flow: 2,
-    mood: 2,
-    pip: () => "Thanks, Maya. What time works best for you this week — morning or afternoon?",
-    maya: () => [
-      { label: "Thursday morning works", reply: "Thursday morning works for me.", slotId: "thu-am" },
-      { label: "Thursday afternoon", reply: "Thursday afternoon would be good.", slotId: "thu-pm" },
-      { label: "I need something sooner", reply: "I need something sooner, if you have it.", slotId: "wed-am" },
-    ],
-  },
-  {
-    flow: 3,
-    mood: 3,
-    pip: (ctx) => `Let me confirm that for you — ${ctx.slot.label} — does that work?`,
-    maya: () => [
-      { label: "Yes, that's perfect", reply: "Yes, that's perfect." },
-      { label: "Yes — please book it", reply: "Yes — please book it." },
-    ],
-  },
-  {
-    flow: 4,
-    mood: 4,
-    pip: (ctx) =>
-      `You're all set. I'll send a confirmation and a reminder the day before your ${ctx.slot.day} appointment.`,
-    maya: () => [
-      { label: "Thank you!", reply: "Thank you!" },
-      { label: "Great, thanks so much", reply: "Great, thanks so much." },
-    ],
-  },
-  {
-    flow: 5,
-    mood: 5,
-    pip: (ctx) => `Wonderful — see you ${ctx.slot.day}!`,
-    maya: () => [],
-  },
-];
-
-/* ---- Scenario A: Jordan Lee — new-patient booking, first visit ---- */
-const NEW_PATIENT_BEATS: Beat[] = [
-  {
-    flow: 0,
-    pip: () => "Hi, this is Pip, your AI receptionist. How can I help today?",
-    maya: () => [
-      { label: "I'd like to book a first visit", reply: "Hi — I'd like to book a first visit, please." },
-      { label: "I'm a new patient", reply: "Hello, I'm a new patient — I need an appointment." },
-    ],
-  },
-  {
-    flow: 1,
-    pip: () =>
-      "Welcome — I'd love to help you book your first visit. Could I take your name, please?",
-    maya: () => [
-      { label: "Jordan Lee", reply: "Jordan Lee." },
-      { label: "It's Jordan Lee", reply: "It's Jordan Lee — J-O-R-D-A-N." },
-    ],
-  },
-  {
-    flow: 2,
-    pip: () =>
-      "Thanks, Jordan. What brings you in — and is there a time that works best this week?",
-    maya: () => [
-      { label: "A check-up — Thursday morning", reply: "A check-up, please — Thursday morning works for me.", slotId: "thu-am" },
-      { label: "A check-up — Thursday afternoon", reply: "A check-up, please — Thursday afternoon would be good.", slotId: "thu-pm" },
-      { label: "Something sooner, if possible", reply: "Something sooner, if possible.", slotId: "wed-am" },
-    ],
-  },
-  {
-    flow: 3,
-    pip: (ctx) =>
-      `Let me confirm that for you — ${ctx.slot.label} — for your first visit. Does that work?`,
-    maya: () => [
-      { label: "Yes, that's perfect", reply: "Yes, that's perfect." },
-      { label: "Yes — please book it", reply: "Yes — please book it." },
-    ],
-  },
-  {
-    flow: 4,
-    pip: (ctx) =>
-      `You're all set. I'll send a confirmation and a reminder the day before your ${ctx.slot.day} visit.`,
-    maya: () => [
-      { label: "Thank you!", reply: "Thank you!" },
-      { label: "Great, thanks so much", reply: "Great, thanks so much." },
-    ],
-  },
-  {
-    flow: 5,
-    pip: (ctx) => `Wonderful — welcome aboard, and see you ${ctx.slot.day}!`,
-    maya: () => [],
-  },
-];
-
-/* ---- Scenario B: Sam Rivera — reschedule or cancel an existing appointment.
-   Sam's existing appointment is Friday at 11:00 a.m. Beat 2 branches:
-   reschedule picks a new slot; cancel ends the booking instead. Beats 3–5
-   (and the ticket) read the branch from ctx.action. ---- */
-const EXISTING_APPT = "Friday at 11:00 a.m.";
-
-const RESCHEDULE_BEATS: Beat[] = [
-  {
-    flow: 0,
-    pip: () => "Hi, this is Pip, your AI receptionist. How can I help today?",
-    maya: () => [
-      { label: "I need to change my appointment", reply: "Hi — I need to change my appointment." },
-      { label: "I need to reschedule", reply: "Hello, I need to reschedule — something came up." },
-    ],
-  },
-  {
-    flow: 1,
-    pip: () =>
-      "Of course — I'm sorry for the trouble. Could I take your name so I can find your appointment?",
-    maya: () => [
-      { label: "Sam Rivera", reply: "Sam Rivera." },
-      { label: "It's Sam Rivera", reply: "It's Sam Rivera." },
-    ],
-  },
-  {
-    flow: 2,
-    pip: () =>
-      `Thanks, Sam. I found your appointment — ${EXISTING_APPT} Would you like to move it, or cancel it?`,
-    maya: () => [
-      { label: "Move it to Thursday morning", reply: "Could we move it to Thursday morning?", slotId: "thu-am", action: "reschedule" },
-      { label: "Move it to Thursday afternoon", reply: "Could we move it to Thursday afternoon?", slotId: "thu-pm", action: "reschedule" },
-      { label: "Cancel it, please", reply: "Please cancel it.", action: "cancel" },
-    ],
-  },
-  {
-    flow: 3,
-    pip: (ctx) =>
-      ctx.action === "cancel"
-        ? `Just to confirm — you'd like to cancel your ${EXISTING_APPT} appointment. Is that right?`
-        : `Let me confirm that for you — ${ctx.slot.label} — does that work?`,
-    maya: (ctx) =>
-      ctx.action === "cancel"
-        ? [
-            { label: "Yes, cancel it", reply: "Yes, cancel it." },
-            { label: "Yes, that's right", reply: "Yes, that's right." },
-          ]
-        : [
-            { label: "Yes, that's perfect", reply: "Yes, that's perfect." },
-            { label: "Yes — please move it", reply: "Yes — please move it." },
-          ],
-  },
-  {
-    flow: 4,
-    pip: (ctx) =>
-      ctx.action === "cancel"
-        ? "Done — your Friday appointment is cancelled. I'll send a confirmation so you have it in writing."
-        : `You're all set. I'll send a confirmation and a reminder the day before your ${ctx.slot.day} appointment.`,
-    maya: () => [
-      { label: "Thank you!", reply: "Thank you!" },
-      { label: "Great, thanks so much", reply: "Great, thanks so much." },
-    ],
-  },
-  {
-    flow: 5,
-    pip: (ctx) =>
-      ctx.action === "cancel"
-        ? "Take care — and call us any time you'd like to rebook."
-        : `Wonderful — see you ${ctx.slot.day}!`,
-    maya: () => [],
-  },
-];
-
-type ScenarioId = "maya" | "new-patient" | "reschedule";
-
-type Scenario = {
-  id: ScenarioId;
-  name: string;
-  caller: string;
-  initials: string;
-  tag: string;
-  incomingSub: string;
-  beats: Beat[];
-};
-
-const SCENARIOS: Scenario[] = [
-  {
-    id: "maya",
-    name: "Missed appointment",
-    caller: "Maya Patel",
-    initials: "MP",
-    tag: "Missed appointment",
-    incomingSub: "Missed appointment · Wants to rebook",
-    beats: MAYA_BEATS,
-  },
-  {
-    id: "new-patient",
-    name: "New-patient booking",
-    caller: "Jordan Lee",
-    initials: "JL",
-    tag: "New patient",
-    incomingSub: "First visit · Wants to book a check-up",
-    beats: NEW_PATIENT_BEATS,
-  },
-  {
-    id: "reschedule",
-    name: "Reschedule / cancel",
-    caller: "Sam Rivera",
-    initials: "SR",
-    tag: "Change appointment",
-    incomingSub: `Has ${EXISTING_APPT} · Wants to move or cancel it`,
-    beats: RESCHEDULE_BEATS,
-  },
-];
-
-/* Which recording plays for a beat. Maya keeps the Phase 1 files (b0–b5).
-   Scenario A uses a0/a1/a2 + slot variants; Scenario B uses r1/r2 + slot
-   and cancel variants. Beat 0 is the same greeting in every scenario, so
-   all three share b0. The spoken words are identical to the on-screen
-   line. */
-const lineIdFor = (scenarioId: ScenarioId, beat: number, slot: Slot, action: Action): string => {
-  const day = slot.day === "Wednesday" ? "wed" : "thu";
-  if (scenarioId === "new-patient") {
-    if (beat === 0) return "b0";
-    if (beat === 1) return "a1";
-    if (beat === 2) return "a2";
-    if (beat === 3) return `a3-${slot.id}`;
-    return beat === 4 ? `a4-${day}` : `a5-${day}`;
-  }
-  if (scenarioId === "reschedule") {
-    if (beat === 0) return "b0";
-    if (beat === 1) return "r1";
-    if (beat === 2) return "r2";
-    if (beat === 3) return action === "cancel" ? "r3-cancel" : `r3-${slot.id}`;
-    if (beat === 4) return action === "cancel" ? "r4-cancel" : `r4-${day}`;
-    return action === "cancel" ? "r5-cancel" : `r5-${day}`;
-  }
-  /* Maya: seven beats since Phase 7 — beat 2 is the case-reference
-     (Curious) line; the Phase 1 recordings shift by one after it. */
-  if (beat === 0) return "b0";
-  if (beat === 1) return "b1";
-  if (beat === 2) return "b-ref";
-  if (beat === 3) return "b2";
-  if (beat === 4) return `b3-${slot.id}`;
-  return beat === 5 ? `b4-${day}` : `b5-${day}`;
-};
 
 /* Caller voice input + iOS rules live in app/voice.tsx (Phase 6 split). */
 
@@ -397,115 +108,6 @@ export type Turn = {
 
 function fmtElapsed(s: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
-export type TicketRows = {
-  status: string;
-  caller: string;
-  need: string;
-  preferred: string;
-  slot: string;
-  callback: string;
-  outcome: string;
-};
-
-/* Live ticket rows for a scenario at a beat. Maya's values are the Phase 1
-   values, unchanged. The cancel branch files "Cancelled (was Friday
-   11:00 a.m.)" as the slot, never a new slot. */
-function ticketRowsFor(
-  sc: Scenario,
-  beat: number,
-  slot: Slot,
-  action: Action,
-  preferred: string | null,
-): TicketRows {
-  const isCancel = sc.id === "reschedule" && action === "cancel";
-  /* Phase 7: Maya has seven beats (the case-reference beat), the
-     others six — thresholds are relative to the final beat, so the
-     values at each stage are the Phase 1 values, unchanged. */
-  const final = sc.beats.length - 1;
-  const status =
-    beat === 0
-      ? "Call in progress"
-      : beat === 1
-        ? "Call in progress — intake"
-        : beat < final - 2
-          ? "Open — ticket created"
-          : beat === final - 2
-            ? isCancel
-              ? "Open — cancel requested"
-              : "Scheduled"
-            : beat === final - 1
-              ? "Callback logged"
-              : isCancel
-                ? "Cancelled"
-                : "Resolved";
-  const need =
-    sc.id === "new-patient"
-      ? "New-patient booking — first visit (check-up)"
-      : sc.id === "reschedule"
-        ? isCancel || action === "cancel"
-          ? "Cancel appointment"
-          : beat >= 2 && action === "reschedule"
-            ? "Reschedule appointment"
-            : "Change appointment (reschedule or cancel)"
-        : "Rebook missed appointment";
-  const slotText =
-    beat < final - 2
-      ? "—"
-      : isCancel
-        ? `Cancelled (was ${EXISTING_APPT})`
-        : slot.label;
-  const callback =
-    beat < final - 1
-      ? "—"
-      : isCancel
-        ? "Cancellation confirmation sent"
-        : sc.id === "new-patient"
-          ? "Confirmation sent · Reminder day before · New-patient forms ready on arrival"
-          : "Confirmation sent · Reminder day before";
-  const outcome =
-    beat < final
-      ? "—"
-      : isCancel
-        ? "Cancelled — confirmation sent"
-        : sc.id === "new-patient"
-          ? `Confirmed — see you ${slot.day}`
-          : `Confirmed — see you ${slot.day}`;
-  return {
-    /* Fix round: the caller is known from the incoming screen, and the
-       ticket is first filed on the first choice (beat 1) — so the filed
-       record (and the dashboard history row) names the caller from beat
-       1, not beat 2. Before this the history showed "—" for a call
-       still in progress until intake completed. Beat 0 is never filed,
-       so it keeps "—". */
-    status,
-    caller: beat >= 1 ? sc.caller : "—",
-    need: beat >= 1 ? need : "—",
-    preferred: preferred ?? "—",
-    slot: slotText,
-    callback,
-    outcome,
-  };
-}
-
-/* Decline takes a message and opens the ticket: the caller is not lost,
-   PIP files the message and a callback is pending. */
-function declinedRowsFor(sc: Scenario): TicketRows {
-  return {
-    status: "Open — message taken",
-    caller: sc.caller,
-    need:
-      sc.id === "new-patient"
-        ? "New-patient booking — first visit"
-        : sc.id === "reschedule"
-          ? "Change appointment (reschedule or cancel)"
-          : "Rebook missed appointment",
-    preferred: "—",
-    slot: "—",
-    callback: "Message taken — callback pending",
-    outcome: "Message taken",
-  };
 }
 
 /* ---------- Tickets inbox store (browser only) ----------
@@ -547,9 +149,41 @@ function peekTicketNumber(): number {
 }
 
 function allocTicketNumber(): number {
-  const next = peekTicketNumber();
+  /* Phase 8 two-tab guard: skip numbers already present in the store,
+     so a second tab that filed first can never be renumbered over. */
+  const taken = new Set(loadTickets().map((t) => t.id));
+  let next = peekTicketNumber();
+  while (taken.has(`PIP-${next}`)) next += 1;
   localStorage.setItem(TICKET_COUNTER_KEY, String(next + 1));
   return next;
+}
+
+/* Phase 8 two-tab merge guard: every ticket write merges by id with
+   what is currently stored — union of both lists, newer updatedAt
+   wins per ticket — so a stale tab cannot drop a ticket another tab
+   filed. Clearing saved tickets is the one deliberate whole-store
+   removal and bypasses this (clearTicketStore). Same-ticket
+   transcript interleaving from two tabs in the same call remains
+   last-writer-wins; localStorage has no transactions (PHASE8.md §4). */
+function mergeWriteTickets(list: SavedTicket[]): SavedTicket[] {
+  const stored = loadTickets();
+  const byId = new Map<string, SavedTicket>();
+  for (const t of stored) byId.set(t.id, t);
+  for (const t of list) {
+    const prev = byId.get(t.id);
+    if (!prev || (t.updatedAt ?? "") >= (prev.updatedAt ?? "")) byId.set(t.id, t);
+  }
+  const merged = [...byId.values()].sort(
+    (a, b) =>
+      (a.createdAt ?? "").localeCompare(b.createdAt ?? "") ||
+      a.id.localeCompare(b.id, undefined, { numeric: true }),
+  );
+  try {
+    localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(merged));
+  } catch {
+    /* Storage unavailable — the in-memory list still updates. */
+  }
+  return merged;
 }
 
 /* ---------- Phase 7: human handoff (audit item 7, the Calm beat) ----
@@ -567,6 +201,63 @@ const HANDOFF_CHOICES: Choice[] = [
   { label: "Yes, get someone on the line", reply: "Yes, please get someone on the line.", tag: "handoff-accept" },
   { label: "No, let's keep going", reply: "No, let's keep going.", tag: "handoff-decline" },
 ];
+
+/* ---------- Phase 8: in-call callback negotiation ----------
+   The Reassuring beat: after the caller confirms the slot, PIP agrees
+   the callback time in-call ("I'll add that to your ticket") instead
+   of only scheduling after the call. Fixed spoken lines (recordings
+   say exactly what is on screen); the stored label uses the Phase 7
+   scheduler format with the real date. See docs/PHASE8.md §2. */
+const NEG_OFFER_TODAY =
+  "Would a callback today at 3:00 p.m. Toronto time work? I'll add that to your ticket.";
+const NEG_OFFER_TOMORROW =
+  "Would a callback tomorrow at 3:00 p.m. Toronto time work? I'll add that to your ticket.";
+const NEG_AGREED =
+  "Perfect — I've added that callback to your ticket. We'll call you then to confirm everything is set.";
+const NEG_DECLINED =
+  "No problem at all — I won't add a callback. Your ticket has everything on it.";
+
+type Negotiation = {
+  line: string;
+  lineId: string;
+  offerLabel: string;
+  offerShort: string;
+  altLabel: string;
+  altShort: string;
+};
+
+function negotiationFor(now = new Date()): Negotiation {
+  const dayFmt = new Intl.DateTimeFormat("en-US", {
+    weekday: "short", month: "short", day: "numeric",
+  });
+  const label = (offset: number, h: number, part: string) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, h, 0);
+    const time = new Intl.DateTimeFormat("en-US", {
+      hour: "numeric", minute: "2-digit",
+    }).format(d);
+    return `${offset === 0 ? "Today" : "Tomorrow"} · ${dayFmt.format(d)} · ${time} (${part})`;
+  };
+  const today3 = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 15, 0);
+  if (now.getTime() < today3.getTime() - 30 * 60 * 1000)
+    return {
+      line: NEG_OFFER_TODAY, lineId: "neg-offer-today",
+      offerLabel: label(0, 15, "afternoon"), offerShort: "today at 3:00 p.m.",
+      altLabel: label(1, 10, "morning"), altShort: "tomorrow at 10:00 a.m.",
+    };
+  return {
+    line: NEG_OFFER_TOMORROW, lineId: "neg-offer-tomorrow",
+    offerLabel: label(1, 15, "afternoon"), offerShort: "tomorrow at 3:00 p.m.",
+    altLabel: label(1, 16, "afternoon"), altShort: "tomorrow at 4:00 p.m.",
+  };
+}
+
+function negotiationChoices(n: Negotiation): Choice[] {
+  return [
+    { label: `Yes — ${n.offerShort} works`, reply: `Yes — ${n.offerShort} works for me.`, tag: "callback-agree" },
+    { label: `${n.altShort[0].toUpperCase()}${n.altShort.slice(1)} instead`, reply: `Could we do ${n.altShort} instead?`, tag: "callback-alt" },
+    { label: "No callback needed", reply: "No callback needed, thanks.", tag: "callback-decline" },
+  ];
+}
 
 export default function DemoCall({
   onStateChange,
@@ -591,21 +282,31 @@ export default function DemoCall({
   /* Phase 7: human handoff — null (intake), "offer" (Calm line shown,
      awaiting the caller's choice), "done" (simulated handoff run). */
   const [handoff, setHandoff] = useState<null | "offer" | "done">(null);
+  /* Phase 8: in-call callback negotiation — offer shown, the agreed
+     callback (label + purpose), and the resolution line that stays on
+     screen (matching the recording) until the thank-you beat. */
+  const [negotiation, setNegotiation] = useState<Negotiation | null>(null);
+  const [negotiated, setNegotiated] = useState(false);
+  const [agreedCallback, setAgreedCallback] = useState<
+    { label: string; purpose: string } | null
+  >(null);
+  const [negResolved, setNegResolved] = useState<
+    { line: string; lineId: string } | null
+  >(null);
+  /* Phase 8: another tab wrote the ticket store. */
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   /* Phase 7: the ticket whose simulated callback scene is open, and a
      launch counter so re-launching remounts the scene fresh. */
   const [callbackSceneId, setCallbackSceneId] = useState<string | null>(null);
   const [callbackSceneKey, setCallbackSceneKey] = useState(0);
   const [transcript, setTranscript] = useState<Turn[]>([]);
-  const [speaking, setSpeaking] = useState(false);
   const [voiceOn, setVoiceOn] = useState(true);
   const [paused, setPaused] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  /* Honest voice state: true only when a speak was attempted but the browser
-     could not actually produce speech (no voices, utterance error, or the
-     utterance never started). Shown in the demo so a silent waveform is
-     never mistaken for audible speech. */
-  const [voiceUnavailable, setVoiceUnavailable] = useState(false);
   const [voiceId, setVoiceId] = useState<VoiceId>("warm-us");
+  /* Phase 8 split: PIP speech engine lives in app/speech.tsx. */
+  const { speaking, voiceUnavailable, speakLine, stopSpeech } =
+    useSpeech(voiceId);
   /* ---------- Phase 3/6: caller voice input ----------
      Recognition lives in app/voice.tsx (useVoiceCapture); this component
      only decides what a final result means (handleVoiceFinal, below —
@@ -614,7 +315,7 @@ export default function DemoCall({
   const voice = useVoiceCapture({
     onFinal: (f) => handleVoiceFinal(f),
     canRestart: () =>
-      started && handoff !== "done" && (handoff === "offer" || beat < scenario.beats.length - 1),
+      started && handoff !== "done" && (handoff === "offer" || negotiation !== null || beat < scenario.beats.length - 1),
     lang: voiceId === "warm-uk" ? "en-GB" : "en-US",
   });
   /* ---------- Phase 3: callback scheduling state ---------- */
@@ -657,30 +358,27 @@ export default function DemoCall({
     setProfile(p);
     onProfileName?.(p.name);
   };
-  const timerRef = useRef<number | null>(null);
-  /* One shared audio element for the pre-recorded lines. */
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  /* Generation of the audio line currently owned by the shared element.
-     tryAudioLine arms a 5 s load-timeout that outlives stopAudio (a timer,
-     not an element handler), so a voice switch / next beat / pause during
-     the load window used to let the OLD line's timeout fire into the NEW
-     line — pausing it mid-play and triggering a TTS re-speak of the old
-     line in the old voice. stopAudio bumps this; the timeout only acts
-     when its generation is still current. */
-  const audioGenRef = useRef(0);
 
   const ctx: Ctx = { slot, action };
   /* Phase 7: Maya has seven beats; the final beat differs per scenario. */
   const finalBeat = scenario.beats.length - 1;
   const moodIndex =
-    handoff !== null ? 3 : (scenario.beats[beat].mood ?? beat);
+    handoff !== null
+      ? 3
+      : negotiation !== null || negResolved !== null
+        ? 4
+        : (scenario.beats[beat].mood ?? beat);
   const pipLine = !started
     ? ""
     : handoff === "offer"
       ? HANDOFF_OFFER
       : handoff === "done"
         ? HANDOFF_DONE
-        : scenario.beats[beat].pip(ctx);
+        : negotiation !== null
+          ? negotiation.line
+          : negResolved !== null && beat < finalBeat
+            ? negResolved.line
+            : scenario.beats[beat].pip(ctx);
 
   /* Load the inbox once (browser storage only), deferred a microtask
      so the set is a callback, not a synchronous setState in the effect
@@ -691,6 +389,17 @@ export default function DemoCall({
   useEffect(() => {
     const fresh =
       new URL(window.location.href).searchParams.get("fresh") === "1";
+    /* Phase 8: ?fresh=1 also resets the tour-seen flag, synchronously
+       before the param is stripped, so a shared link shows the tour
+       even to a returning visitor (page.tsx reads the flag after
+       child effects run). */
+    if (fresh) {
+      try {
+        localStorage.removeItem(TOUR_SEEN_KEY);
+      } catch {
+        /* Storage unavailable — the tour just follows the flag. */
+      }
+    }
     queueMicrotask(() => {
       if (fresh) {
         clearTicketStore();
@@ -704,6 +413,21 @@ export default function DemoCall({
       url.searchParams.delete("fresh");
       window.history.replaceState(null, "", url.toString());
     }
+  }, []);
+
+  /* Phase 8: two-tab sync — when another tab writes the ticket
+     store, refresh the inbox and say so, instead of showing a stale
+     list that the next write would silently clobber. */
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== TICKET_STORE_KEY) return;
+      setTickets(loadTickets());
+      setSyncNotice(
+        "Tickets updated in another tab — this inbox has been refreshed so nothing is overwritten.",
+      );
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   /* ---------- Phase 3: caller voice input ----------
@@ -723,11 +447,15 @@ export default function DemoCall({
     window.__pipMatchSpeech = (spoken: string) => {
       const m = matchSpeechToChoice(
         spoken,
-        handoff === "offer" ? HANDOFF_CHOICES : scenario.beats[beat].maya(ctx),
+        handoff === "offer"
+          ? HANDOFF_CHOICES
+          : negotiation
+            ? negotiationChoices(negotiation)
+            : scenario.beats[beat].maya(ctx),
       );
       return m ? m.label : null;
     };
-  }, [scenario, beat, ctx, handoff]);
+  }, [scenario, beat, ctx, handoff, negotiation]);
 
   /* ---------- Phase 4: export test hooks ----------
      Read-only views of the ticket list for headless probing: the same
@@ -761,6 +489,11 @@ export default function DemoCall({
       /* Phase 7: the purpose, captured at scheduling (editable,
          per-scenario default), and the timeline event. */
       callbackPurpose: purpose,
+      /* Phase 8: post-call scheduling; staff status wins over a live
+         re-file while the call is still going. */
+      callbackSource: "post-call" as const,
+      staffStatus: "Scheduled",
+      updatedAt: new Date().toISOString(),
       timeline: appendTimeline(list[idx].timeline, [
         {
           type: "callback-scheduled",
@@ -771,12 +504,7 @@ export default function DemoCall({
       ]),
     };
     list[idx] = updated;
-    try {
-      localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(list));
-    } catch {
-      /* Storage unavailable — the live panel still shows the schedule. */
-    }
-    setTickets(list);
+    setTickets(mergeWriteTickets(list));
     if (filedIdRef.current === id) setCallbackScheduled(slot.label);
     setInboxScheduled((prev) => ({ ...prev, [id]: slot.label }));
   };
@@ -811,7 +539,11 @@ export default function DemoCall({
       return;
     }
     const choices =
-      handoff === "offer" ? HANDOFF_CHOICES : scenario.beats[beat].maya(ctx);
+      handoff === "offer"
+        ? HANDOFF_CHOICES
+        : negotiation
+          ? negotiationChoices(negotiation)
+          : scenario.beats[beat].maya(ctx);
     const match = matchSpeechToChoice(f.text, choices);
     if (match) {
       voice.logDiag("match", `${f.text} -> ${match.label}`);
@@ -836,20 +568,24 @@ export default function DemoCall({
      Each writes the same localStorage store as the inbox and refreshes
      the list, so the detail view, the dashboard, and the export all
      read the same record. Assigning to "Unassigned" clears the field. */
-  const updateTicketFields = (
-    id: string,
-    patch: Partial<Pick<SavedTicket, "assignee" | "status" | "notes" | "needsHuman">>,
-  ) => {
+  const updateTicketFields = (id: string, patch: Partial<SavedTicket>) => {
     const list = loadTickets();
     const idx = list.findIndex((t) => t.id === id);
     if (idx < 0) return;
-    list[idx] = { ...list[idx], ...patch };
-    try {
-      localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(list));
-    } catch {
-      /* Storage unavailable — the in-memory list still updates. */
-    }
-    setTickets(list);
+    list[idx] = {
+      ...list[idx],
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    };
+    setTickets(mergeWriteTickets(list));
+  };
+
+  /* Phase 8: one guarded mutation path for staff actions. Cancelled
+     is terminal — every staff write refuses it. */
+  const mutateTicket = (id: string, fn: (t: SavedTicket) => Partial<SavedTicket>) => {
+    const current = loadTickets().find((t) => t.id === id);
+    if (!current || ticketBucket(current.status) === "Cancelled") return;
+    updateTicketFields(id, fn(current));
   };
 
   const assignTicket = (id: string, assignee: string | null) => {
@@ -857,14 +593,156 @@ export default function DemoCall({
        invoked on a cancelled ticket from anywhere (Q4-1). */
     const current = loadTickets().find((t) => t.id === id);
     if (current && ticketBucket(current.status) === "Cancelled") return;
-    updateTicketFields(id, { assignee: assignee ?? undefined });
+    /* Phase 8: manual re-assign wins over routing from now on and is
+       logged; the original routing record stays visible. */
+    mutateTicket(id, (t) => ({
+      assignee: assignee ?? undefined,
+      assigneeSource: "manual" as const,
+      timeline: appendTimeline(t.timeline, [
+        {
+          type: "reassigned",
+          label: "Re-assigned manually",
+          detail: assignee ?? "Unassigned",
+          at: new Date().toISOString(),
+        },
+      ]),
+    }));
   };
 
   const resolveTicket = (id: string) => {
     /* Phase 7: resolving clears the needs-human flag — the timeline
-       keeps the record that it was flagged. */
-    updateTicketFields(id, { status: "Resolved", needsHuman: false });
+       keeps the record that it was flagged. Phase 8: staff status
+       wins over a live call's re-file (PHASE8.md §4). */
+    mutateTicket(id, (t) => ({
+      status: "Resolved",
+      staffStatus: "Resolved",
+      needsHuman: false,
+      timeline: appendTimeline(t.timeline, [
+        {
+          type: "staff-resolved",
+          label: "Resolved by staff",
+          detail: t.assignee ?? "Staff (simulated)",
+          at: new Date().toISOString(),
+        },
+      ]),
+    }));
   };
+
+  /* ---------- Phase 8: staff review actions ---------- */
+  const reviewTicket = (id: string) =>
+    mutateTicket(id, (t) =>
+      reviewStateFor(t) !== "New"
+        ? {}
+        : {
+            reviewState: "Reviewed" as const,
+            reviewUpdatedAt: new Date().toISOString(),
+            reviewedBy: t.assignee ?? "Staff (simulated)",
+            timeline: appendTimeline(t.timeline, [
+              {
+                type: "staff-reviewed",
+                label: "Reviewed by staff",
+                detail: `Intake notes + transcript checked by ${t.assignee ?? "Staff (simulated)"}`,
+                at: new Date().toISOString(),
+              },
+            ]),
+          },
+    );
+
+  const approveTicket = (id: string) =>
+    mutateTicket(id, (t) => {
+      if (reviewStateFor(t) !== "Reviewed") return {};
+      const booked =
+        t.slot && t.slot !== "—" && !t.slot.startsWith("Cancelled");
+      /* Approval reflected in the callback purpose (the GIF's
+         "Purpose: confirm the approved slot"), idempotently. */
+      const purpose = t.callbackPurpose
+        ? t.callbackPurpose.includes("approved slot")
+          ? t.callbackPurpose
+          : `${t.callbackPurpose} · approved slot`
+        : booked
+          ? `Confirm the approved slot — ${t.slot}`
+          : "Confirm the approved slot";
+      return {
+        reviewState: "Approved" as const,
+        reviewUpdatedAt: new Date().toISOString(),
+        reviewedBy: t.assignee ?? "Staff (simulated)",
+        callbackPurpose: purpose,
+        timeline: appendTimeline(t.timeline, [
+          {
+            type: "slot-approved",
+            label: "Slot approved by staff",
+            detail: `${booked ? t.slot : "No slot booked"}${
+              t.callbackAt ? ` · Callback ${torontoTime(t.callbackAt)}` : ""
+            } · Purpose: ${purpose}`,
+            at: new Date().toISOString(),
+          },
+        ]),
+      };
+    });
+
+  const adjustSlot = (id: string, slotLabel: string) =>
+    mutateTicket(id, (t) => ({
+      slot: slotLabel,
+      preferred: slotLabel,
+      /* Adjusting after approval needs re-approval. */
+      reviewState:
+        reviewStateFor(t) === "Approved" ? ("Reviewed" as const) : t.reviewState,
+      timeline: appendTimeline(t.timeline, [
+        {
+          type: "slot-adjusted",
+          label: "Slot adjusted by staff",
+          detail: slotLabel,
+          at: new Date().toISOString(),
+        },
+      ]),
+    }));
+
+  const adjustCallback = (id: string, slot: CallbackSlot) => {
+    mutateTicket(id, (t) => ({
+      status: "Scheduled",
+      staffStatus: "Scheduled",
+      callback: `Callback scheduled — ${torontoTime(slot.label)}`,
+      callbackAt: slot.label,
+      callbackPurpose:
+        t.callbackPurpose ?? defaultPurposeFor(t.scenario, t.outcome),
+      callbackSource: "staff-adjusted" as const,
+      callbackAgreedInCall: false,
+      reviewState:
+        reviewStateFor(t) === "Approved" ? ("Reviewed" as const) : t.reviewState,
+      timeline: appendTimeline(t.timeline, [
+        {
+          type: "callback-adjusted",
+          label: "Callback adjusted by staff",
+          detail: torontoTime(slot.label),
+          at: new Date().toISOString(),
+        },
+      ]),
+    }));
+    setInboxScheduled((prev) => ({ ...prev, [id]: slot.label }));
+  };
+
+  const applyRouting = (id: string) =>
+    mutateTicket(id, (t) => {
+      if (t.routedTo) return {};
+      const r = routeFor({
+        scenario: t.scenario, need: t.need, needsHuman: t.needsHuman,
+      });
+      return {
+        routedTo: r.routedTo,
+        routingReason: r.reason,
+        routingRule: r.rule,
+        assignee: r.routedTo,
+        assigneeSource: "routing" as const,
+        timeline: appendTimeline(t.timeline, [
+          {
+            type: "routed",
+            label: `Routed to ${r.routedTo}`,
+            detail: `${r.reason} (${r.rule}, applied by staff)`,
+            at: new Date().toISOString(),
+          },
+        ]),
+      };
+    });
 
   const addTicketNote = (id: string, text: string) => {
     const trimmed = text.trim();
@@ -886,272 +764,6 @@ export default function DemoCall({
     onStateChange(moodIndex);
     onFlowStep(scenario.beats[beat].flow);
   }, [beat, moodIndex, onStateChange, onFlowStep, scenario]);
-
-  /* Browser voices load ASYNCHRONOUSLY in Chrome: getVoices() returns []
-     on first call and the list only arrives via the voiceschanged event.
-     waitForVoices (below) handles that wait at speak time. */
-
-  /* Wait (bounded) for voices to arrive, for the case where speakLine runs
-     before the primed list is ready. Resolves true when voices are present. */
-  const waitForVoices = (synth: SpeechSynthesis, ms = 1500): Promise<boolean> => {
-    if (synth.getVoices().length > 0) return Promise.resolve(true);
-    return new Promise((resolve) => {
-      let done = false;
-      const finish = (ok: boolean) => {
-        if (done) return;
-        done = true;
-        window.clearTimeout(timer);
-        synth.removeEventListener("voiceschanged", onChange);
-        resolve(ok);
-      };
-      const timer = window.setTimeout(() => finish(synth.getVoices().length > 0), ms);
-      const onChange = () => {
-        if (synth.getVoices().length > 0) finish(true);
-      };
-      synth.addEventListener("voiceschanged", onChange);
-    });
-  };
-
-  /* Stop the pre-recorded line, if one is playing. Detaches handlers
-     first so a stopped line can't fire onended/onerror into a later one. */
-  const stopAudio = () => {
-    /* Invalidate any still-armed load-timeout from the stopped line, so
-       it can never fire into a later line (see tryAudioLine). */
-    audioGenRef.current += 1;
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.onended = null;
-    audio.onerror = null;
-    audio.onplaying = null;
-    audio.pause();
-    audio.removeAttribute("src");
-    audio.load();
-  };
-
-  /* Play one pre-recorded line. Resolves true once playback has actually
-     started; false on any failure (missing file, decode error, play()
-     rejected, or nothing playing after 3 s) so the caller can fall back
-     to the browser voice. On timeout the element is stopped and unloaded
-     first, so a late start can never double up with the fallback voice. */
-  const tryAudioLine = (lineId: string, vid: VoiceId): Promise<boolean> => {
-    return new Promise((resolve) => {
-      const audio = audioRef.current ?? new Audio();
-      audioRef.current = audio;
-      /* This attempt's generation: the 5 s timeout below must be a no-op
-         once a newer line has taken over the shared element. */
-      const gen = ++audioGenRef.current;
-      let settled = false;
-      const done = (ok: boolean) => {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(timer);
-        console.log(`[PIP demo] audio line ${lineId} (${vid}): ${ok ? "playing" : "failed — falling back"}`);
-        resolve(ok);
-      };
-      /* 5 s to first audio is generous for a ~30 KB file on a real
-         network, but a shorter window falsely declares the recording dead
-         on a slow/flaky connection (seen live through a proxy: a line
-         that simply started late). The waveform animates while waiting,
-         and the honest fallback still engages right after. */
-      const timer = window.setTimeout(() => {
-        /* Stale timeout: a newer line (voice switch, next beat, pause)
-           has taken over the shared element since this load started.
-           Do nothing — stopping here would pause the new line mid-play
-           and resolve false, triggering a TTS re-speak of the old line. */
-        if (gen !== audioGenRef.current) return;
-        audio.pause();
-        audio.removeAttribute("src");
-        audio.load();
-        done(false);
-      }, 5000);
-      audio.onended = () => setSpeaking(false);
-      /* Same generation rule as the timeout below: a stale attempt (a
-         newer line took over the shared element) must not resolve false
-         — that would send the superseded speakLine down the TTS fallback
-         and re-speak the old line while the new line plays. */
-      audio.onerror = () => {
-        if (gen === audioGenRef.current) done(false);
-      };
-      /* NOTE: 'playing', not 'play'. The 'play' event fires the moment
-         play() un-pauses the element — even when the file then fails to
-         load and nothing is ever heard. 'playing' fires only once audio
-         is actually rendering, so it is the honest signal. (Caught by
-         the fallback probe: with 'play', a blocked MP3 reported
-         "playing" and the honest fallback never engaged.) */
-      audio.onplaying = () => {
-        setVoiceUnavailable(false);
-        done(true);
-      };
-      audio.src = `/voices/${vid}/${lineId}.mp3`;
-      audio.load();
-      const p = audio.play();
-      /* Stale rejection: stopAudio() pauses + unloads the element when a
-         newer line takes over mid-load, so this attempt's play() rejects
-         with AbortError. Resolving false here would send the superseded
-         speakLine down the TTS fallback — the old line re-spoken in the
-         old voice while the new line plays (heard twice in full on a
-         mid-load voice switch). Same rule as the stale 5s timeout: a
-         superseded attempt stays silent and never settles. */
-      if (p) p.catch(() => {
-        if (gen === audioGenRef.current) done(false);
-      });
-    });
-  };
-
-  /* Best browser voice for the chosen accent (fallback path only).
-     Prefers the premium / enhanced / natural system voices — on iOS
-     Safari these are the "(Enhanced)" / "(Premium)" variants, which
-     sound far less robotic than the compact defaults — in the matching
-     locale, then any voice in that locale, then any English voice. */
-  const pickSynthVoice = (
-    voices: SpeechSynthesisVoice[],
-    vid: VoiceId,
-  ): SpeechSynthesisVoice | undefined => {
-    const wantGb = vid === "warm-uk";
-    const lang = wantGb ? "en-GB" : "en-US";
-    const natural = /premium|enhanced|natural|neural/i;
-    const score = (v: SpeechSynthesisVoice) => {
-      let s = 0;
-      if (v.lang === lang) s += 4;
-      else if (v.lang?.startsWith("en")) s += 2;
-      if (natural.test(v.name)) s += 3;
-      return s;
-    };
-    return [...voices].sort((a, b) => score(b) - score(a))[0];
-  };
-
-  /* Speak PIP's line: pre-recorded neural audio first, browser TTS as the
-     fallback. Called from user gestures (Answer, choice taps, Play, voice
-     change) so mobile browsers allow playback. Falls back to a timed
-     waveform when neither voice works — and says so on screen, so the
-     waveform is never silently fake. vid defaults to the current picker
-     choice; changeVoice passes the new one explicitly because state
-     hasn't re-rendered yet inside its click handler. */
-  const speakLine = async (text: string, lineId: string, vid: VoiceId = voiceId) => {
-    const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    /* stopSpeech, not just stopAudio: a previous line's TTS fallback may
-       still be speaking, and the new line must cut it — otherwise the old
-       line's voice would overlap the new line's recording. */
-    stopSpeech();
-    const est = Math.max(1800, text.split(/\s+/).length * 420);
-    const timedFallback = () => {
-      setSpeaking(true);
-      timerRef.current = window.setTimeout(() => setSpeaking(false), est);
-    };
-    setSpeaking(true);
-    /* Primary voice: the pre-recorded line for this voice pack. */
-    const audioOk = await tryAudioLine(lineId, vid);
-    if (audioOk) {
-      // Safety net: if onended never fires, stop the waveform anyway.
-      timerRef.current = window.setTimeout(() => setSpeaking(false), est + 8000);
-      return;
-    }
-    /* Generation of this speakLine's attempt: a voice switch / next beat
-       during the fallback wait below starts a newer line (and bumps the
-       generation). If that happened, this line is superseded and must
-       never speak — checked again right before synth.speak. */
-    const genAtFallback = audioGenRef.current;
-    if (!synth) {
-      setVoiceUnavailable(true);
-      timedFallback();
-      return;
-    }
-    /* Avoid the Chrome cancel-then-speak race: only cancel when something
-       is actually speaking or pending, and yield a tick before speaking so
-       the cancel settles instead of swallowing the new utterance. */
-    if (synth.speaking || synth.pending) {
-      synth.cancel();
-      await new Promise((r) => window.setTimeout(r, 50));
-    }
-    /* Voices may still be loading on first speak — wait for them (bounded)
-       instead of deciding "no voices" on an empty first call. */
-    const haveVoices = await waitForVoices(synth);
-    if (!haveVoices) {
-      console.warn("[PIP demo] speechSynthesis: no voices available — text + waveform only");
-      setVoiceUnavailable(true);
-      timedFallback();
-      return;
-    }
-    const voices = synth.getVoices();
-    /* Pick the most natural voice for the chosen accent instead of the
-       first en-US voice (which is usually a compact, robotic default). */
-    const voice = pickSynthVoice(voices, vid);
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = vid === "warm-uk" ? "en-GB" : "en-US";
-    /* Per-voice pace for the fallback: Calm is slower and lower, Warm is
-       near-natural pace with a slight lift. */
-    u.rate = vid === "calm" ? 0.92 : 0.98;
-    u.pitch = vid === "calm" ? 0.95 : 1.05;
-    /* Setting .voice validates the object in some browsers — never let a
-       rejected voice kill the utterance; fall back to the default voice. */
-    try {
-      if (voice) u.voice = voice;
-    } catch (e) {
-      console.warn("[PIP demo] could not set voice, using default:", e);
-    }
-    let started = false;
-    let startTimer: number | null = null;
-    u.onstart = () => {
-      started = true;
-      setVoiceUnavailable(false);
-      if (startTimer !== null) {
-        window.clearTimeout(startTimer);
-        startTimer = null;
-      }
-    };
-    u.onend = () => setSpeaking(false);
-    u.onerror = (e) => {
-      console.error("[PIP demo] speechSynthesis error:", e.error);
-      setVoiceUnavailable(true);
-      setSpeaking(false);
-      timedFallback();
-    };
-    /* Superseded while waiting for voices (voice switch / next beat
-       during the 1.5 s wait): a newer line owns the speech now. Stay
-       silent — speaking here would double up with the new line. */
-    if (genAtFallback !== audioGenRef.current) return;
-    setSpeaking(true);
-    synth.speak(u);
-    /* If the utterance never starts (Chrome sometimes swallows it), fall
-       back to the timed waveform and say so — never a silent waveform. */
-    startTimer = window.setTimeout(() => {
-      if (!started) {
-        console.warn("[PIP demo] speechSynthesis: utterance never started — text + waveform only");
-        setVoiceUnavailable(true);
-        setSpeaking(false);
-        timedFallback();
-      }
-    }, 2500);
-    // Safety net: if onend never fires, stop the waveform anyway.
-    timerRef.current = window.setTimeout(() => setSpeaking(false), est + 4000);
-  };
-
-  const stopSpeech = () => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    stopAudio();
-    if (typeof window !== "undefined") {
-      const synth = window.speechSynthesis;
-      if (synth && (synth.speaking || synth.pending)) synth.cancel();
-    }
-    setSpeaking(false);
-  };
-
-  /* Stop any in-flight speech when the demo unmounts. */
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-      if (typeof window !== "undefined") window.speechSynthesis?.cancel();
-      audioRef.current?.pause();
-      /* Recognition cleanup (abort + timers) lives in useVoiceCapture. */
-    };
-  }, []);
 
   /* Call timer — runs while the call is live. */
   useEffect(() => {
@@ -1179,6 +791,9 @@ export default function DemoCall({
       caseReference?: string;
       needsHuman?: boolean;
       events?: TicketEvent[];
+      /* Phase 8: callback agreed in-call. */
+      callbackAt?: string;
+      callbackPurpose?: string;
     },
   ) => {
     let id = filedIdRef.current ?? `PIP-${allocTicketNumber()}`;
@@ -1241,8 +856,17 @@ export default function DemoCall({
       id,
       scenario: sc.name,
       transcript: turns,
+      updatedAt: now,
       ...(extra?.caseReference ? { caseReference: extra.caseReference } : {}),
       ...(extra?.needsHuman !== undefined ? { needsHuman: extra.needsHuman } : {}),
+      ...(extra?.callbackAt
+        ? {
+            callbackAt: extra.callbackAt,
+            callbackPurpose: extra.callbackPurpose,
+            callbackSource: "in-call" as const,
+            callbackAgreedInCall: true,
+          }
+        : {}),
     };
     if (idx >= 0) {
       /* Update in place, so a ticket keeps its position in the list —
@@ -1251,35 +875,101 @@ export default function DemoCall({
          flag, timeline): the live call re-filing must never wipe work
          done on the ticket from the inbox. */
       const prev = list[idx];
+      /* Phase 8 routing: handoff re-routes to Nurse Alex (R1) unless
+         staff manually assigned — then the assignment is kept and the
+         suggestion logged. Otherwise routing/assignee are preserved:
+         a re-file never silently re-assigns. */
+      let routingFields: Partial<SavedTicket> = {
+        assignee: prev.assignee,
+        routedTo: prev.routedTo,
+        routingReason: prev.routingReason,
+        routingRule: prev.routingRule,
+        assigneeSource: prev.assigneeSource,
+      };
+      if (extra?.needsHuman && prev.routingRule !== "R1") {
+        const r = routeFor({ scenario: sc.name, need: rows.need, needsHuman: true });
+        if (prev.assigneeSource === "manual") {
+          events.push({
+            type: "routed",
+            label: `Routing suggests ${r.routedTo}`,
+            detail: `${r.reason} (${r.rule}) — manual assignment kept`,
+            at: now,
+          });
+        } else {
+          routingFields = {
+            assignee: r.routedTo,
+            routedTo: r.routedTo,
+            routingReason: r.reason,
+            routingRule: r.rule,
+            assigneeSource: "routing",
+          };
+          events.push({
+            type: "routed",
+            label: `Routed to ${r.routedTo}`,
+            detail: `${r.reason} (${r.rule})`,
+            at: now,
+          });
+        }
+      }
       list[idx] = {
         ...record,
-        assignee: prev.assignee,
+        ...routingFields,
+        /* Phase 8 staff-status rule: an inbox resolve/schedule during
+           the live call wins over the re-file; only a final cancel
+           branch overrides it. Transcript/rows still file. */
+        status:
+          prev.staffStatus && rows.status !== "Cancelled"
+            ? prev.staffStatus
+            : rows.status,
+        staffStatus: prev.staffStatus,
         notes: prev.notes,
         createdAt: prev.createdAt ?? now,
-        callbackAt: prev.callbackAt,
-        callbackPurpose: prev.callbackPurpose,
+        callbackAt: record.callbackAt ?? prev.callbackAt,
+        callbackPurpose: record.callbackPurpose ?? prev.callbackPurpose,
+        callbackSource: record.callbackSource ?? prev.callbackSource,
+        callbackAgreedInCall:
+          record.callbackAgreedInCall ?? prev.callbackAgreedInCall,
         callbackCompletedAt: prev.callbackCompletedAt,
+        reviewState: prev.reviewState,
+        reviewUpdatedAt: prev.reviewUpdatedAt,
+        reviewedBy: prev.reviewedBy,
         caseReference: record.caseReference ?? prev.caseReference,
         needsHuman: record.needsHuman ?? prev.needsHuman,
         timeline: appendTimeline(prev.timeline, events),
       };
     } else {
+      /* Phase 8: route once, at first filing, by the visible rules. */
+      const r = routeFor({
+        scenario: sc.name,
+        need: rows.need,
+        callerWords: turns
+          .filter((t) => t.who !== "PIP")
+          .map((t) => t.heard ?? t.text)
+          .join(" "),
+        needsHuman: extra?.needsHuman,
+      });
+      events.push({
+        type: "routed",
+        label: `Routed to ${r.routedTo}`,
+        detail: `${r.reason} (${r.rule})`,
+        at: now,
+      });
       list.push({
         ...record,
         createdAt: now,
+        assignee: r.routedTo,
+        routedTo: r.routedTo,
+        routingReason: r.reason,
+        routingRule: r.rule,
+        assigneeSource: "routing",
+        reviewState: "New",
         timeline: appendTimeline(undefined, events),
       });
     }
-    try {
-      localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(list));
-    } catch {
-      /* Browser storage full or unavailable — the live ticket still works;
-         only the inbox persistence is lost. */
-    }
-    setTickets(list);
+    setTickets(mergeWriteTickets(list));
   };
 
-  const start = () => {
+  const start = (vid: VoiceId = voiceId) => {
     const firstTurn: Turn[] = [{ who: "PIP", text: scenario.beats[0].pip({ slot: SLOTS[0], action: null }) }];
     /* Provisional number: the live panel shows the number this call will
        file under, but nothing is filed (and the counter not advanced)
@@ -1298,6 +988,10 @@ export default function DemoCall({
     setPreferred(null);
     setCaseReference(null);
     setHandoff(null);
+    setNegotiation(null);
+    setNegotiated(false);
+    setAgreedCallback(null);
+    setNegResolved(null);
     setPaused(false);
     setDeclined(false);
     setElapsed(0);
@@ -1305,7 +999,16 @@ export default function DemoCall({
     voice.resetVoice();
     if (voice.listening) voice.stopListening("call-started");
     setStarted(true);
-    if (voiceOn) speakLine(scenario.beats[0].pip({ slot: SLOTS[0], action: null }), "b0");
+    if (voiceOn)
+      speakLine(scenario.beats[0].pip({ slot: SLOTS[0], action: null }), "b0", vid);
+  };
+
+  /* Phase 8 nit: Replay resets the voice picker to the default
+     (Warm US). Answering from the incoming screen keeps the picked
+     voice — only Replay resets. */
+  const replay = () => {
+    setVoiceId("warm-us");
+    start("warm-us");
   };
 
   const decline = () => {
@@ -1320,6 +1023,10 @@ export default function DemoCall({
     filedIdRef.current = null;
     setCaseReference(null);
     setHandoff(null);
+    setNegotiation(null);
+    setNegotiated(false);
+    setAgreedCallback(null);
+    setNegResolved(null);
     setTicketId(`PIP-${peekTicketNumber()}`);
     persistTicket(scenario, 0, SLOTS[0], null, null, [], declinedRowsFor(scenario));
   };
@@ -1412,6 +1119,79 @@ export default function DemoCall({
       if (voiceOn && !paused) speakLine(HANDOFF_DONE, "handoff-done");
       return;
     }
+    /* Phase 8: negotiation choices. Agreeing adds the callback to
+       this same ticket; declining leaves post-call scheduling as the
+       path. Either way the call proceeds to the thank-you beat. */
+    if (negotiation) {
+      const callerTurn: Turn = {
+        who: scenario.caller,
+        text: c.reply,
+        ...(voiceInput
+          ? {
+              heard: voiceInput.heard,
+              talkSecs: voiceInput.talkSecs,
+              matched: true,
+              matchedLabel: c.label,
+            }
+          : {}),
+      };
+      const nextBeat = finalBeat - 1;
+      const beatLine = scenario.beats[nextBeat].pip(ctx);
+      const agreed =
+        c.tag === "callback-agree"
+          ? negotiation.offerLabel
+          : c.tag === "callback-alt"
+            ? negotiation.altLabel
+            : null;
+      const resolved = agreed
+        ? { line: NEG_AGREED, lineId: "neg-agreed" }
+        : { line: NEG_DECLINED, lineId: "neg-declined" };
+      const purpose = defaultPurposeFor(scenario.name);
+      const newTranscript = [
+        ...transcript,
+        callerTurn,
+        { who: "PIP", text: resolved.line },
+        { who: "PIP", text: beatLine },
+      ];
+      setTranscript(newTranscript);
+      setNegotiation(null);
+      setNegotiated(true);
+      setNegResolved(resolved);
+      if (agreed) {
+        setAgreedCallback({ label: agreed, purpose });
+        setCallbackScheduled(agreed);
+      }
+      setBeat(nextBeat);
+      persistTicket(
+        scenario, nextBeat, slot, action, preferred, newTranscript,
+        agreed
+          ? {
+              ...ticketRowsFor(scenario, nextBeat, slot, action, preferred),
+              status: "Scheduled",
+              callback: `Callback scheduled — ${torontoTime(agreed)}`,
+            }
+          : undefined,
+        {
+          caseReference: caseReference ?? undefined,
+          ...(agreed
+            ? {
+                callbackAt: agreed,
+                callbackPurpose: purpose,
+                events: [
+                  {
+                    type: "callback-agreed-in-call",
+                    label: "Callback agreed on the call",
+                    detail: `${torontoTime(agreed)} · Purpose: ${purpose}`,
+                    at: new Date().toISOString(),
+                  },
+                ],
+              }
+            : {}),
+        },
+      );
+      if (voiceOn && !paused) speakLine(resolved.line, resolved.lineId);
+      return;
+    }
     const nextSlot = c.slotId ? SLOTS.find((s) => s.id === c.slotId) ?? slot : slot;
     const nextAction: Action = c.action ?? action;
     if (c.slotId) {
@@ -1443,6 +1223,31 @@ export default function DemoCall({
       },
       ...(pipTurn ? [pipTurn] : []),
     ];
+    /* Phase 8: slot just confirmed — negotiate the callback in-call
+       before "You're all set" (never on the cancel branch). The beat
+       does not move until the caller answers the offer. */
+    if (
+      next === finalBeat - 1 &&
+      nextAction !== "cancel" &&
+      !negotiated &&
+      handoff === null
+    ) {
+      const offer = negotiationFor();
+      const withOffer: Turn[] = [
+        ...transcript,
+        newTranscript[transcript.length],
+        { who: "PIP", text: offer.line },
+      ];
+      setTranscript(withOffer);
+      setNegotiation(offer);
+      persistTicket(
+        scenario, beat, nextSlot, nextAction,
+        c.slotId ? c.label : preferred, withOffer, undefined,
+        { caseReference: c.caseRef ?? caseReference ?? undefined },
+      );
+      if (voiceOn && !paused) speakLine(offer.line, offer.lineId);
+      return;
+    }
     setTranscript(newTranscript);
     setBeat(next);
     persistTicket(
@@ -1452,7 +1257,15 @@ export default function DemoCall({
       nextAction,
       c.slotId ? c.label : preferred,
       newTranscript,
-      undefined,
+      /* Phase 8: an in-call agreed callback keeps the finished ticket
+         Scheduled so the simulated outbound callback can run. */
+      next === finalBeat && agreedCallback
+        ? {
+            ...ticketRowsFor(scenario, next, nextSlot, nextAction, preferred),
+            status: "Scheduled",
+            callback: `Callback scheduled — ${torontoTime(agreedCallback.label)}`,
+          }
+        : undefined,
       { caseReference: c.caseRef ?? caseReference ?? undefined },
     );
     if (pipTurn && voiceOn && !paused)
@@ -1464,7 +1277,11 @@ export default function DemoCall({
       ? "handoff-offer"
       : handoff === "done"
         ? "handoff-done"
-        : lineIdFor(scenario.id, beat, slot, action);
+        : negotiation
+          ? negotiation.lineId
+          : negResolved && beat < finalBeat
+            ? negResolved.lineId
+            : lineIdFor(scenario.id, beat, slot, action);
 
   const togglePause = () => {
     if (paused) {
@@ -1508,6 +1325,10 @@ export default function DemoCall({
     setStarted(false);
     setDeclined(false);
     setHandoff(null);
+    setNegotiation(null);
+    setNegotiated(false);
+    setAgreedCallback(null);
+    setNegResolved(null);
     setCaseReference(null);
     setBeat(0);
     setElapsed(0);
@@ -1564,13 +1385,12 @@ export default function DemoCall({
     const list = loadTickets();
     const idx = list.findIndex((t) => t.id === callbackSceneId);
     if (idx < 0 || ticketBucket(list[idx].status) === "Cancelled") return;
-    list[idx] = fn(list[idx]);
-    try {
-      localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(list));
-    } catch {
-      /* Storage unavailable — the in-memory list still updates. */
-    }
-    setTickets(list);
+    list[idx] = {
+      ...fn(list[idx]),
+      staffStatus: undefined,
+      updatedAt: new Date().toISOString(),
+    };
+    setTickets(mergeWriteTickets(list));
   };
   const completeCallback = (kind: CallbackResultKind, turns: Turn[]) =>
     writeCallbackTicket((t) => applyCallbackResult(t, kind, turns));
@@ -1596,6 +1416,12 @@ export default function DemoCall({
     callbackPurpose: liveTicketRecord?.callbackPurpose,
     caseReference: liveTicketRecord?.caseReference ?? caseReference ?? undefined,
     needsHuman: liveTicketRecord?.needsHuman,
+    reviewState: liveTicketRecord
+      ? (reviewStateFor(liveTicketRecord) ?? undefined)
+      : undefined,
+    routedTo: liveTicketRecord?.routedTo,
+    routingReason: liveTicketRecord?.routingReason,
+    callbackAgreedInCall: liveTicketRecord?.callbackAgreedInCall,
   };
   const ticket = liveTicketRecord
     ? {
@@ -1639,7 +1465,7 @@ export default function DemoCall({
      differs from the beat-derived status. */
   const liveStatusHint =
     started && beat < finalBeat && handoff === null && liveTicketRecord && liveTicketRecord.status !== ticketBase.status
-      ? "Changed from the inbox — while this call is still live, the next reply re-files the ticket with the call's status."
+      ? "Changed from the inbox — staff action wins: this live call will not overwrite that status. The transcript still files on the ticket."
       : null;
 
   /* Phase 6: total caller talk time for this call, from the transcript —
@@ -1651,8 +1477,9 @@ export default function DemoCall({
     scenario.id === "reschedule" && action === "cancel"
       ? "All done — your Friday appointment is cancelled."
       : `You’re all set — see you ${slot.day}!`;
-  const outcomeBody =
-    scenario.id === "reschedule" && action === "cancel"
+  const outcomeBody = agreedCallback
+    ? `Confirmation sent · Callback agreed on the call for ${torontoTime(agreedCallback.label)} · Ticket ${ticketId} is Scheduled — staff review, then PIP calls back (simulated). Every step is filed on the same ticket.`
+    : scenario.id === "reschedule" && action === "cancel"
       ? `Cancellation confirmed · Confirmation sent · Ticket ${ticketId} cancelled. Every step of this call is filed on the same ticket.`
       : scenario.id === "new-patient"
         ? `Confirmation sent · Reminder scheduled for the day before · New-patient forms ready on arrival · Ticket ${ticketId} resolved. Every step of this call is filed on the same ticket.`
@@ -1786,7 +1613,7 @@ export default function DemoCall({
               <p className="incoming-practice">Answering for {profile.name}</p>
               <VoicePicker voiceId={voiceId} onChange={changeVoice} centered />
               <div className="incoming-actions">
-                <button type="button" className="btn btn-primary" onClick={start}>
+                <button type="button" className="btn btn-primary" onClick={() => start()}>
                   Answer the call
                 </button>
                 <button type="button" className="btn btn-ghost" onClick={decline}>
@@ -1845,7 +1672,7 @@ export default function DemoCall({
                     {ticketId} is flagged &ldquo;Needs human&rdquo; and is
                     assignable from the inbox below.
                   </p>
-                  <button type="button" className="btn btn-primary" onClick={start}>
+                  <button type="button" className="btn btn-primary" onClick={() => start()}>
                     Run it again
                   </button>
                   <button type="button" className="btn btn-ghost" onClick={backToPicker}>
@@ -1920,7 +1747,9 @@ export default function DemoCall({
                     </p>
                     {(handoff === "offer"
                       ? HANDOFF_CHOICES
-                      : scenario.beats[beat].maya(ctx)
+                      : negotiation
+                        ? negotiationChoices(negotiation)
+                        : scenario.beats[beat].maya(ctx)
                     ).map((c) => (
                       <button key={c.label} type="button" className="chip" onClick={() => choose(c)}>
                         {c.label}
@@ -1928,7 +1757,7 @@ export default function DemoCall({
                     ))}
                   </div>
                   {/* Phase 7: human handoff, available during intake. */}
-                  {handoff === null ? (
+                  {handoff === null && negotiation === null ? (
                     <button type="button" className="ctl handoff-btn" onClick={requestHandoff}>
                       Speak to a person
                     </button>
@@ -1952,7 +1781,7 @@ export default function DemoCall({
                     />
                   )}
                   {simulateBtn(liveTicketRecord)}
-                  <button type="button" className="btn btn-primary" onClick={start}>
+                  <button type="button" className="btn btn-primary" onClick={() => start()}>
                     Run it again
                   </button>
                   {/* Fix round: the picker used to be one-shot — after a
@@ -1984,7 +1813,7 @@ export default function DemoCall({
                 >
                   {voiceOn ? "Voice on" : "Voice muted"}
                 </button>
-                <button type="button" className="ctl" onClick={start}>
+                <button type="button" className="ctl" onClick={replay}>
                   Replay call
                 </button>
                 {/* Fix round: picker escape mid-call too — a restart
@@ -2050,6 +1879,9 @@ export default function DemoCall({
               only; simulated demo data, no real calls.
             </p>
           </div>
+          {syncNotice ? (
+            <p className="ticket-hint" role="status">{syncNotice}</p>
+          ) : null}
           {tickets.length > 0 && (
             <button type="button" className="ctl" onClick={clearTickets}>
               Clear saved tickets
@@ -2120,6 +1952,13 @@ export default function DemoCall({
                     {t.needsHuman ? (
                       <small className="row-callback">Needs human</small>
                     ) : null}
+                    <small className="row-callback">
+                      {reviewStateFor(t)
+                        ? `Review: ${reviewStateFor(t)}`
+                        : "Cancelled"}
+                      {t.assignee ? ` · ${t.assignee}` : ""}
+                      {t.routedTo ? ` · Routed: ${t.routedTo}` : ""}
+                    </small>
                   </span>
                   <span className="ticket-item-need">{t.need}</span>
                   <span className="ticket-status">{t.status}</span>
@@ -2145,7 +1984,10 @@ export default function DemoCall({
             </div>
             <TicketPanel
               id={selectedTicket.id}
-              rows={selectedTicket}
+              rows={{
+                ...selectedTicket,
+                reviewState: reviewStateFor(selectedTicket) ?? undefined,
+              }}
               assignee={selectedTicket.assignee ?? null}
               talkSecs={
                 hasVoiceTurns(selectedTicket.transcript)
@@ -2179,6 +2021,14 @@ export default function DemoCall({
               />
             )}
             {simulateBtn(selectedTicket)}
+            <ReviewPanel
+              ticket={selectedTicket}
+              onReview={reviewTicket}
+              onApprove={approveTicket}
+              onAdjustSlot={adjustSlot}
+              onAdjustCallback={adjustCallback}
+              onApplyRouting={applyRouting}
+            />
             <TicketTimeline ticket={selectedTicket} />
             <h5>Call transcript</h5>
             {selectedTicket.transcript.length === 0 ? (
@@ -2193,6 +2043,19 @@ export default function DemoCall({
           </div>
         )}
       </section>
+
+      {/* ---------- Phase 8: staff review queue ---------- */}
+      <ReviewQueue
+        tickets={tickets}
+        onSelectTicket={(id) => {
+          setFilter("All");
+          setTicketQuery("");
+          setSelectedTicketId(id);
+          document
+            .getElementById("tickets")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+      />
 
       {/* ---------- Phase 4: business dashboard ----------
           Call history, ticket counts, export, and the business profile —

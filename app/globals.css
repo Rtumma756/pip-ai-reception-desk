@@ -809,3 +809,31 @@ button { font: inherit; cursor: pointer; }
   .history-row .simulate-callback-btn { align-self: flex-start; }
   .ticket-item { grid-template-columns: auto 1fr auto; }
 }
+
+/* ---------- Phase 8: staff review queue + panel, routing ----------
+   P4 filter chips + P5 rows for the queue; P6 labelled rows for the
+   review panel. Review state is text, never colour alone. 390px:
+   actions wrap, nothing clips. */
+.routing-rules {
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: 12px 16px; margin: 0 0 16px; background: var(--navy-900);
+}
+.routing-rules summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+.routing-rules ul { margin: 10px 0; padding-left: 18px; line-height: 1.6; font-size: 14px; }
+.review-panel {
+  margin-top: 20px; border: 1px solid var(--teal-dim);
+  border-radius: var(--radius-sm); padding: 16px; background: var(--navy-900);
+}
+.review-panel h5 {
+  margin: 0 0 10px; font-size: 14px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.08em;
+}
+.review-state { margin: 0 0 8px; font-size: 15px; }
+.review-intake { margin: 0 0 12px; }
+.review-intake .ticket-row:first-child { border-top: none; }
+.review-actions { flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.review-adjust { margin-top: 14px; }
+@media (max-width: 720px) {
+  .review-panel { padding: 14px; }
+  .review-actions .btn { flex: 1 1 auto; }
+}

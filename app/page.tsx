@@ -98,7 +98,13 @@ export default function Home() {
   useEffect(() => {
     queueMicrotask(() => {
       try {
-        if (!localStorage.getItem(TOUR_SEEN_KEY)) setTourOpen(true);
+        /* Phase 8: ?fresh=1 (shared link) shows the tour again even
+           for a returning visitor — demo.tsx removes the seen flag
+           synchronously before stripping the param, and this check
+           also honours the param directly if it is still present. */
+        const fresh =
+          new URL(window.location.href).searchParams.get("fresh") === "1";
+        if (fresh || !localStorage.getItem(TOUR_SEEN_KEY)) setTourOpen(true);
       } catch {
         /* Storage unavailable — no tour this visit. */
       }

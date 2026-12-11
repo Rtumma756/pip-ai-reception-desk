@@ -97,6 +97,11 @@ export type TicketPanelExtras = {
   callbackPurpose?: string;
   caseReference?: string;
   needsHuman?: boolean;
+  /* Phase 8: review state + routing, when the record has them. */
+  reviewState?: string;
+  routedTo?: string;
+  routingReason?: string;
+  callbackAgreedInCall?: boolean;
 };
 
 /* Live ticket panel — shows the current call's ticket. Shared by the
@@ -182,6 +187,27 @@ export function TicketPanel({
           <div className="ticket-row">
             <dt>Assigned to</dt>
             <dd>{assignee}</dd>
+          </div>
+        ) : null}
+        {rows.routedTo ? (
+          <div className="ticket-row">
+            <dt>Routed to</dt>
+            <dd>
+              {rows.routedTo}
+              {rows.routingReason ? ` — ${rows.routingReason}` : ""}
+            </dd>
+          </div>
+        ) : null}
+        {rows.reviewState ? (
+          <div className="ticket-row">
+            <dt>Staff review</dt>
+            <dd>{rows.reviewState}</dd>
+          </div>
+        ) : null}
+        {rows.callbackAgreedInCall ? (
+          <div className="ticket-row">
+            <dt>Callback agreed</dt>
+            <dd>On the call — added to this ticket</dd>
           </div>
         ) : null}
       </dl>

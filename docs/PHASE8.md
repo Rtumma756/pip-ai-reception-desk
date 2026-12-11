@@ -1,0 +1,194 @@
+# PIP Phase 8 — completing the flow: staff review, in-call callback, routing
+
+Date: 2026-12-11. Stage: Phase 8, Preview only, branch
+`phase8-complete-flow`. Do not merge to main; do not touch production or
+any production alias (a separate coordinator merges Phase 7
+concurrently).
+
+Origin: `docs/SCOPE-AUDIT.md` Options list, approved in full by the user
+Dec 11 ~9:20 a.m. EST ("Then add all of it"). Clinic identity kept; no
+service-desk re-skin; no real telephony. Everything simulated,
+localStorage, free, honestly labelled "Simulated".
+
+Template patterns (~/workspace/design-templates/TEMPLATES.md): review
+queue = P4 search+filters over a P5 list (count line, compact rows
+carrying the data needed to compare, status as labelled text); ticket
+detail/review panel = P6 detail (labelled rows, progressive sections);
+in-call negotiation = P8 call (every state explicit in words); dashboard
+rows stay P3/W1. No new screen lacks a pattern.
+
+## 0. Split first — demo.tsx has 2,781 bytes of headroom
+
+`app/demo.tsx` is 89,379 / 92,160 bytes (deploy upload cap; the deploy
+script SKIPS over-cap files). Before growing it:
+
+- `app/scenarios.tsx` (new) — scenario scripts/beats, slot/action/choice
+  types, `lineIdFor`, `ticketRowsFor`, `declinedRowsFor`, moved from
+  demo.tsx behaviour-neutrally (voice.tsx/business.tsx precedent).
+  demo.tsx re-exports `Choice` so existing imports keep working.
+- `app/review.tsx` (new) — Phase 8 module: routing rules + evaluation,
+  review-state derivation, the review queue, and the staff review panel.
+  demo.tsx keeps the ticket store and decides what actions mean.
+- Verify every uploaded source file < 92,160 bytes before deploy and
+  verify the Preview actually contains Phase 8 markers.
+
+## 1. Staff review queue + slot approval
+
+Orthogonal to ticket status (Open/Scheduled/Resolved/Cancelled/Needs
+human unchanged): `reviewState: "New" | "Reviewed" | "Approved"`,
+`reviewUpdatedAt` (ISO), `reviewedBy` (the assignee at review time, or
+"Staff (simulated)").
+
+- Queue: a "Staff review queue (simulated)" section with filter chips
+  All / New / Reviewed / Approved (counts), P5 rows (ticket, caller,
+  need, slot/callback, assignee, review state as text). Cancelled
+  tickets are excluded (terminal). Selecting a row opens the ticket
+  detail. Empty states say what belongs there and how to get it.
+- Review panel in ticket detail: intake summary (need, preferred, slot,
+  callback + purpose, case reference, notes, transcript turn count —
+  full transcript remains below), then actions in sequence:
+  **Mark reviewed** (New → Reviewed), then **Approve slot / callback**
+  (Reviewed → Approved; disabled before Reviewed, with the reason
+  stated — never a silent dead button).
+- Adjust: staff can adjust the proposed appointment slot (the three
+  demo slots) or the callback time (the Phase 7 callback slots) from
+  the review panel. Adjusting after approval returns the ticket to
+  Reviewed (it must be re-approved) and says so. Adjusting a callback
+  keeps its purpose; adjusting never un-cancels or resurrects a
+  terminal ticket (cancelled = no review actions at all).
+- Approval is reflected in the timeline ("Slot approved by staff",
+  detail = slot and/or callback + purpose) and in the callback purpose:
+  on approval the purpose becomes/keeps an "approved slot" purpose
+  (e.g. "Confirm the approved slot — Thursday at 10:30 a.m." when a slot
+  is booked and no purpose exists yet; an existing purpose gains
+  "· approved slot" once, idempotently). If no callback exists yet, the
+  approved purpose pre-fills the scheduler.
+- Pre-Phase-8 tickets: no fabricated approvals/timestamps. A
+  non-cancelled old ticket derives review state **New** (it has simply
+  never been reviewed) and enters the queue as such; its export/search
+  value is "New". Review actions on it record real timestamps from
+  then on. Cancelled old tickets stay out of the queue.
+
+## 2. In-call callback negotiation (the Reassuring beat)
+
+After the caller confirms the slot (the confirm beat) and before
+"You're all set", PIP negotiates the callback in-call, per the GIF:
+*"Would a callback today at 3:00 p.m. Toronto time work for you? I'll
+add that to your ticket, so we can confirm everything is set."*
+(Tomorrow variant when today 3 p.m. is no longer ahead.) Chips + voice:
+agree the offered time, pick the alternative (tomorrow 10:00 a.m. /
+tomorrow 4:00 p.m.), or "No callback needed". The matcher never guesses
+(tags `callback-agree/-alt/-decline`).
+
+- Agreed: the callback lands on the SAME ticket (`callbackAt` label in
+  the existing scheduler format, Toronto time; `callbackPurpose` =
+  per-scenario default; `callbackSource: "in-call"`,
+  `callbackAgreedInCall: true`), timeline event "Callback agreed on the
+  call". At call end the ticket is **Scheduled** (not Resolved) so the
+  Phase 7 simulated outbound callback can run; completing it resolves
+  the ticket as before. No duplication/conflict with Phase 7: the
+  outbound scene is unchanged and still requires a Scheduled ticket
+  with an agreed callback.
+- Declined in-call: no callback is set; post-call scheduling remains
+  available exactly as before (ended-call screen, declined/message
+  tickets, inbox detail) with `callbackSource: "post-call"`. Staff
+  adjustment sets `callbackSource: "staff-adjusted"`.
+- Cancel branch, declined calls, and human handoff skip negotiation
+  (cancelled is terminal; message tickets schedule post-call; handoff
+  is its own outcome).
+- New spoken lines via the existing offline Kokoro pipeline
+  (`scripts/gen-voices-phase8.py`), all 3 voices, speak text exactly
+  equals on-screen text: offer (today), offer (tomorrow), agreed,
+  declined. 4 lines × 3 voices = 12 MP3s.
+
+## 3. Intake routing / auto-assign
+
+Rules are visible in the UI (a "How routing works" list in the queue
+section) — no black box. Evaluated once, at first filing, from scenario
++ need + caller words; the result is stored (`routedTo`,
+`routingReason`, `routingRule`, `assigneeSource: "routing"`) and shown
+on the ticket panel, rows, timeline ("Routed to … — reason"), search,
+and export.
+
+| Rule | Condition | Routed to | Reason shown |
+|---|---|---|---|
+| R1 human | Caller asked for a person (handoff) | Nurse Alex | Needs a person — clinical team member picks it up |
+| R2 clinical | Need/words mention prescription, medication, results, pain, symptoms | Nurse Alex | Clinical question — nurse follow-up |
+| R3 new patient | New-patient booking | Dr. Lee | First visit — doctor's list |
+| R4 scheduling | Missed appointment rebook, reschedule/cancel, message taken | Priya — Reception | Scheduling — reception desk |
+
+- Manual re-assign remains (existing assign select); it sets
+  `assigneeSource: "manual"`, keeps the original routing record visible
+  ("Routed to X — reason · manually re-assigned to Y"), and logs a
+  timeline event. Later re-files never overwrite a manual assignment.
+- Handoff re-routes to Nurse Alex (R1) with a timeline event — unless
+  staff already manually assigned, in which case the assignment is kept
+  and the routing suggestion is logged instead.
+- Pre-Phase-8 tickets are NOT retro-routed and existing/manual
+  assignments are never overwritten: they show "Not routed (filed
+  before Phase 8)" with a suggested route staff can apply with one
+  button ("Apply suggested routing"), which records it then, honestly
+  timestamped.
+
+## 4. Polish nits
+
+- **Replay resets the voice picker** to the default (Warm US) before
+  restarting; picking a voice on the incoming screen then answering
+  still uses the picked voice.
+- **`?fresh=1` also resets the tour-seen flag** (`pip-tour-seen-v1`
+  removed synchronously before the param is stripped), so a shared link
+  shows the tour; ticket clearing and param stripping unchanged.
+- **Inbox-resolve while the call is live — staff action wins.** Marking
+  resolved (or scheduling a callback) from the inbox during a live call
+  sets a staff status the live re-file no longer overwrites; the
+  transcript and intake rows still file, the hint states the rule, and
+  a final cancel branch still ends Cancelled. No silent overwrite.
+- **Two-tab race mitigation:** (a) a `storage` listener refreshes the
+  inbox when another tab writes, with a visible notice; (b) every write
+  merges by ticket id (union; newer `updatedAt` wins per ticket) so a
+  stale tab cannot drop another tab's ticket — clearing tickets is the
+  one deliberate whole-store removal and bypasses merge; (c) ticket
+  number allocation skips ids already present in the store. Remaining
+  limitation, stated plainly: two tabs in the *same* call scenario at
+  the same moment can still interleave transcript writes on one ticket
+  (last writer wins per ticket); localStorage has no transactions.
+- **Calm voice:** re-tune only on a concrete defect. Durations/pauses
+  measured from the shipped MP3s in the QA report; if no defect beyond
+  the known unhurried pace, leave it (the user's phone test decides).
+
+## 5. Export / search / timeline impacts
+
+New CSV columns: Review state, Routed to, Routing reason, Callback
+source, Callback agreed in call. JSON equivalents (`reviewState`,
+`reviewUpdatedAt`, `reviewedBy`, `routedTo`, `routingReason`,
+`routingRule`, `assigneeSource`, `callbackSource`,
+`callbackAgreedInCall`) with blank/null conventions for absent values;
+talk time blank/null for tap-only tickets unchanged. Search indexes
+review state, routed-to, routing reason, callback source, and the new
+timeline labels. Timeline gains: routed, re-assigned, staff reviewed,
+slot approved, slot/callback adjusted, callback agreed on the call,
+staff resolved. Derived timeline for old tickets invents none of these.
+
+## 6. Acceptance checks (builder; independent QA follows separately)
+
+Build + lint clean; headless probes (stubbed recognition — no mic/
+speakers, real audio never claimed): all 3 scenarios incl. in-call
+negotiation agree/alt/decline by tap and stubbed voice, cancel skips
+negotiation, handoff routing, review queue filter/sequence/approve/
+adjust/re-approve, routing per scenario + manual re-assign + old-ticket
+suggestion, replay voice reset, ?fresh=1 tour + tickets + param strip,
+inbox-resolve-during-live-call rule, two-tab storage-event + merge,
+multi-call one-profile integrity (earlier tickets never mutated/
+renumbered, no phantoms), search incl. new fields, real CSV/JSON
+downloads read back, tour/share/settings, dashboard counts, 390px zero
+overflow, zero console errors, old-ticket migration (seeded pre-Phase-8
+records). Preview deploy verified by HTTP markers; production/alias
+untouched.
+
+## 7. Limitations
+
+Simulated only; localStorage only; review "staff" is the assignee label,
+not an authenticated user; routing rules are the fixed table above;
+same-ticket two-tab transcript interleaving remains last-writer-wins;
+headless cannot verify real audio/recognition/iOS push-to-talk — the
+user's phone test in real Safari decides those.

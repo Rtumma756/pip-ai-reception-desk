@@ -51,6 +51,25 @@ export type SavedTicket = TicketRows & {
   /* Phase 7: the event timeline, oldest first. Pre-Phase-7 tickets
      have none — deriveTimeline() reconstructs what it honestly can. */
   timeline?: TicketEvent[];
+  /* Phase 8: staff review state, orthogonal to status. Absent on
+     pre-Phase-8 tickets — reviewStateFor() (app/review.tsx) derives
+     "New" for non-cancelled ones; no approval is ever fabricated. */
+  reviewState?: "New" | "Reviewed" | "Approved";
+  reviewUpdatedAt?: string;
+  reviewedBy?: string;
+  /* Phase 8: intake routing record + how the assignee got there. */
+  routedTo?: string;
+  routingReason?: string;
+  routingRule?: string;
+  assigneeSource?: "routing" | "manual";
+  /* Phase 8: where the callback was agreed. */
+  callbackSource?: "in-call" | "post-call" | "staff-adjusted";
+  callbackAgreedInCall?: boolean;
+  /* Phase 8: staff status set from the inbox during a live call —
+     the live re-file must not overwrite it (see docs/PHASE8.md §4). */
+  staffStatus?: string;
+  /* Phase 8: last write (ISO), for the two-tab merge guard. */
+  updatedAt?: string;
 };
 
 /* Phase 7: callback times are Toronto time, and say so wherever they
@@ -83,6 +102,14 @@ export function appendTimeline(
 const TIMELINE_ORDER = [
   "inbound",
   "ticket-created",
+  "routed",
+  "reassigned",
+  "callback-agreed-in-call",
+  "staff-reviewed",
+  "slot-adjusted",
+  "callback-adjusted",
+  "slot-approved",
+  "staff-resolved",
   "case-reference",
   "slot-booked",
   "callback-scheduled",
@@ -264,6 +291,12 @@ export function ticketMatches(t: SavedTicket, query: string): boolean {
     t.needsHuman ? "needs human" : "",
     ...deriveTimeline(t).flatMap((e) => [e.label, e.detail ?? ""]),
     t.assignee ?? "",
+    /* Phase 8: review state, routing, callback source. */
+    t.reviewState ?? (ticketBucket(t.status) === "Cancelled" ? "" : "New"),
+    t.routedTo ?? "",
+    t.routingReason ?? "",
+    t.callbackSource ?? "",
+    t.callbackAgreedInCall ? "callback agreed in call" : "",
     t.createdAt ?? "",
     t.preferred,
     ...(t.notes ?? []).map((n) => n.text),
@@ -313,6 +346,11 @@ const EXPORT_COLUMNS = [
   "Case reference",
   "Needs human",
   "Timeline",
+  "Review state",
+  "Routed to",
+  "Routing reason",
+  "Callback source",
+  "Callback agreed in call",
   "Assigned to",
   "Notes",
   "Filed at",
@@ -354,6 +392,12 @@ export function ticketsToCsv(list: SavedTicket[]): string {
       t.caseReference ?? "",
       t.needsHuman ? "Yes" : "",
       formatTimeline(t),
+      t.reviewState ??
+        (ticketBucket(t.status) === "Cancelled" ? "" : "New"),
+      t.routedTo ?? "",
+      t.routingReason ?? "",
+      t.callbackSource ?? "",
+      t.callbackAgreedInCall ? "Yes" : "",
       t.assignee ?? "Unassigned",
       (t.notes ?? [])
         .map((n) => `${n.text} (${fmtTicketTime(n.at)})`)
@@ -398,6 +442,17 @@ export function ticketsToJson(list: SavedTicket[]): string {
       detail: e.detail ?? null,
       at: e.at ?? null,
     })),
+    reviewState:
+      t.reviewState ??
+      (ticketBucket(t.status) === "Cancelled" ? null : "New"),
+    reviewUpdatedAt: t.reviewUpdatedAt ?? null,
+    reviewedBy: t.reviewedBy ?? null,
+    routedTo: t.routedTo ?? null,
+    routingReason: t.routingReason ?? null,
+    routingRule: t.routingRule ?? null,
+    assigneeSource: t.assigneeSource ?? null,
+    callbackSource: t.callbackSource ?? null,
+    callbackAgreedInCall: t.callbackAgreedInCall ?? false,
     assignee: t.assignee ?? null,
     notes: (t.notes ?? []).map((n) => ({ text: n.text, at: n.at })),
     filedAt: t.createdAt ?? null,
@@ -840,6 +895,9 @@ export function Dashboard({
                   <small>
                     {t.scenario} · {t.outcome}
                     {t.assignee ? ` · Assigned: ${t.assignee}` : ""}
+                    {ticketBucket(t.status) !== "Cancelled"
+                      ? ` · Review: ${t.reviewState ?? "New"}`
+                      : ""}
                     {/* Phase 6: total caller talk time, when anything was
                         captured on this ticket. */}
                     {hasVoiceTurns(t.transcript ?? [])
