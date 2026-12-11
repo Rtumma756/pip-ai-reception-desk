@@ -15,6 +15,17 @@ import { callerUtterances, fmtTalkSecs, hasVoiceTurns, talkTimeSecs } from "./vo
 
 export type TicketNote = { text: string; at: string };
 
+/* Phase 7: one entry in the ticket timeline (the depicted Outcome
+   step — "Inbound call captured / Callback completed / Logged").
+   `at` is absent only for events derived from a pre-Phase-7 ticket's
+   existing fields, where no honest timestamp exists. */
+export type TicketEvent = {
+  type: string;
+  label: string;
+  detail?: string;
+  at?: string;
+};
+
 export type SavedTicket = TicketRows & {
   id: string;
   scenario: string;
@@ -28,7 +39,130 @@ export type SavedTicket = TicketRows & {
   assignee?: string;
   /* Phase 4: staff notes, oldest first. */
   notes?: TicketNote[];
+  /* Phase 7: why PIP will call back, captured at scheduling time. */
+  callbackPurpose?: string;
+  /* Phase 7: Maya's confirmed case reference ("1042" / "1043"). */
+  caseReference?: string;
+  /* Phase 7: flagged by the simulated human handoff (or a callback
+     where the caller asked for help) until staff resolve it. */
+  needsHuman?: boolean;
+  /* Phase 7: when the simulated outbound callback completed (ISO). */
+  callbackCompletedAt?: string;
+  /* Phase 7: the event timeline, oldest first. Pre-Phase-7 tickets
+     have none — deriveTimeline() reconstructs what it honestly can. */
+  timeline?: TicketEvent[];
 };
+
+/* Phase 7: callback times are Toronto time, and say so wherever they
+   are shown (the concept GIFs state the timezone). The stored label
+   stays the plain slot label; this adds the label at display time, so
+   pre-Phase-7 callback times gain it too. */
+export function torontoTime(label?: string | null): string {
+  if (!label) return "";
+  return label.includes("Toronto time") ? label : `${label} · Toronto time`;
+}
+
+/* Phase 7: append timeline events without duplicating the same event
+   (the live call re-files its ticket on every beat, so "Slot booked"
+   would otherwise be logged again and again). A re-scheduled callback
+   has a different detail, so it appends — the timeline shows both. */
+export function appendTimeline(
+  existing: TicketEvent[] | undefined,
+  events: TicketEvent[],
+): TicketEvent[] {
+  const out = [...(existing ?? [])];
+  for (const e of events) {
+    const dup = out.some(
+      (x) => x.type === e.type && (x.detail ?? "") === (e.detail ?? ""),
+    );
+    if (!dup) out.push(e);
+  }
+  return out;
+}
+
+const TIMELINE_ORDER = [
+  "inbound",
+  "ticket-created",
+  "case-reference",
+  "slot-booked",
+  "callback-scheduled",
+  "callback-completed",
+  "callback-attempted",
+  "human-handoff",
+  "needs-human",
+  "outcome",
+];
+
+/* Phase 7: the timeline for display/export. Stored events are the
+   record; anything a pre-Phase-7 ticket never recorded is derived
+   from its existing fields WITHOUT inventing events or timestamps —
+   a derived slot/callback/outcome entry carries no time, because the
+   old record does not know when it happened. */
+export function deriveTimeline(t: SavedTicket): TicketEvent[] {
+  const derived: TicketEvent[] = [];
+  if (t.createdAt) {
+    derived.push({ type: "inbound", label: "Inbound call captured", at: t.createdAt });
+    derived.push({ type: "ticket-created", label: "Ticket created", at: t.createdAt });
+  }
+  if (t.caseReference)
+    derived.push({
+      type: "case-reference",
+      label: "Case reference confirmed",
+      detail: t.caseReference,
+    });
+  if (t.slot && t.slot !== "—" && !t.slot.startsWith("Cancelled"))
+    derived.push({ type: "slot-booked", label: "Slot booked", detail: t.slot });
+  if (t.callbackAt)
+    derived.push({
+      type: "callback-scheduled",
+      label: "Callback scheduled",
+      detail: `${torontoTime(t.callbackAt)}${t.callbackPurpose ? ` · Purpose: ${t.callbackPurpose}` : ""}`,
+    });
+  if (t.callbackCompletedAt)
+    derived.push({
+      type: "callback-completed",
+      label: "Callback completed",
+      at: t.callbackCompletedAt,
+    });
+  if (t.needsHuman)
+    derived.push({ type: "needs-human", label: "Needs human" });
+  if (t.outcome && t.outcome !== "—")
+    derived.push({ type: "outcome", label: "Outcome logged", detail: t.outcome });
+
+  const merged = [...derived];
+  for (const e of t.timeline ?? []) {
+    const idx = merged.findIndex((x) => x.type === e.type && !x.at);
+    if (idx >= 0 && e.type !== "callback-scheduled") merged[idx] = e;
+    else if (
+      !merged.some((x) => x.type === e.type && (x.detail ?? "") === (e.detail ?? ""))
+    )
+      merged.push(e);
+  }
+  const rank = (e: TicketEvent) => {
+    const i = TIMELINE_ORDER.indexOf(e.type);
+    return i < 0 ? TIMELINE_ORDER.length : i;
+  };
+  return merged
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => {
+      const at = a.e.at ?? "";
+      const bt = b.e.at ?? "";
+      if (at && bt && at !== bt) return at < bt ? -1 : 1;
+      if (rank(a.e) !== rank(b.e)) return rank(a.e) - rank(b.e);
+      return a.i - b.i;
+    })
+    .map(({ e }) => e);
+}
+
+/* Phase 7: one-line timeline summary for the CSV export. */
+export function formatTimeline(t: SavedTicket): string {
+  return deriveTimeline(t)
+    .map(
+      (e) =>
+        `${e.label}${e.detail ? ` — ${e.detail}` : ""}${e.at ? ` (${fmtTicketTime(e.at)})` : ""}`,
+    )
+    .join(" | ");
+}
 
 /* Same buckets as Phases 2–3 (moved here so the dashboard can share
    them): Scheduled covers the live "Callback logged" status too. */
@@ -114,6 +248,11 @@ export function ticketMatches(t: SavedTicket, query: string): boolean {
     t.slot,
     t.callback,
     t.callbackAt ?? "",
+    /* Phase 7: purpose, case reference, needs-human flag, timeline. */
+    t.callbackPurpose ?? "",
+    t.caseReference ?? "",
+    t.needsHuman ? "needs human" : "",
+    ...deriveTimeline(t).flatMap((e) => [e.label, e.detail ?? ""]),
     t.assignee ?? "",
     t.createdAt ?? "",
     t.preferred,
@@ -158,6 +297,12 @@ const EXPORT_COLUMNS = [
   "Slot booked",
   "Outcome",
   "Callback time",
+  /* Phase 7: callback purpose, case reference, needs-human flag,
+     and the timeline summary. */
+  "Callback purpose",
+  "Case reference",
+  "Needs human",
+  "Timeline",
   "Assigned to",
   "Notes",
   "Filed at",
@@ -194,7 +339,11 @@ export function ticketsToCsv(list: SavedTicket[]): string {
       t.status,
       t.slot,
       t.outcome,
-      t.callbackAt ?? "",
+      torontoTime(t.callbackAt),
+      t.callbackPurpose ?? "",
+      t.caseReference ?? "",
+      t.needsHuman ? "Yes" : "",
+      formatTimeline(t),
       t.assignee ?? "Unassigned",
       (t.notes ?? [])
         .map((n) => `${n.text} (${fmtTicketTime(n.at)})`)
@@ -224,6 +373,21 @@ export function ticketsToJson(list: SavedTicket[]): string {
     slot: t.slot,
     outcome: t.outcome,
     callbackTime: t.callbackAt ?? null,
+    /* Phase 7: the timezone the callback time is stated in, the
+       purpose, Maya's case reference, the needs-human flag, when the
+       simulated callback completed, and the event timeline. Absent
+       values follow the blank/null convention (Phase 6 talk time). */
+    callbackTimezone: t.callbackAt ? "Toronto time" : null,
+    callbackPurpose: t.callbackPurpose ?? null,
+    caseReference: t.caseReference ?? null,
+    needsHuman: t.needsHuman ?? false,
+    callbackCompletedAt: t.callbackCompletedAt ?? null,
+    timeline: deriveTimeline(t).map((e) => ({
+      type: e.type,
+      label: e.label,
+      detail: e.detail ?? null,
+      at: e.at ?? null,
+    })),
     assignee: t.assignee ?? null,
     notes: (t.notes ?? []).map((n) => ({ text: n.text, at: n.at })),
     filedAt: t.createdAt ?? null,
@@ -498,12 +662,16 @@ export function Dashboard({
   profile,
   onProfileSave,
   onSelectTicket,
+  onSimulateCallback,
   searchResetKey,
 }: {
   tickets: SavedTicket[];
   profile: BusinessProfile;
   onProfileSave: (p: BusinessProfile) => void;
   onSelectTicket: (id: string) => void;
+  /* Phase 7: run the simulated outbound callback for a Scheduled
+     ticket straight from its history row. */
+  onSimulateCallback?: (id: string) => void;
   /* Phase 5: increments when "Clear saved tickets" runs — the
      dashboard search clears with the tickets, so a stale query never
      filters an empty list. */
@@ -649,7 +817,7 @@ export function Dashboard({
       ) : (
         <ul className="history-list">
           {history.map((t) => (
-            <li key={t.id}>
+            <li key={t.id} className="history-row">
               <button
                 type="button"
                 className="history-item"
@@ -669,9 +837,35 @@ export function Dashboard({
                       : ""}{" "}
                     · {fmtTicketTime(t.createdAt)}
                   </small>
+                  {/* Phase 7: the callback time (Toronto time) and
+                      purpose on the row itself, not detail-only. */}
+                  {t.callbackAt ? (
+                    <small className="row-callback">
+                      Callback: {torontoTime(t.callbackAt)}
+                      {t.callbackPurpose ? ` · Purpose: ${t.callbackPurpose}` : ""}
+                      {t.needsHuman ? " · Needs human" : ""}
+                    </small>
+                  ) : t.needsHuman ? (
+                    <small className="row-callback">Needs human</small>
+                  ) : null}
                 </span>
                 <span className="ticket-status">{t.status}</span>
               </button>
+              {/* Phase 7: the simulated outbound callback, from the
+                  dashboard. Only a Scheduled ticket with an agreed
+                  callback time offers it — never a cancelled one. */}
+              {onSimulateCallback &&
+              t.callbackAt &&
+              ticketBucket(t.status) === "Scheduled" ? (
+                <button
+                  type="button"
+                  className="ctl simulate-callback-btn"
+                  onClick={() => onSimulateCallback(t.id)}
+                  aria-label={`Simulate callback call for ticket ${t.id}`}
+                >
+                  Simulate callback call
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>

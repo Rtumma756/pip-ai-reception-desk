@@ -31,13 +31,13 @@ const STATES = [
   },
   {
     name: "Curious",
-    when: "Finding the right slot",
-    line: "What time works best for you this week — morning or afternoon?",
+    when: "An unclear reference",
+    line: "I heard either 1042 or 1043. Could you read the last digit again?",
   },
   {
     name: "Calm",
-    when: "Confirming the details",
-    line: "Let me confirm that for you — Thursday at 10:30 a.m.",
+    when: "A frustrated caller",
+    line: "I can hear how frustrating this has been. Would you like me to get someone on the line?",
   },
   {
     name: "Reassuring",

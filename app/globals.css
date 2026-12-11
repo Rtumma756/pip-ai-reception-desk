@@ -751,3 +751,61 @@ button { font: inherit; cursor: pointer; }
 }
 .tour-skip { color: var(--muted); }
 .tour-fineprint { color: var(--muted-2); font-size: 12px; line-height: 1.55; margin: 18px 0 0; }
+
+/* ---------- Phase 7: callback scene, timeline, purpose, flags ----------
+   Same navy/teal system; P5 rows carry the callback on the row, P6
+   detail gets the timeline as a labelled event list. 390px: rows and
+   the scene card stack, nothing clips. */
+.callback-scene {
+  margin-top: 20px; background: var(--navy-800); border: 1px solid var(--teal-dim);
+  border-radius: var(--radius); padding: 24px;
+}
+.callback-scene-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap;
+}
+.callback-scene-head h3 { margin: 0 0 8px; font-size: 24px; letter-spacing: -0.01em; }
+.callback-scene-head .eyebrow { margin-bottom: 8px; }
+.callback-card {
+  background: var(--navy-900); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); padding: 6px 16px; margin: 16px 0 4px;
+}
+.callback-card .ticket-row:first-child { border-top: none; }
+.callback-purpose { margin-bottom: 12px; max-width: 520px; }
+.simulate-callback-btn { margin: 4px 10px 12px 0; }
+.handoff-btn { margin-bottom: 16px; }
+.needs-human-flag {
+  background: rgba(253, 164, 175, 0.14); color: #fda4af;
+  font-size: 12px; font-weight: 800; padding: 5px 10px; border-radius: 999px;
+}
+.row-callback {
+  display: block; color: var(--teal); font-size: 12px; font-weight: 600;
+  line-height: 1.45; margin-top: 2px; overflow-wrap: anywhere;
+}
+.history-row { display: flex; gap: 10px; align-items: stretch; }
+.history-row .history-item { flex: 1 1 auto; min-width: 0; }
+.history-row .simulate-callback-btn { margin: 0; flex: none; align-self: center; }
+.ticket-timeline { margin-top: 20px; }
+.ticket-timeline h5 {
+  margin: 0 0 10px; font-size: 14px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.08em;
+}
+.timeline-list { list-style: none; margin: 0; padding: 0; }
+.timeline-item {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px;
+}
+.timeline-dot {
+  width: 10px; height: 10px; border-radius: 50%; background: var(--teal);
+  flex: none; margin-top: 5px;
+}
+.timeline-main { flex: 1 1 auto; min-width: 0; }
+.timeline-main b { display: block; font-weight: 700; }
+.timeline-main small { color: var(--muted); line-height: 1.45; display: block; overflow-wrap: anywhere; }
+.timeline-at { color: var(--muted); font-size: 12px; white-space: nowrap; padding-top: 2px; }
+@media (max-width: 720px) {
+  .callback-scene { padding: 16px; }
+  .history-row { flex-direction: column; }
+  .history-row .simulate-callback-btn { align-self: flex-start; }
+  .ticket-item { grid-template-columns: auto 1fr auto; }
+}

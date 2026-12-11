@@ -95,9 +95,66 @@ const contentTokens = (s: string): string[] =>
    intent), then a token-overlap score — a choice needs at least two
    shared content words and a score of 0.4, so "Thursday" alone (one
    word, ambiguous between morning and afternoon) never picks a slot. */
+const DIGIT_WORDS: Record<string, string> = {
+  zero: "0", oh: "0", one: "1", two: "2", three: "3", four: "4",
+  five: "5", six: "6", seven: "7", eight: "8", nine: "9",
+};
+
+/* Phase 7: Maya's case-reference beat. The caller confirms the last
+   digit of 1042 / 1043 — by digit ("2", "1042"), by word ("two",
+   "one zero four two"), or by ending ("it ends in three"). Hearing
+   BOTH candidates, or neither, is a no-match: the matcher never
+   guesses a reference. Returns undefined when these choices are not
+   reference choices (the caller then runs the normal rules). */
+function matchCaseReference(spoken: string, choices: Choice[]): Choice | null | undefined {
+  const refChoices = choices.filter((c) => c.caseRef);
+  if (refChoices.length === 0) return undefined;
+  const tokens = normSpeech(spoken).split(" ").filter(Boolean);
+  const digits = tokens.map((t) => DIGIT_WORDS[t] ?? t).join("");
+  const mentioned = refChoices.filter((c) => {
+    const ref = c.caseRef as string;
+    const last = ref.slice(-1);
+    if (digits.includes(ref)) return true;
+    /* Suffix spoken as digits/words: "four two", "0 4 2", "ends in 2". */
+    if (digits.length >= 2 && ref.endsWith(digits.slice(-2)) && digits.slice(-1) === last && /42|43|042|043/.test(digits)) return true;
+    if (new RegExp(`\\b(ends in|last digit( is)?|digit is) ${last}\\b`).test(` ${tokens.map((t) => DIGIT_WORDS[t] ?? t).join(" ")} `)) return true;
+    /* Bare last digit/word as the whole answer: "two", "3". */
+    if (tokens.length === 1 && (DIGIT_WORDS[tokens[0]] ?? tokens[0]) === last) return true;
+    return false;
+  });
+  return mentioned.length === 1 ? mentioned[0] : null;
+}
+
 export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice | null {
   const n = ` ${normSpeech(spoken)} `;
   if (!n.trim()) return null;
+  /* Phase 7 tagged choices (case reference, human handoff, callback
+     scene) match on their own rules first — before the slot rules,
+     where a bare "two" would otherwise read as the 2:00 p.m. slot. */
+  const refMatch = matchCaseReference(spoken, choices);
+  if (refMatch !== undefined) return refMatch;
+  const byTag = (tag: string) => choices.find((c) => c.tag === tag) ?? null;
+  if (byTag("handoff-decline") || byTag("handoff-accept")) {
+    if (/\b(no|nope|keep going|continue|stay|carry on)\b/.test(n))
+      return byTag("handoff-decline");
+    if (/\b(person|human|someone|yes|yeah|sure|please)\b/.test(n))
+      return byTag("handoff-accept");
+    return null;
+  }
+  if (
+    byTag("callback-confirm") || byTag("callback-change") ||
+    byTag("callback-book") || byTag("callback-help")
+  ) {
+    if (/\b(different|change|another time|reschedule)\b/.test(n) || /^\s*no\b/.test(n))
+      return byTag("callback-change") ?? byTag("callback-help");
+    if (/\b(help|person|human|someone|something else)\b/.test(n))
+      return byTag("callback-help") ?? byTag("callback-change");
+    if (/\b(book|thursday|ten thirty|10:?\s*30)\b/.test(n))
+      return byTag("callback-book") ?? byTag("callback-confirm");
+    if (/\b(yes|yeah|yep|sure|works|confirm|still|perfect|ok|okay)\b/.test(n))
+      return byTag("callback-confirm") ?? byTag("callback-book");
+    return null;
+  }
   const bySlot = (id: NonNullable<Choice["slotId"]>) =>
     choices.find((c) => c.slotId === id) ?? null;
   const byAction = (a: Exclude<Choice["action"], undefined>) =>

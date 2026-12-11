@@ -6,15 +6,38 @@ import {
   Dashboard,
   DEFAULT_PROFILE,
   TicketActions,
+  appendTimeline,
   loadProfile,
   saveProfile,
   ticketBucket,
   ticketMatches,
   ticketsToCsv,
   ticketsToJson,
+  torontoTime,
   type BusinessProfile,
   type SavedTicket,
+  type TicketEvent,
 } from "./business";
+import {
+  CallbackScene,
+  CallbackScheduler,
+  TicketTimeline,
+  applyCallbackAbandon,
+  applyCallbackResult,
+  callbackIntroFor,
+  callbackSlots,
+  canSimulateCallback,
+  defaultPurposeFor,
+  type CallbackResultKind,
+  type CallbackSlot,
+} from "./callback";
+import {
+  TicketPanel,
+  TranscriptTurn,
+  VoicePicker,
+  Waveform,
+  type VoiceId,
+} from "./panels";
 import { ShareDemoButton } from "./share";
 import {
   fmtTalkSecs,
@@ -27,26 +50,11 @@ import {
 } from "./voice";
 
 /* Interactive demo — SIMULATED incoming calls. No real calls, no mic
-   unless the caller taps it: PIP's lines are spoken from pre-recorded
-   neural-voice audio files (Kokoro-82M, generated offline — free,
-   Apache-2.0, no keys, no runtime model download; each line is a small
-   MP3 fetched on demand). If a recording can't play, the browser's
-   built-in text-to-speech (window.speechSynthesis — free, no keys) reads
-   the line instead, and if that fails too the demo still works with text
-   + waveform only. The waveform is a visual of the spoken reply, never
-   microphone input. Phase 3 adds OPTIONAL caller voice input: the mic
-   button (tap-to-speak) uses the browser's built-in SpeechRecognition
-   (free, on-device where the browser provides it, no keys, no audio
-   leaves the demo except to the browser's own recogniser) to map what
-   the caller says onto the reply chips — it never sends audio anywhere
-   else, and tapping a reply always works instead. Maya Patel, Jordan Lee
-   and Sam Rivera are synthetic demo data.
-   See docs/VOICE-SMOOTHING.md for the voice comparison that picked this
-   design, docs/PHASE2.md for the Phase 2 scenarios + Tickets inbox, and
-   docs/PHASE3.md for voice input + callback scheduling. Phase 6
-   (docs/PHASE6.md) splits the recognition lifecycle, matcher and
-   diagnostics into app/voice.tsx and captures every spoken utterance
-   with its talk duration. */
+   unless the caller taps it. PIP's lines are pre-recorded Kokoro-82M
+   audio (offline, free, no keys); browser TTS is the load-failure
+   fallback, then text + waveform. Caller voice input maps speech onto
+   the reply chips (app/voice.tsx). Maya Patel, Jordan Lee and Sam
+   Rivera are synthetic demo data. See docs/PHASE2.md–PHASE7.md. */
 
 const STATE_NAMES = ["Warm", "Empathetic", "Curious", "Calm", "Reassuring", "Delighted"] as const;
 
@@ -65,10 +73,24 @@ type Action = "reschedule" | "cancel" | null;
 
 type Ctx = { slot: Slot; action: Action };
 
-export type Choice = { label: string; reply: string; slotId?: Slot["id"]; action?: Exclude<Action, null> };
+export type Choice = {
+  label: string;
+  reply: string;
+  slotId?: Slot["id"];
+  action?: Exclude<Action, null>;
+  /* Phase 7: Maya's confirmed case reference, on the reference chips. */
+  caseRef?: string;
+  /* Phase 7: tagged choices (handoff offer, callback scene) the
+     matcher handles on their own rules — see app/voice.tsx. */
+  tag?: string;
+};
 
 type Beat = {
   flow: number; // index into the six-step flow strip
+  /* Phase 7: index into STATE_NAMES when it differs from the beat
+     index (Maya has seven beats; her reference beat is Curious and
+     the existing beats keep their moods). Defaults to the beat. */
+  mood?: number;
   pip: (ctx: Ctx) => string;
   maya: (ctx: Ctx) => Choice[];
 };
@@ -93,7 +115,21 @@ const MAYA_BEATS: Beat[] = [
     ],
   },
   {
+    /* Phase 7 (audit item 5): the depicted Curious beat — confirm the
+       case reference, disambiguate the last digit. The matcher accepts
+       spoken digits/words and never guesses (app/voice.tsx). */
+    flow: 1,
+    mood: 2,
+    pip: () =>
+      "Thanks, Maya — can I confirm your case reference? I heard 1042 or 1043. Could you read the last digit again?",
+    maya: () => [
+      { label: "It ends in 2 — 1042", reply: "It ends in two — 1042.", caseRef: "1042" },
+      { label: "It ends in 3 — 1043", reply: "It ends in three — 1043.", caseRef: "1043" },
+    ],
+  },
+  {
     flow: 2,
+    mood: 2,
     pip: () => "Thanks, Maya. What time works best for you this week — morning or afternoon?",
     maya: () => [
       { label: "Thursday morning works", reply: "Thursday morning works for me.", slotId: "thu-am" },
@@ -103,6 +139,7 @@ const MAYA_BEATS: Beat[] = [
   },
   {
     flow: 3,
+    mood: 3,
     pip: (ctx) => `Let me confirm that for you — ${ctx.slot.label} — does that work?`,
     maya: () => [
       { label: "Yes, that's perfect", reply: "Yes, that's perfect." },
@@ -111,6 +148,7 @@ const MAYA_BEATS: Beat[] = [
   },
   {
     flow: 4,
+    mood: 4,
     pip: (ctx) =>
       `You're all set. I'll send a confirmation and a reminder the day before your ${ctx.slot.day} appointment.`,
     maya: () => [
@@ -120,6 +158,7 @@ const MAYA_BEATS: Beat[] = [
   },
   {
     flow: 5,
+    mood: 5,
     pip: (ctx) => `Wonderful — see you ${ctx.slot.day}!`,
     maya: () => [],
   },
@@ -293,18 +332,6 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
-/* PIP's voice — three pre-recorded Kokoro-82M voice packs (see
-   docs/VOICE-SMOOTHING.md for the comparison that picked them). The picker
-   switches packs; the browser-voice fallback below matches the same
-   accent (en-US / en-GB) and pace. */
-type VoiceId = "warm-us" | "warm-uk" | "calm";
-
-const VOICE_CHOICES: { id: VoiceId; label: string; hint: string }[] = [
-  { id: "warm-us", label: "Warm US", hint: "Warm American voice" },
-  { id: "warm-uk", label: "Warm UK", hint: "Warm British voice" },
-  { id: "calm", label: "Calm", hint: "Soft, unhurried voice" },
-];
-
 /* Which recording plays for a beat. Maya keeps the Phase 1 files (b0–b5).
    Scenario A uses a0/a1/a2 + slot variants; Scenario B uses r1/r2 + slot
    and cancel variants. Beat 0 is the same greeting in every scenario, so
@@ -327,30 +354,17 @@ const lineIdFor = (scenarioId: ScenarioId, beat: number, slot: Slot, action: Act
     if (beat === 4) return action === "cancel" ? "r4-cancel" : `r4-${day}`;
     return action === "cancel" ? "r5-cancel" : `r5-${day}`;
   }
+  /* Maya: seven beats since Phase 7 — beat 2 is the case-reference
+     (Curious) line; the Phase 1 recordings shift by one after it. */
   if (beat === 0) return "b0";
   if (beat === 1) return "b1";
-  if (beat === 2) return "b2";
-  if (beat === 3) return `b3-${slot.id}`;
-  return beat === 4 ? `b4-${day}` : `b5-${day}`;
+  if (beat === 2) return "b-ref";
+  if (beat === 3) return "b2";
+  if (beat === 4) return `b3-${slot.id}`;
+  return beat === 5 ? `b4-${day}` : `b5-${day}`;
 };
 
-/* ---------- Phase 3: caller voice input ----------
-   Speech recognition maps the caller's spoken words onto the reply-chip
-   options — it never invents an answer. If nothing matches, the heard
-   text is shown and the caller retries or taps a chip; a wrong guess
-   would book the wrong slot, so no-match is always safer than a guess.
-
-   iOS Safari rules (see ~/AGENTS.md, Dec 1 voice findings — they govern
-   every voice build): iOS ignores `continuous` and only allows
-   recognition.start() from a user gesture, so iOS is push-to-talk (one
-   tap = one utterance, results accumulate); a timer auto-restart is
-   refused with `not-allowed` and must NEVER be reported as a blocked
-   mic. Desktop keeps continuous + auto-restart. The mic is primed with
-   getUserMedia before start() (iOS 18 grant-abort), and a 15 s watchdog
-   covers the silent hang after audio playback (WebKit bug 321436):
-   recognition that hears nothing for 15 s is aborted with a plain
-   timeout message, never a silent stuck button. The button is never
-   silently reset — its label always says what it will do next. */
+/* Caller voice input + iOS rules live in app/voice.tsx (Phase 6 split). */
 
 declare global {
   interface Window {
@@ -364,81 +378,6 @@ declare global {
     __pipTickets?: () => SavedTicket[];
   }
 }
-
-/* ---------- Phase 3: callback scheduling ----------
-   Today / tomorrow slots, generated from the real clock so the labels
-   are always true dates (never a hard-coded weekday). Past slots for
-   today are dropped; tomorrow's three always remain, so there is always
-   something to pick. A scheduled ticket keeps its booked slot and moves
-   to the Scheduled bucket. */
-type CallbackSlot = { id: string; label: string };
-
-function callbackSlots(now = new Date()): CallbackSlot[] {
-  const dayFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
-  const timeFmt = (h: number) =>
-    new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(
-      new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, 0),
-    );
-  const hours: { h: number; part: string }[] = [
-    { h: 10, part: "morning" },
-    { h: 14, part: "afternoon" },
-    { h: 16, part: "afternoon" },
-  ];
-  const out: CallbackSlot[] = [];
-  for (const offset of [0, 1]) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, 0, 0, 0);
-    const dayLabel = offset === 0 ? "Today" : "Tomorrow";
-    for (const { h, part } of hours) {
-      const at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, 0, 0);
-      if (at.getTime() <= now.getTime() + 30 * 60 * 1000) continue; // past / too soon
-      out.push({
-        id: `${offset === 0 ? "today" : "tomorrow"}-${h}`,
-        label: `${dayLabel} · ${dayFmt.format(at)} · ${timeFmt(h)} (${part})`,
-      });
-    }
-  }
-  return out;
-}
-
-/* Voice picker — P8 mode control: names the selected voice, thumb-reach
-   chips, same navy/teal treatment as the states strip. */
-function VoicePicker({
-  voiceId,
-  onChange,
-  centered,
-}: {
-  voiceId: VoiceId;
-  onChange: (id: VoiceId) => void;
-  centered?: boolean;
-}) {
-  return (
-    <div
-      className={`voice-picker${centered ? " center" : ""}`}
-      role="group"
-      aria-label="Choose PIP's voice"
-    >
-      <span className="voice-picker-label">PIP&rsquo;s voice</span>
-      {VOICE_CHOICES.map((v) => (
-        <button
-          key={v.id}
-          type="button"
-          className="voice-chip"
-          aria-pressed={voiceId === v.id}
-          title={v.hint}
-          onClick={() => onChange(v.id)}
-        >
-          {v.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/* Fixed bar heights for the waveform — a visual of PIP's spoken reply. */
-const BARS = [
-  0.5, 0.9, 0.35, 1, 0.6, 0.8, 0.4, 0.95, 0.55, 0.75, 0.3, 1, 0.65, 0.85, 0.45, 0.7, 0.95,
-  0.5, 0.8, 0.35, 0.9, 0.6, 1, 0.4,
-];
 
 /* Phase 6: a caller turn captured by voice keeps the raw heard words
    (`heard`), the chip they matched to (`matchedLabel`), the talk
@@ -481,18 +420,22 @@ function ticketRowsFor(
   preferred: string | null,
 ): TicketRows {
   const isCancel = sc.id === "reschedule" && action === "cancel";
+  /* Phase 7: Maya has seven beats (the case-reference beat), the
+     others six — thresholds are relative to the final beat, so the
+     values at each stage are the Phase 1 values, unchanged. */
+  const final = sc.beats.length - 1;
   const status =
     beat === 0
       ? "Call in progress"
       : beat === 1
         ? "Call in progress — intake"
-        : beat === 2
+        : beat < final - 2
           ? "Open — ticket created"
-          : beat === 3
+          : beat === final - 2
             ? isCancel
               ? "Open — cancel requested"
               : "Scheduled"
-            : beat === 4
+            : beat === final - 1
               ? "Callback logged"
               : isCancel
                 ? "Cancelled"
@@ -508,13 +451,13 @@ function ticketRowsFor(
             : "Change appointment (reschedule or cancel)"
         : "Rebook missed appointment";
   const slotText =
-    beat < 3
+    beat < final - 2
       ? "—"
       : isCancel
         ? `Cancelled (was ${EXISTING_APPT})`
         : slot.label;
   const callback =
-    beat < 4
+    beat < final - 1
       ? "—"
       : isCancel
         ? "Cancellation confirmation sent"
@@ -522,7 +465,7 @@ function ticketRowsFor(
           ? "Confirmation sent · Reminder day before · New-patient forms ready on arrival"
           : "Confirmation sent · Reminder day before";
   const outcome =
-    beat < 5
+    beat < final
       ? "—"
       : isCancel
         ? "Cancelled — confirmation sent"
@@ -609,156 +552,21 @@ function allocTicketNumber(): number {
   return next;
 }
 
-/* Live ticket panel — shows the current call's ticket. Shared by the live
-   call view and the declined-call (message taken) view. */
-function TicketPanel({
-  id,
-  rows,
-  assignee,
-  hint,
-  talkSecs,
-}: {
-  id: string;
-  rows: TicketRows;
-  /* Phase 4: who owns this ticket, when the filed record has one. */
-  assignee?: string | null;
-  /* Phase 5: a visible note when the filed record was changed from the
-     inbox while this call is still live (see liveStatusHint below). */
-  hint?: string | null;
-  /* Phase 6: total caller talk time for this ticket, when anything was
-     captured (undefined = no voice turns, so no "0:00" noise). */
-  talkSecs?: number;
-}) {
-  return (
-    <aside className="ticket-panel" aria-label={`Ticket ${id}`}>
-      <div className="ticket-head">
-        <strong>Ticket {id}</strong>
-        <span className="ticket-status">{rows.status}</span>
-      </div>
-      <dl>
-        <div className="ticket-row">
-          <dt>Caller</dt>
-          <dd>{rows.caller}</dd>
-        </div>
-        <div className="ticket-row">
-          <dt>Need</dt>
-          <dd>{rows.need}</dd>
-        </div>
-        <div className="ticket-row">
-          <dt>Preferred time</dt>
-          <dd>{rows.preferred}</dd>
-        </div>
-        <div className="ticket-row">
-          <dt>Slot booked</dt>
-          <dd>{rows.slot}</dd>
-        </div>
-        <div className="ticket-row">
-          <dt>Callback</dt>
-          <dd>{rows.callback}</dd>
-        </div>
-        {"callbackAt" in rows && (rows as SavedTicket).callbackAt ? (
-          <div className="ticket-row">
-            <dt>Callback at</dt>
-            <dd>{(rows as SavedTicket).callbackAt}</dd>
-          </div>
-        ) : null}
-        <div className="ticket-row">
-          <dt>Outcome</dt>
-          <dd>{rows.outcome}</dd>
-        </div>
-        {talkSecs !== undefined ? (
-          <div className="ticket-row">
-            <dt>Caller talk time</dt>
-            <dd>{fmtTalkSecs(talkSecs)}</dd>
-          </div>
-        ) : null}
-        {assignee ? (
-          <div className="ticket-row">
-            <dt>Assigned to</dt>
-            <dd>{assignee}</dd>
-          </div>
-        ) : null}
-      </dl>
-      <p className="ticket-note">
-        Intake, schedule, callback and outcome — all filed on the same ticket. Nothing
-        falls through the cracks.
-      </p>
-      {hint ? (
-        <p className="ticket-hint" role="status">
-          {hint}
-        </p>
-      ) : null}
-    </aside>
-  );
-}
-
-/* Phase 6: one transcript line. A voice-captured caller turn shows
-   what was heard vs. what PIP understood, plus its talk duration — so
-   the raw words are never lost behind the matched chip. A not-matched
-   turn shows the heard words themselves, marked as not matched. */
-function TranscriptTurn({ turn }: { turn: Turn }) {
-  const voiceNote =
-    turn.heard === undefined ? null : turn.matched ? (
-      <>
-        You said: &ldquo;{turn.heard}&rdquo; · matched &ldquo;{turn.matchedLabel}&rdquo; ·{" "}
-        {fmtTalkSecs(turn.talkSecs ?? 0)}
-      </>
-    ) : (
-      <>
-        Not matched — tap a reply · {fmtTalkSecs(turn.talkSecs ?? 0)}
-        {turn.capped ? " · stopped at 60 seconds" : ""}
-      </>
-    );
-  return (
-    <p className={turn.who === "PIP" ? "t-pip" : "t-maya"}>
-      <b>{turn.who}:</b> {turn.text}
-      {voiceNote ? <span className="turn-voice">{voiceNote}</span> : null}
-    </p>
-  );
-}
-
-/* Phase 3: callback scheduler — pick a today/tomorrow slot for a
-   ticket (after a call ends, or from the inbox detail view). The ticket
-   moves to Scheduled with the callback time shown on it and in the
-   inbox; the Scheduled filter lists it. Persisted in the same
-   localStorage store as the inbox. */
-function CallbackScheduler({
-  ticketId,
-  onScheduled,
-  scheduledLabel,
-}: {
-  ticketId: string;
-  onScheduled: (ticketId: string, slot: CallbackSlot) => void;
-  scheduledLabel?: string | null;
-}) {
-  const slots = callbackSlots();
-  return (
-    <div className="callback-scheduler" aria-label={`Schedule a callback for ticket ${ticketId}`}>
-      <p className="callback-label">Schedule a callback</p>
-      {scheduledLabel ? (
-        <p className="callback-done" role="status">
-          Callback scheduled — {scheduledLabel}
-        </p>
-      ) : null}
-      <div className="callback-slots" role="group" aria-label="Choose a callback time">
-        {slots.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            className="chip callback-chip"
-            aria-pressed={scheduledLabel === s.label}
-            onClick={() => onScheduled(ticketId, s)}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
-      <p className="callback-note">
-        The ticket moves to Scheduled and shows the callback time in the inbox.
-      </p>
-    </div>
-  );
-}
+/* ---------- Phase 7: human handoff (audit item 7, the Calm beat) ----
+   "Speak to a person" during intake runs PIP's Calm line — the exact
+   depicted words — and choosing it runs a simulated handoff: the
+   ticket is flagged "Needs human", the outcome is recorded, and it
+   stays assignable/actionable from the inbox. No real person is
+   connected, and the UI says so. Declining continues intake at the
+   same beat. */
+const HANDOFF_OFFER =
+  "I can hear how frustrating this has been. Would you like me to get someone on the line?";
+const HANDOFF_DONE =
+  "Of course — I'll get someone on the line for you now. I've flagged your ticket so the team can pick it up right away.";
+const HANDOFF_CHOICES: Choice[] = [
+  { label: "Yes, get someone on the line", reply: "Yes, please get someone on the line.", tag: "handoff-accept" },
+  { label: "No, let's keep going", reply: "No, let's keep going.", tag: "handoff-decline" },
+];
 
 export default function DemoCall({
   onStateChange,
@@ -778,6 +586,15 @@ export default function DemoCall({
   const [slot, setSlot] = useState<Slot>(SLOTS[0]);
   const [action, setAction] = useState<Action>(null);
   const [preferred, setPreferred] = useState<string | null>(null);
+  /* Phase 7: Maya's confirmed case reference, once she confirms it. */
+  const [caseReference, setCaseReference] = useState<string | null>(null);
+  /* Phase 7: human handoff — null (intake), "offer" (Calm line shown,
+     awaiting the caller's choice), "done" (simulated handoff run). */
+  const [handoff, setHandoff] = useState<null | "offer" | "done">(null);
+  /* Phase 7: the ticket whose simulated callback scene is open, and a
+     launch counter so re-launching remounts the scene fresh. */
+  const [callbackSceneId, setCallbackSceneId] = useState<string | null>(null);
+  const [callbackSceneKey, setCallbackSceneKey] = useState(0);
   const [transcript, setTranscript] = useState<Turn[]>([]);
   const [speaking, setSpeaking] = useState(false);
   const [voiceOn, setVoiceOn] = useState(true);
@@ -796,7 +613,8 @@ export default function DemoCall({
      options ref and always sees the current call state). */
   const voice = useVoiceCapture({
     onFinal: (f) => handleVoiceFinal(f),
-    canRestart: () => started && beat < 5,
+    canRestart: () =>
+      started && handoff !== "done" && (handoff === "offer" || beat < scenario.beats.length - 1),
     lang: voiceId === "warm-uk" ? "en-GB" : "en-US",
   });
   /* ---------- Phase 3: callback scheduling state ---------- */
@@ -852,7 +670,17 @@ export default function DemoCall({
   const audioGenRef = useRef(0);
 
   const ctx: Ctx = { slot, action };
-  const pipLine = started ? scenario.beats[beat].pip(ctx) : "";
+  /* Phase 7: Maya has seven beats; the final beat differs per scenario. */
+  const finalBeat = scenario.beats.length - 1;
+  const moodIndex =
+    handoff !== null ? 3 : (scenario.beats[beat].mood ?? beat);
+  const pipLine = !started
+    ? ""
+    : handoff === "offer"
+      ? HANDOFF_OFFER
+      : handoff === "done"
+        ? HANDOFF_DONE
+        : scenario.beats[beat].pip(ctx);
 
   /* Load the inbox once (browser storage only), deferred a microtask
      so the set is a callback, not a synchronous setState in the effect
@@ -893,10 +721,13 @@ export default function DemoCall({
        itself is never claimed as heard; see docs/PHASE3.md). */
     // eslint-disable-next-line react-hooks/immutability
     window.__pipMatchSpeech = (spoken: string) => {
-      const m = matchSpeechToChoice(spoken, scenario.beats[beat].maya(ctx));
+      const m = matchSpeechToChoice(
+        spoken,
+        handoff === "offer" ? HANDOFF_CHOICES : scenario.beats[beat].maya(ctx),
+      );
       return m ? m.label : null;
     };
-  }, [scenario, beat, ctx]);
+  }, [scenario, beat, ctx, handoff]);
 
   /* ---------- Phase 4: export test hooks ----------
      Read-only views of the ticket list for headless probing: the same
@@ -916,15 +747,28 @@ export default function DemoCall({
      an Open (message-taken) ticket, or any ticket from its inbox detail
      view. Cancelled tickets never offer scheduling (no scheduler is
      rendered for them). */
-  const scheduleCallback = (id: string, slot: CallbackSlot) => {
+  const scheduleCallback = (id: string, slot: CallbackSlot, purpose: string) => {
     const list = loadTickets();
     const idx = list.findIndex((t) => t.id === id);
     if (idx < 0) return;
+    /* Cancelled is terminal — refuse even if invoked from anywhere. */
+    if (ticketBucket(list[idx].status) === "Cancelled") return;
     const updated: SavedTicket = {
       ...list[idx],
       status: "Scheduled",
-      callback: `Callback scheduled — ${slot.label}`,
+      callback: `Callback scheduled — ${torontoTime(slot.label)}`,
       callbackAt: slot.label,
+      /* Phase 7: the purpose, captured at scheduling (editable,
+         per-scenario default), and the timeline event. */
+      callbackPurpose: purpose,
+      timeline: appendTimeline(list[idx].timeline, [
+        {
+          type: "callback-scheduled",
+          label: "Callback scheduled",
+          detail: `${torontoTime(slot.label)} · Purpose: ${purpose}`,
+          at: new Date().toISOString(),
+        },
+      ]),
     };
     list[idx] = updated;
     try {
@@ -966,7 +810,8 @@ export default function DemoCall({
       appendCallerUtterance(f.text, f.talkSecs, true);
       return;
     }
-    const choices = scenario.beats[beat].maya(ctx);
+    const choices =
+      handoff === "offer" ? HANDOFF_CHOICES : scenario.beats[beat].maya(ctx);
     const match = matchSpeechToChoice(f.text, choices);
     if (match) {
       voice.logDiag("match", `${f.text} -> ${match.label}`);
@@ -993,7 +838,7 @@ export default function DemoCall({
      read the same record. Assigning to "Unassigned" clears the field. */
   const updateTicketFields = (
     id: string,
-    patch: Partial<Pick<SavedTicket, "assignee" | "status" | "notes">>,
+    patch: Partial<Pick<SavedTicket, "assignee" | "status" | "notes" | "needsHuman">>,
   ) => {
     const list = loadTickets();
     const idx = list.findIndex((t) => t.id === id);
@@ -1016,7 +861,9 @@ export default function DemoCall({
   };
 
   const resolveTicket = (id: string) => {
-    updateTicketFields(id, { status: "Resolved" });
+    /* Phase 7: resolving clears the needs-human flag — the timeline
+       keeps the record that it was flagged. */
+    updateTicketFields(id, { status: "Resolved", needsHuman: false });
   };
 
   const addTicketNote = (id: string, text: string) => {
@@ -1036,9 +883,9 @@ export default function DemoCall({
 
   /* Drive the hero mascot pill, the states strip and the flow strip live. */
   useEffect(() => {
-    onStateChange(beat);
+    onStateChange(moodIndex);
     onFlowStep(scenario.beats[beat].flow);
-  }, [beat, onStateChange, onFlowStep, scenario]);
+  }, [beat, moodIndex, onStateChange, onFlowStep, scenario]);
 
   /* Browser voices load ASYNCHRONOUSLY in Chrome: getVoices() returns []
      on first call and the list only arrives via the voiceschanged event.
@@ -1308,10 +1155,10 @@ export default function DemoCall({
 
   /* Call timer — runs while the call is live. */
   useEffect(() => {
-    if (!started || beat >= 5) return;
+    if (!started || beat >= finalBeat || handoff === "done") return;
     const id = window.setInterval(() => setElapsed((e) => e + 1), 1000);
     return () => window.clearInterval(id);
-  }, [started, beat]);
+  }, [started, beat, finalBeat, handoff]);
 
   /* File (or update) the current call's ticket in the inbox store, then
      refresh the inbox list. Called on every choice and on Decline — never
@@ -1326,6 +1173,13 @@ export default function DemoCall({
     pref: string | null,
     turns: Turn[],
     rowsOverride?: TicketRows,
+    /* Phase 7: fields only some filings carry — Maya's case reference,
+       the needs-human flag, extra timeline events (handoff). */
+    extra?: {
+      caseReference?: string;
+      needsHuman?: boolean;
+      events?: TicketEvent[];
+    },
   ) => {
     let id = filedIdRef.current ?? `PIP-${allocTicketNumber()}`;
     if (!filedIdRef.current) {
@@ -1354,27 +1208,67 @@ export default function DemoCall({
         idx = -1;
       }
     }
+    /* Phase 7: timeline events for this filing. A new ticket logs the
+       inbound call + its creation; a booked slot, a confirmed case
+       reference, and a final outcome log as they first appear
+       (appendTimeline dedupes the re-files on later beats). */
+    const now = new Date().toISOString();
+    const events: TicketEvent[] = [...(extra?.events ?? [])];
+    if (idx < 0) {
+      events.unshift(
+        { type: "inbound", label: "Inbound call captured", at: now },
+        { type: "ticket-created", label: "Ticket created", at: now },
+      );
+    }
+    if (extra?.caseReference)
+      events.push({
+        type: "case-reference",
+        label: "Case reference confirmed",
+        detail: extra.caseReference,
+        at: now,
+      });
+    if (rows.slot !== "—" && !rows.slot.startsWith("Cancelled"))
+      events.push({ type: "slot-booked", label: "Slot booked", detail: rows.slot, at: now });
+    if (rows.outcome !== "—")
+      events.push({
+        type: "outcome",
+        label: "Outcome logged",
+        detail: rows.outcome,
+        at: now,
+      });
     const record: SavedTicket = {
       ...rows,
       id,
       scenario: sc.name,
       transcript: turns,
+      ...(extra?.caseReference ? { caseReference: extra.caseReference } : {}),
+      ...(extra?.needsHuman !== undefined ? { needsHuman: extra.needsHuman } : {}),
     };
     if (idx >= 0) {
       /* Update in place, so a ticket keeps its position in the list —
-         and keep the Phase 4 fields a later step may have set (assignee,
-         notes, filed time, callback time): the live call re-filing must
-         never wipe work done on the ticket from the inbox. */
+         and keep the fields a later step may have set (assignee, notes,
+         filed time, callback time/purpose, case reference, needs-human
+         flag, timeline): the live call re-filing must never wipe work
+         done on the ticket from the inbox. */
       const prev = list[idx];
       list[idx] = {
         ...record,
         assignee: prev.assignee,
         notes: prev.notes,
-        createdAt: prev.createdAt ?? new Date().toISOString(),
+        createdAt: prev.createdAt ?? now,
         callbackAt: prev.callbackAt,
+        callbackPurpose: prev.callbackPurpose,
+        callbackCompletedAt: prev.callbackCompletedAt,
+        caseReference: record.caseReference ?? prev.caseReference,
+        needsHuman: record.needsHuman ?? prev.needsHuman,
+        timeline: appendTimeline(prev.timeline, events),
       };
     } else {
-      list.push({ ...record, createdAt: new Date().toISOString() });
+      list.push({
+        ...record,
+        createdAt: now,
+        timeline: appendTimeline(undefined, events),
+      });
     }
     try {
       localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(list));
@@ -1402,6 +1296,8 @@ export default function DemoCall({
     setSlot(SLOTS[0]);
     setAction(null);
     setPreferred(null);
+    setCaseReference(null);
+    setHandoff(null);
     setPaused(false);
     setDeclined(false);
     setElapsed(0);
@@ -1422,14 +1318,100 @@ export default function DemoCall({
        Open message-taken ticket, destroying the Cancelled record).
        Claim a fresh number, mirroring start(). */
     filedIdRef.current = null;
+    setCaseReference(null);
+    setHandoff(null);
     setTicketId(`PIP-${peekTicketNumber()}`);
     persistTicket(scenario, 0, SLOTS[0], null, null, [], declinedRowsFor(scenario));
+  };
+
+  /* Phase 7: "Speak to a person" — PIP's Calm line offers the handoff.
+     The offer goes in the transcript; the beat does not move. */
+  const requestHandoff = () => {
+    if (voice.listening) voice.stopListening("handoff-requested");
+    setHandoff("offer");
+    setTranscript((prev) => [...prev, { who: "PIP", text: HANDOFF_OFFER }]);
+    if (voiceOn && !paused) speakLine(HANDOFF_OFFER, "handoff-offer");
   };
 
   const choose = (c: Choice, voiceInput?: { heard: string; talkSecs: number }) => {
     /* A tap answers the call — stop any live recognition first so PIP's
        next line is never picked up as the caller's reply. */
     if (voice.listening) voice.stopListening("choice-tapped");
+    /* Phase 7: the handoff offer's own choices. Declining continues
+       intake at the same beat; accepting runs the simulated handoff
+       and flags the ticket "Needs human". */
+    if (handoff === "offer") {
+      const callerTurn: Turn = {
+        who: scenario.caller,
+        text: c.reply,
+        ...(voiceInput
+          ? {
+              heard: voiceInput.heard,
+              talkSecs: voiceInput.talkSecs,
+              matched: true,
+              matchedLabel: c.label,
+            }
+          : {}),
+      };
+      if (c.tag === "handoff-decline") {
+        const beatLine = scenario.beats[beat].pip(ctx);
+        const newTranscript = [
+          ...transcript,
+          callerTurn,
+          { who: "PIP", text: beatLine },
+        ];
+        setTranscript(newTranscript);
+        setHandoff(null);
+        /* File only if this call already has a ticket — declining a
+           handoff before the first reply files nothing (the transcript
+           carries it until the first choice, as with voice capture). */
+        if (filedIdRef.current)
+          persistTicket(scenario, beat, slot, action, preferred, newTranscript, undefined, {
+            caseReference: caseReference ?? undefined,
+          });
+        if (voiceOn && !paused)
+          speakLine(beatLine, lineIdFor(scenario.id, beat, slot, action));
+        return;
+      }
+      const newTranscript = [
+        ...transcript,
+        callerTurn,
+        { who: "PIP", text: HANDOFF_DONE },
+      ];
+      setTranscript(newTranscript);
+      setHandoff("done");
+      const base = ticketRowsFor(scenario, beat, slot, action, preferred);
+      persistTicket(
+        scenario,
+        beat,
+        slot,
+        action,
+        preferred,
+        newTranscript,
+        {
+          ...base,
+          status: "Open — needs human",
+          caller: scenario.caller,
+          need: base.need === "—" ? declinedRowsFor(scenario).need : base.need,
+          callback: "Needs human — team to follow up",
+          outcome: "Handed off to a person (simulated) — needs human follow-up",
+        },
+        {
+          caseReference: caseReference ?? undefined,
+          needsHuman: true,
+          events: [
+            {
+              type: "human-handoff",
+              label: "Human handoff (simulated)",
+              detail: "Caller asked to speak to a person — ticket flagged Needs human",
+              at: new Date().toISOString(),
+            },
+          ],
+        },
+      );
+      if (voiceOn && !paused) speakLine(HANDOFF_DONE, "handoff-done");
+      return;
+    }
     const nextSlot = c.slotId ? SLOTS.find((s) => s.id === c.slotId) ?? slot : slot;
     const nextAction: Action = c.action ?? action;
     if (c.slotId) {
@@ -1437,6 +1419,8 @@ export default function DemoCall({
       setPreferred(c.label);
     }
     if (c.action) setAction(nextAction);
+    /* Phase 7: Maya confirms her case reference on the Curious beat. */
+    if (c.caseRef) setCaseReference(c.caseRef);
     const next = Math.min(beat + 1, scenario.beats.length - 1);
     const nextCtx: Ctx = { slot: nextSlot, action: nextAction };
     const pipTurn: Turn | null =
@@ -1468,15 +1452,24 @@ export default function DemoCall({
       nextAction,
       c.slotId ? c.label : preferred,
       newTranscript,
+      undefined,
+      { caseReference: c.caseRef ?? caseReference ?? undefined },
     );
     if (pipTurn && voiceOn && !paused)
       speakLine(pipTurn.text, lineIdFor(scenario.id, next, nextSlot, nextAction));
   };
 
+  const currentLineId =
+    handoff === "offer"
+      ? "handoff-offer"
+      : handoff === "done"
+        ? "handoff-done"
+        : lineIdFor(scenario.id, beat, slot, action);
+
   const togglePause = () => {
     if (paused) {
       setPaused(false);
-      if (voiceOn) speakLine(pipLine, lineIdFor(scenario.id, beat, slot, action));
+      if (voiceOn) speakLine(pipLine, currentLineId);
     } else {
       setPaused(true);
       stopSpeech();
@@ -1489,7 +1482,7 @@ export default function DemoCall({
       stopSpeech();
     } else {
       setVoiceOn(true);
-      if (!paused) speakLine(pipLine, lineIdFor(scenario.id, beat, slot, action));
+      if (!paused) speakLine(pipLine, currentLineId);
     }
   };
 
@@ -1500,8 +1493,7 @@ export default function DemoCall({
      this handler, so speakLine's default would still be the old voice. */
   const changeVoice = (id: VoiceId) => {
     setVoiceId(id);
-    if (started && voiceOn && !paused)
-      speakLine(pipLine, lineIdFor(scenario.id, beat, slot, action), id);
+    if (started && voiceOn && !paused) speakLine(pipLine, currentLineId, id);
   };
 
   /* Fix round: return to the scenario picker (incoming screen) without
@@ -1515,6 +1507,8 @@ export default function DemoCall({
     stopSpeech();
     setStarted(false);
     setDeclined(false);
+    setHandoff(null);
+    setCaseReference(null);
     setBeat(0);
     setElapsed(0);
     setCallbackScheduled(null);
@@ -1545,6 +1539,44 @@ export default function DemoCall({
     setTicketId(`PIP-${peekTicketNumber()}`);
   };
 
+  /* ---------- Phase 7: simulated outbound callback ----------
+     Launch from the inbox detail, the dashboard row, or the ended-call
+     screen after scheduling. The intro line is spoken from the launch
+     click (a user gesture). Completing logs the outcome on the SAME
+     ticket — exactly one ticket per call, earlier tickets untouched. */
+  const launchCallback = (id: string) => {
+    const t = loadTickets().find((x) => x.id === id);
+    if (!t || !canSimulateCallback(t)) return;
+    if (voice.listening) voice.stopListening("callback-launched");
+    setCallbackSceneId(id);
+    setCallbackSceneKey((k) => k + 1);
+    const intro = callbackIntroFor(t);
+    if (voiceOn && !paused) speakLine(intro.text, intro.lineId);
+    window.setTimeout(() => {
+      document
+        .getElementById("callback-scene")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  };
+
+  const writeCallbackTicket = (fn: (t: SavedTicket) => SavedTicket) => {
+    if (!callbackSceneId) return;
+    const list = loadTickets();
+    const idx = list.findIndex((t) => t.id === callbackSceneId);
+    if (idx < 0 || ticketBucket(list[idx].status) === "Cancelled") return;
+    list[idx] = fn(list[idx]);
+    try {
+      localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(list));
+    } catch {
+      /* Storage unavailable — the in-memory list still updates. */
+    }
+    setTickets(list);
+  };
+  const completeCallback = (kind: CallbackResultKind, turns: Turn[]) =>
+    writeCallbackTicket((t) => applyCallbackResult(t, kind, turns));
+  const abandonCallback = (turns: Turn[]) =>
+    writeCallbackTicket((t) => applyCallbackAbandon(t, turns));
+
   /* Phase 4: the filed record for the current call's ticket — the same
      store the inbox, dashboard, and export read. */
   const liveTicketRecord = tickets.find((t) => t.id === ticketId) ?? null;
@@ -1559,34 +1591,41 @@ export default function DemoCall({
      diverge, and the store is the tie-breaker. The callbackScheduled
      override survives only as a fallback for a filed record storage
      failed to persist. */
-  const ticket: TicketRows & { callbackAt?: string } = liveTicketRecord
+  const liveExtras = {
+    callbackAt: liveTicketRecord?.callbackAt,
+    callbackPurpose: liveTicketRecord?.callbackPurpose,
+    caseReference: liveTicketRecord?.caseReference ?? caseReference ?? undefined,
+    needsHuman: liveTicketRecord?.needsHuman,
+  };
+  const ticket = liveTicketRecord
     ? {
         ...ticketBase,
         status: liveTicketRecord.status,
         callback: liveTicketRecord.callback,
-        callbackAt: liveTicketRecord.callbackAt,
+        ...liveExtras,
       }
     : callbackScheduled
       ? {
           ...ticketBase,
           status: "Scheduled",
-          callback: `Callback scheduled — ${callbackScheduled}`,
+          callback: `Callback scheduled — ${torontoTime(callbackScheduled)}`,
           callbackAt: callbackScheduled,
+          caseReference: caseReference ?? undefined,
         }
-      : ticketBase;
+      : { ...ticketBase, caseReference: caseReference ?? undefined };
   const declinedBase = declinedRowsFor(scenario);
-  const declinedTicket: TicketRows & { callbackAt?: string } = liveTicketRecord
+  const declinedTicket = liveTicketRecord
     ? {
         ...declinedBase,
         status: liveTicketRecord.status,
         callback: liveTicketRecord.callback,
-        callbackAt: liveTicketRecord.callbackAt,
+        ...liveExtras,
       }
     : callbackScheduled
       ? {
           ...declinedBase,
           status: "Scheduled",
-          callback: `Callback scheduled — ${callbackScheduled}`,
+          callback: `Callback scheduled — ${torontoTime(callbackScheduled)}`,
           callbackAt: callbackScheduled,
         }
       : declinedBase;
@@ -1599,7 +1638,7 @@ export default function DemoCall({
      the hint shows only while the call is live and the filed status
      differs from the beat-derived status. */
   const liveStatusHint =
-    started && beat < 5 && liveTicketRecord && liveTicketRecord.status !== ticketBase.status
+    started && beat < finalBeat && handoff === null && liveTicketRecord && liveTicketRecord.status !== ticketBase.status
       ? "Changed from the inbox — while this call is still live, the next reply re-files the ticket with the call's status."
       : null;
 
@@ -1625,8 +1664,33 @@ export default function DemoCall({
     .filter((t) => filter === "All" || ticketBucket(t.status) === filter)
     .filter((t) => ticketMatches(t, ticketQuery));
   const selectedTicket = tickets.find((t) => t.id === selectedTicketId) ?? null;
+  const callbackSceneTicket =
+    tickets.find((t) => t.id === callbackSceneId) ?? null;
+  /* Phase 7 fold: an open detail closes when filter/search excludes
+     its ticket, instead of persisting under a filter that hides it. */
+  useEffect(() => {
+    if (
+      selectedTicketId &&
+      !filteredTickets.some((t) => t.id === selectedTicketId)
+    )
+      queueMicrotask(() => setSelectedTicketId(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter, ticketQuery, tickets]);
   const countFor = (f: "All" | "Open" | "Scheduled" | "Resolved" | "Cancelled") =>
     f === "All" ? tickets.length : tickets.filter((t) => ticketBucket(t.status) === f).length;
+  /* Phase 7: the outbound-callback action, wherever a Scheduled
+     ticket is shown (ended call, declined view, inbox detail). */
+  const simulateBtn = (t: SavedTicket | null) =>
+    t && canSimulateCallback(t) ? (
+      <button
+        type="button"
+        className="btn btn-primary simulate-callback-btn"
+        onClick={() => launchCallback(t.id)}
+        aria-label={`Simulate callback call for ticket ${t.id}`}
+      >
+        Simulate callback call
+      </button>
+    ) : null;
 
   return (
     <>
@@ -1663,14 +1727,22 @@ export default function DemoCall({
                   >
                     Back to incoming call
                   </button>
+                  {/* Phase 7 fold: the declined view was a dead end. */}
+                  <button type="button" className="btn btn-ghost" onClick={backToPicker}>
+                    Try another scenario
+                  </button>
                 </div>
                 {/* Phase 3: a declined (message-taken) ticket can be
                     scheduled for callback too. */}
                 <CallbackScheduler
+                  key={ticketId}
                   ticketId={ticketId}
                   onScheduled={scheduleCallback}
                   scheduledLabel={callbackScheduled}
+                  scheduledPurpose={liveTicketRecord?.callbackPurpose ?? null}
+                  defaultPurpose={defaultPurposeFor(scenario.name, "Message taken")}
                 />
+                {simulateBtn(liveTicketRecord)}
                 <p className="demo-fineprint">
                   Simulated demo — no real calls, synthetic data only.
                 </p>
@@ -1743,34 +1815,17 @@ export default function DemoCall({
                   <div>
                     <strong>{scenario.caller}</strong>
                     <span>
-                      {beat >= 5 ? "Call ended" : "On the call"} · {fmtElapsed(elapsed)}
+                      {beat >= finalBeat || handoff === "done" ? "Call ended" : "On the call"} · {fmtElapsed(elapsed)}
                     </span>
                   </div>
                 </div>
-                <span className="state-pill">{STATE_NAMES[beat]}</span>
+                <span className="state-pill">{STATE_NAMES[moodIndex]}</span>
               </div>
 
-              <div
-                className={`waveform${speaking ? " speaking" : ""}`}
-                aria-hidden="true"
-                title="Waveform of PIP's spoken reply — a visual, not a microphone"
-              >
-                {BARS.map((h, i) => (
-                  <span
-                    key={i}
-                    className="bar"
-                    style={
-                      {
-                        "--h": h,
-                        animationDelay: `${(i % 6) * 0.09}s`,
-                      } as React.CSSProperties
-                    }
-                  />
-                ))}
-              </div>
+              <Waveform speaking={speaking} />
 
               <p className="pip-line" aria-live="polite">
-                <span className="pip-who">PIP · {STATE_NAMES[beat]}</span>
+                <span className="pip-who">PIP · {STATE_NAMES[moodIndex]}</span>
                 {pipLine}
               </p>
 
@@ -1782,7 +1837,22 @@ export default function DemoCall({
 
               <VoicePicker voiceId={voiceId} onChange={changeVoice} />
 
-              {beat < 5 ? (
+              {handoff === "done" ? (
+                <div className="outcome">
+                  <h3>Handed off — ticket {ticketId} needs a human</h3>
+                  <p>
+                    Simulated handoff — no real person was connected. Ticket{" "}
+                    {ticketId} is flagged &ldquo;Needs human&rdquo; and is
+                    assignable from the inbox below.
+                  </p>
+                  <button type="button" className="btn btn-primary" onClick={start}>
+                    Run it again
+                  </button>
+                  <button type="button" className="btn btn-ghost" onClick={backToPicker}>
+                    Try another scenario
+                  </button>
+                </div>
+              ) : beat < finalBeat ? (
                 <>
                   {/* ---------- Phase 3: caller voice input ---------- */}
                   <div className="voice-input" aria-label="Voice input — speak your reply">
@@ -1848,12 +1918,21 @@ export default function DemoCall({
                     <p className="choices-label">
                       {scenario.caller.split(" ")[0]} replies — tap one to continue the call:
                     </p>
-                    {scenario.beats[beat].maya(ctx).map((c) => (
+                    {(handoff === "offer"
+                      ? HANDOFF_CHOICES
+                      : scenario.beats[beat].maya(ctx)
+                    ).map((c) => (
                       <button key={c.label} type="button" className="chip" onClick={() => choose(c)}>
                         {c.label}
                       </button>
                     ))}
                   </div>
+                  {/* Phase 7: human handoff, available during intake. */}
+                  {handoff === null ? (
+                    <button type="button" className="ctl handoff-btn" onClick={requestHandoff}>
+                      Speak to a person
+                    </button>
+                  ) : null}
                 </>
               ) : (
                 <div className="outcome">
@@ -1864,11 +1943,15 @@ export default function DemoCall({
                       detail view: a cancelled ticket is done). */}
                   {ticket.status !== "Cancelled" && (
                     <CallbackScheduler
+                      key={ticketId}
                       ticketId={ticketId}
                       onScheduled={scheduleCallback}
                       scheduledLabel={callbackScheduled}
+                      scheduledPurpose={liveTicketRecord?.callbackPurpose ?? null}
+                      defaultPurpose={defaultPurposeFor(scenario.name)}
                     />
                   )}
+                  {simulateBtn(liveTicketRecord)}
                   <button type="button" className="btn btn-primary" onClick={start}>
                     Run it again
                   </button>
@@ -1931,6 +2014,25 @@ export default function DemoCall({
           </div>
         )}
       </div>
+
+      {/* Phase 7: the simulated outbound callback scene. */}
+      {callbackSceneTicket && (
+        <CallbackScene
+          key={callbackSceneKey}
+          ticket={callbackSceneTicket}
+          speaking={speaking}
+          voiceId={voiceId}
+          onSpeak={(text, lineId) => {
+            if (voiceOn && !paused) speakLine(text, lineId);
+          }}
+          onComplete={completeCallback}
+          onAbandon={abandonCallback}
+          onClose={() => {
+            stopSpeech();
+            setCallbackSceneId(null);
+          }}
+        />
+      )}
 
       {/* ---------- Tickets inbox ---------- */}
       <section
@@ -2006,7 +2108,19 @@ export default function DemoCall({
                   onClick={() => setSelectedTicketId(selectedTicketId === t.id ? null : t.id)}
                 >
                   <span className="ticket-item-id">{t.id}</span>
-                  <span className="ticket-item-caller">{t.caller}</span>
+                  <span className="ticket-item-caller">
+                    {t.caller}
+                    {/* Phase 7: callback time/purpose on the row. */}
+                    {t.callbackAt ? (
+                      <small className="row-callback">
+                        Callback: {torontoTime(t.callbackAt)}
+                        {t.callbackPurpose ? ` · ${t.callbackPurpose}` : ""}
+                      </small>
+                    ) : null}
+                    {t.needsHuman ? (
+                      <small className="row-callback">Needs human</small>
+                    ) : null}
+                  </span>
                   <span className="ticket-item-need">{t.need}</span>
                   <span className="ticket-status">{t.status}</span>
                 </button>
@@ -2051,13 +2165,21 @@ export default function DemoCall({
                 Cancelled tickets are never scheduled. */}
             {selectedTicket.status !== "Cancelled" && (
               <CallbackScheduler
+                key={selectedTicket.id}
                 ticketId={selectedTicket.id}
                 onScheduled={scheduleCallback}
                 scheduledLabel={
                   inboxScheduled[selectedTicket.id] ?? selectedTicket.callbackAt ?? null
                 }
+                scheduledPurpose={selectedTicket.callbackPurpose ?? null}
+                defaultPurpose={defaultPurposeFor(
+                  selectedTicket.scenario,
+                  selectedTicket.outcome,
+                )}
               />
             )}
+            {simulateBtn(selectedTicket)}
+            <TicketTimeline ticket={selectedTicket} />
             <h5>Call transcript</h5>
             {selectedTicket.transcript.length === 0 ? (
               <p className="ticket-empty">No transcript — the call was declined, so PIP took a message instead.</p>
@@ -2080,7 +2202,12 @@ export default function DemoCall({
         profile={profile}
         onProfileSave={handleProfileSave}
         searchResetKey={clearCount}
+        onSimulateCallback={launchCallback}
         onSelectTicket={(id) => {
+          /* Opening from the dashboard clears any excluding filter /
+             search first (Phase 7 detail-close fold). */
+          setFilter("All");
+          setTicketQuery("");
           setSelectedTicketId(id);
           document
             .getElementById("tickets")

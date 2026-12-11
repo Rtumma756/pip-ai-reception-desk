@@ -1,0 +1,224 @@
+"use client";
+
+/* Shared call-screen panels, split out of app/demo.tsx in Phase 7
+   (demo.tsx was ~9 KB under the single-file deploy upload cap; see
+   docs/PHASE7.md §0). Behaviour is the Phase 1–6 code moved, not
+   rewritten: the voice picker, the live ticket panel, one transcript
+   turn, and the waveform bars. Phase 7 additions here are display
+   only: the case-reference / callback-purpose / needs-human rows on
+   the ticket panel, and the Toronto-time label on the callback time. */
+
+import { torontoTime } from "./business";
+import type { TicketRows, Turn } from "./demo";
+import { fmtTalkSecs } from "./voice";
+
+/* PIP's voice — three pre-recorded Kokoro-82M voice packs (see
+   docs/VOICE-SMOOTHING.md for the comparison that picked them). The
+   picker switches packs; the browser-voice fallback in demo.tsx
+   matches the same accent (en-US / en-GB) and pace. */
+export type VoiceId = "warm-us" | "warm-uk" | "calm";
+
+export const VOICE_CHOICES: { id: VoiceId; label: string; hint: string }[] = [
+  { id: "warm-us", label: "Warm US", hint: "Warm American voice" },
+  { id: "warm-uk", label: "Warm UK", hint: "Warm British voice" },
+  { id: "calm", label: "Calm", hint: "Soft, unhurried voice" },
+];
+
+/* Voice picker — P8 mode control: names the selected voice, thumb-reach
+   chips, same navy/teal treatment as the states strip. */
+export function VoicePicker({
+  voiceId,
+  onChange,
+  centered,
+}: {
+  voiceId: VoiceId;
+  onChange: (id: VoiceId) => void;
+  centered?: boolean;
+}) {
+  return (
+    <div
+      className={`voice-picker${centered ? " center" : ""}`}
+      role="group"
+      aria-label="Choose PIP's voice"
+    >
+      <span className="voice-picker-label">PIP&rsquo;s voice</span>
+      {VOICE_CHOICES.map((v) => (
+        <button
+          key={v.id}
+          type="button"
+          className="voice-chip"
+          aria-pressed={voiceId === v.id}
+          title={v.hint}
+          onClick={() => onChange(v.id)}
+        >
+          {v.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* Fixed bar heights for the waveform — a visual of PIP's spoken reply. */
+export const BARS = [
+  0.5, 0.9, 0.35, 1, 0.6, 0.8, 0.4, 0.95, 0.55, 0.75, 0.3, 1, 0.65, 0.85, 0.45, 0.7, 0.95,
+  0.5, 0.8, 0.35, 0.9, 0.6, 1, 0.4,
+];
+
+/* The waveform itself — shared by the live call and the Phase 7
+   simulated callback scene. A visual of PIP's spoken reply, never a
+   microphone. */
+export function Waveform({ speaking }: { speaking: boolean }) {
+  return (
+    <div
+      className={`waveform${speaking ? " speaking" : ""}`}
+      aria-hidden="true"
+      title="Waveform of PIP's spoken reply — a visual, not a microphone"
+    >
+      {BARS.map((h, i) => (
+        <span
+          key={i}
+          className="bar"
+          style={
+            {
+              "--h": h,
+              animationDelay: `${(i % 6) * 0.09}s`,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+/* The Phase 7 fields the ticket panel can show, when the filed record
+   (or the live call) has them. */
+export type TicketPanelExtras = {
+  callbackAt?: string;
+  callbackPurpose?: string;
+  caseReference?: string;
+  needsHuman?: boolean;
+};
+
+/* Live ticket panel — shows the current call's ticket. Shared by the
+   live call view, the declined-call (message taken) view, and the
+   inbox detail view. */
+export function TicketPanel({
+  id,
+  rows,
+  assignee,
+  hint,
+  talkSecs,
+}: {
+  id: string;
+  rows: TicketRows & TicketPanelExtras;
+  /* Phase 4: who owns this ticket, when the filed record has one. */
+  assignee?: string | null;
+  /* Phase 5: a visible note when the filed record was changed from the
+     inbox while this call is still live (see liveStatusHint in demo). */
+  hint?: string | null;
+  /* Phase 6: total caller talk time for this ticket, when anything was
+     captured (undefined = no voice turns, so no "0:00" noise). */
+  talkSecs?: number;
+}) {
+  return (
+    <aside className="ticket-panel" aria-label={`Ticket ${id}`}>
+      <div className="ticket-head">
+        <strong>Ticket {id}</strong>
+        <span className="ticket-status">{rows.status}</span>
+        {rows.needsHuman ? (
+          <span className="needs-human-flag">Needs human</span>
+        ) : null}
+      </div>
+      <dl>
+        <div className="ticket-row">
+          <dt>Caller</dt>
+          <dd>{rows.caller}</dd>
+        </div>
+        <div className="ticket-row">
+          <dt>Need</dt>
+          <dd>{rows.need}</dd>
+        </div>
+        {rows.caseReference ? (
+          <div className="ticket-row">
+            <dt>Case reference</dt>
+            <dd>{rows.caseReference}</dd>
+          </div>
+        ) : null}
+        <div className="ticket-row">
+          <dt>Preferred time</dt>
+          <dd>{rows.preferred}</dd>
+        </div>
+        <div className="ticket-row">
+          <dt>Slot booked</dt>
+          <dd>{rows.slot}</dd>
+        </div>
+        <div className="ticket-row">
+          <dt>Callback</dt>
+          <dd>{rows.callback}</dd>
+        </div>
+        {rows.callbackAt ? (
+          <div className="ticket-row">
+            <dt>Callback at</dt>
+            <dd>{torontoTime(rows.callbackAt)}</dd>
+          </div>
+        ) : null}
+        {rows.callbackPurpose ? (
+          <div className="ticket-row">
+            <dt>Callback purpose</dt>
+            <dd>{rows.callbackPurpose}</dd>
+          </div>
+        ) : null}
+        <div className="ticket-row">
+          <dt>Outcome</dt>
+          <dd>{rows.outcome}</dd>
+        </div>
+        {talkSecs !== undefined ? (
+          <div className="ticket-row">
+            <dt>Caller talk time</dt>
+            <dd>{fmtTalkSecs(talkSecs)}</dd>
+          </div>
+        ) : null}
+        {assignee ? (
+          <div className="ticket-row">
+            <dt>Assigned to</dt>
+            <dd>{assignee}</dd>
+          </div>
+        ) : null}
+      </dl>
+      <p className="ticket-note">
+        Intake, schedule, callback and outcome — all filed on the same ticket. Nothing
+        falls through the cracks.
+      </p>
+      {hint ? (
+        <p className="ticket-hint" role="status">
+          {hint}
+        </p>
+      ) : null}
+    </aside>
+  );
+}
+
+/* Phase 6: one transcript line. A voice-captured caller turn shows
+   what was heard vs. what PIP understood, plus its talk duration — so
+   the raw words are never lost behind the matched chip. A not-matched
+   turn shows the heard words themselves, marked as not matched. */
+export function TranscriptTurn({ turn }: { turn: Turn }) {
+  const voiceNote =
+    turn.heard === undefined ? null : turn.matched ? (
+      <>
+        You said: &ldquo;{turn.heard}&rdquo; · matched &ldquo;{turn.matchedLabel}&rdquo; ·{" "}
+        {fmtTalkSecs(turn.talkSecs ?? 0)}
+      </>
+    ) : (
+      <>
+        Not matched — tap a reply · {fmtTalkSecs(turn.talkSecs ?? 0)}
+        {turn.capped ? " · stopped at 60 seconds" : ""}
+      </>
+    );
+  return (
+    <p className={turn.who === "PIP" ? "t-pip" : "t-maya"}>
+      <b>{turn.who}:</b> {turn.text}
+      {voiceNote ? <span className="turn-voice">{voiceNote}</span> : null}
+    </p>
+  );
+}
