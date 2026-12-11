@@ -1327,20 +1327,39 @@ export default function DemoCall({
     turns: Turn[],
     rowsOverride?: TicketRows,
   ) => {
-    const id = filedIdRef.current ?? `PIP-${allocTicketNumber()}`;
+    let id = filedIdRef.current ?? `PIP-${allocTicketNumber()}`;
     if (!filedIdRef.current) {
       filedIdRef.current = id;
       setTicketId(id);
     }
     const rows = rowsOverride ?? ticketRowsFor(sc, b, s, a, pref);
+    const list = loadTickets();
+    let idx = list.findIndex((t) => t.id === id);
+    if (idx >= 0) {
+      /* Fix round (Defect 1): the write site used to trust filedIdRef
+         blindly — if the ref ever still pointed at a finished ticket
+         from ANOTHER scenario (stale after leaving a call, a second
+         tab, a restored page), the next call overwrote that ticket in
+         place: renumbered in effect, reset to the new call's early
+         rows, transcript truncated, timestamp bumped. A live call
+         always files under its own scenario, so a stored record whose
+         scenario differs can never be this call's ticket — claim a
+         fresh number for this call and leave the old record alone.
+         (A missing scenario on an old record is not a mismatch.) */
+      const prev = list[idx];
+      if (prev.scenario && prev.scenario !== sc.name) {
+        id = `PIP-${allocTicketNumber()}`;
+        filedIdRef.current = id;
+        setTicketId(id);
+        idx = -1;
+      }
+    }
     const record: SavedTicket = {
       ...rows,
       id,
       scenario: sc.name,
       transcript: turns,
     };
-    const list = loadTickets();
-    const idx = list.findIndex((t) => t.id === id);
     if (idx >= 0) {
       /* Update in place, so a ticket keeps its position in the list —
          and keep the Phase 4 fields a later step may have set (assignee,
@@ -1500,6 +1519,15 @@ export default function DemoCall({
     setElapsed(0);
     setCallbackScheduled(null);
     setSelectedTicketId(null);
+    /* Fix round (Defect 1): leaving the call screen must release the
+       filed id, the same hole the Decline fix closed for Decline —
+       backToPicker used not to reset filedIdRef, so the previous
+       call's number stayed live after the call was left and any later
+       file that skipped a fresh start() would reuse it and overwrite
+       that finished ticket. No live call => no filed id; start() (or
+       Decline) claims a fresh one. */
+    filedIdRef.current = null;
+    setTicketId(`PIP-${peekTicketNumber()}`);
   };
 
   const clearTickets = () => {

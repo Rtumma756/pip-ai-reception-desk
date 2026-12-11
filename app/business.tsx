@@ -95,9 +95,13 @@ export function saveProfile(p: BusinessProfile): void {
 
 /* ---------- ticket search ----------
    Matches caller name, ticket number, need/keyword (need, outcome,
-   slot, callback, assignee, scenario, note text, and — Phase 6 — the
-   words the caller actually said). Every word must match somewhere, so
-   "maya thursday" narrows instead of widening. */
+   slot, callback, assignee, scenario, note text, preferred time, and
+   — Phase 6 — the words the caller actually said, plus every
+   transcript turn's text). Every word must match somewhere, so
+   "maya thursday" narrows instead of widening. Fix round (Defect 3):
+   the matcher used to index only callerSaid (voice) texts, so in a
+   tap-only ticket "morning" — which lives only in the chip-reply
+   transcript text and the preferred label — matched nothing. */
 export function ticketMatches(t: SavedTicket, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
@@ -112,9 +116,15 @@ export function ticketMatches(t: SavedTicket, query: string): boolean {
     t.callbackAt ?? "",
     t.assignee ?? "",
     t.createdAt ?? "",
+    t.preferred,
     ...(t.notes ?? []).map((n) => n.text),
     /* Phase 6: a ticket can be found by what the caller actually said. */
     ...callerUtterances(t.transcript ?? []).map((u) => u.text),
+    /* Fix round: every transcript turn's text (tap replies included)
+       and what was heard, so spoken / tapped words are searchable
+       whether or not the mic was used. */
+    ...(t.transcript ?? []).map((turn) => turn.text),
+    ...(t.transcript ?? []).map((turn) => turn.heard ?? ""),
   ]
     .join(" ")
     .toLowerCase();
@@ -191,7 +201,12 @@ export function ticketsToCsv(list: SavedTicket[]): string {
         .join(" | "),
       t.createdAt ?? "",
       formatCallerSaid(t),
-      fmtTalkSecs(talkTimeSecs(t.transcript ?? [])),
+      /* Fix round (Defect 2): a tap-only ticket has no talk time — the
+         UI shows nothing (hasVoiceTurns guard), so the export must not
+         write "0:00" either. Blank, like the UI. */
+      hasVoiceTurns(t.transcript ?? [])
+        ? fmtTalkSecs(talkTimeSecs(t.transcript ?? []))
+        : "",
     ]
       .map(esc)
       .join(","),
@@ -221,7 +236,13 @@ export function ticketsToJson(list: SavedTicket[]): string {
       capped: u.capped ?? false,
     })),
     talkTimeSecs: talkTimeSecs(t.transcript ?? []),
-    talkTime: fmtTalkSecs(talkTimeSecs(t.transcript ?? [])),
+    /* Fix round (Defect 2): a tap-only ticket has no talk time — the UI
+       shows nothing (hasVoiceTurns guard), so the export must not write
+       "0:00" either. null, like the UI's absence. talkTimeSecs stays 0
+       (the numeric zero is factually correct). */
+    talkTime: hasVoiceTurns(t.transcript ?? [])
+      ? fmtTalkSecs(talkTimeSecs(t.transcript ?? []))
+      : null,
   }));
   return JSON.stringify(rows, null, 2);
 }
