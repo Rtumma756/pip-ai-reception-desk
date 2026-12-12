@@ -260,7 +260,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
       /\b(dont|do not|cant|cannot|can not|wont|will not) (need|want|get)\b/.test(nNeg) ||
       new RegExp(`\\b(person|human|someone|anyone) (?:(?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:help|work|good)?|${PREDICATIVE_NEG_SRC})\\b`).test(nNeg);
     const wantsPerson = !negatedPerson &&
-      /\b(person|human|someone|get someone|someone on the line)\b/.test(n);
+      /\b(person|human|someone|get someone|someone on the line|connect me|put me through)\b/.test(n);
     const bareNo = /^\s*(no|nope|nah)\b/.test(n) && !/\b(no problem|not a problem|no worries|no doubt)\b/.test(n);
     const nS = ` ${stripIntensifiers(n)} `;
     const yesWord = AFFIRM_RE.test(n) || AFFIRM_RE.test(nS) || /\b(count me in|sign me up|no problem|not a problem|no worries|go ahead|go for it|do it|proceed|of course|by all means|lock it in|done deal|put me through|fire away|make it so|make it happen|seal it|i accept|undoubtedly|indeed|seal the deal|copy that|agreed|i agree|i am in|im in|book me in|get me booked|make the booking|finalise it|finalize it|wrap it up|perfecto|spot on|bang on|dead on|right on|brill|fab|lets roll|let us roll|crack on|full steam ahead|full speed ahead|green light|thumbs up|champion|wizard|mint|righto|okey dokey|roger|affirmative|proper job|job done|all sorted|lovely stuff|great stuff|good stuff|nice one|happy days|bob on|lets get cracking|get cracking|cracking on|roll on|full steam|steam ahead|onwards and upwards|lets go|sorted|cool|amazing|sweet|neat|handy|ideal|marvellous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|sorted|alright)\b/.test(n) || /\b(count me in|sign me up|no problem|go ahead|do it|proceed|lock it in|done deal|fire away|seal it|agreed|i am in|im in|book me in|spot on|bang on|dead on|right on|green light|thumbs up|lets go|sorted|cool|amazing|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|alright)\b/.test(nS) || /\b(yes|yeah|yep)\b/.test(n) ||
@@ -657,11 +657,52 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
           listed/approved/decided/finalised/organised/planned/
           handled/completed…), sorted-out / taken-care-of, and
           that-one-works affirm like confirmed/booked do. */
-       /\b(that one|this one|thursday|wednesday|it) (is )?(confirmed|booked|sorted( out)?|agreed|settled|included|listed|approved|decided|finalised|finalized|organised|organized|planned|handled|completed|fixed|arranged|scheduled|reserved|saved|secured|locked|pinned|noted|marked|added|registered|enrolled|accepted|wanted|needed|preferred|chosen|picked|selected|taken care of|works|suits|fits)\b/.test(p)))
+       /\b(that one|this one|thursday|wednesday|it) (is )?(confirmed|booked|sorted( out)?|agreed|settled|included|listed|approved|decided|finalised|finalized|organised|organized|planned|handled|completed|fixed|arranged|scheduled|reserved|saved|secured|locked|pinned|noted|marked|added|registered|enrolled|accepted|wanted|needed|preferred|chosen|picked|selected|taken care of|works|suits|fits)(?! (against|by (cancelling|canceling|moving|changing|rescheduling|dropping|scrapping)|on (cancelling|canceling|moving|changing)|for (someone|somebody|anyone) else|already (cancelled|canceled|moved|changed))\b)\b/.test(p)))
     return byLabel(/book it/) ?? byLabel(/^yes/);
   /* D-27: "the morning/afternoon one please" picks that part. */
   if (/\bthe morning one\b/.test(p) && !/\bafternoon\b/.test(p) && bySlot("thu-am")) return bySlot("thu-am");
   if (/\bthe afternoon one\b/.test(p) && !/\bmorning\b/.test(p) && bySlot("thu-pm")) return bySlot("thu-pm");
+  /* D-28 clear direct speech (safe-direction fixes): bare part
+     pick ("not afternoon, morning" strips to "morning"),
+     value-it-is, confirming-<value>, perfect-<value>, reserve-
+     that-for-me, that-is-the-one-for-me, will-be-there, and
+     cancel-action forms naming the appointment ("please cancel
+     that appointment", "get rid of that appointment", "scrap my
+     friday appointment", "i want it cancelled") — cancel forms
+     only where a cancel chip is on offer, never a book confirm. */
+  if (/^\s*(morning|afternoon)( please| thanks| thank you)*\s*$/.test(p) && bySlot(/morning/.test(p) ? "thu-am" : "thu-pm"))
+    return bySlot(/morning/.test(p) ? "thu-am" : "thu-pm");
+  if (/\b(thursday|wednesday)( morning| afternoon)? it is\b/.test(p) && byLabel(/^yes/))
+    return byLabel(/book it|move it/) ?? byLabel(/^yes/);
+  if (/\b(morning|afternoon) it is\b/.test(p) && bySlot(/morning it is/.test(p) ? "thu-am" : "thu-pm"))
+    return bySlot(/morning it is/.test(p) ? "thu-am" : "thu-pm");
+  if (/\bconfirming\b/.test(p) && /\b(thursday|wednesday|morning|afternoon|it|that|this)\b/.test(p) && byLabel(/^yes/))
+    return byLabel(/book it|move it/) ?? byLabel(/^yes/);
+  if (/\bperfect (thursday|wednesday)( morning| afternoon)?\b/.test(p) && byLabel(/^yes/))
+    return byLabel(/that'?s perfect/) ?? byLabel(/^yes/);
+  if (/\b(reserve|book|take|keep) (that|this|it)( one)? for (me|us)\b/.test(p) && byLabel(/^yes/) &&
+      !choices.some((c) => /cancel|move/i.test(c.label)))
+    return byLabel(/book it/) ?? byLabel(/^yes/);
+  if (/\bthat is the one for (me|us)\b/.test(p) && byLabel(/^yes/))
+    return byLabel(/book it|move it/) ?? byLabel(/^yes/);
+  if (/\b(i will|ill|we will) be there\b/.test(p) && byLabel(/^yes/))
+    return byLabel(/book it|move it/) ?? byLabel(/^yes/);
+  if ((/\bcancel (that|this|the|my|your|friday|monday|tuesday|saturday|sunday)( \w+)?( appointment| visit| booking| slot)?\b/.test(p) ||
+       /\b(get rid of|scrap|drop|ditch) (that|this|the|my|your)( \w+)?( appointment| visit| booking| slot)\b/.test(p) ||
+       /\bwant it cancelled\b/.test(p) || /\bcancel away\b/.test(p)) &&
+      byLabel(/cancel/))
+    return byLabel(/cancel it/) ?? byLabel(/cancel/);
+  if (/\b(put|stick|add|write) (thursday|wednesday)( morning| afternoon)? in (my|the|your) (diary|calendar|book|schedule)\b/.test(p) && byLabel(/^yes/))
+    return byLabel(/book it|move it/) ?? byLabel(/^yes/);
+  if (/\b(that one|this one|it) (is )?in (my|the|your) (diary|calendar|book|schedule)\b/.test(p) && byLabel(/^yes/) &&
+      !choices.some((c) => /cancel|move/i.test(c.label)))
+    return byLabel(/book it/) ?? byLabel(/^yes/);
+  if (/^\s*(confident|certain|sure)( please| thanks)?\s*$/.test(p) && byLabel(/^yes/))
+    return byLabel(/^yes/);
+  if (/\b(cancelling|cancelled|canceled)\b/.test(p) && !/\bbook\b/.test(p) && byLabel(/cancel/))
+    return byLabel(/cancel it/) ?? byLabel(/cancel/);
+  if (/\b(moving|moved)\b/.test(p) && !/\b(book|cancel)\b/.test(p) && byLabel(/move it/))
+    return byLabel(/move it/);
   if (/\bcancel it\b/.test(p)) return byLabel(/cancel it/) ?? byLabel(/^yes/);
   /* Leading yes confirms only where a yes chip is on offer; at the
      name/intent beats it is a filler before the value ("yes Maya

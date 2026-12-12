@@ -1410,3 +1410,81 @@ Preview deploy pending the Vercel upload rate limit; production
 unchanged (HTTPS GET 200, 20,645 B, md5
 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA required
 before any production merge.
+
+## 29. D-28 fix round (Dec 11, 2026)
+
+Independent D-27 re-QA (`docs/QA-REPORT-PHASE8-D27-INDEPENDENT.md`,
+NO-SHIP) found D-27 fixed (773/773) but D-28: HIGH removal finals
+one step beyond the D-27 frames committing the rejected value at
+every beat, voice-confirmed twice (Maya "yes book it, that one
+off theirs" booked; Sam "yes cancel it, that one done entirely"
+cancelled), MEDIUM leaks, LOW over-clarification (77% clear).
+User approval on record Dec 11 ~1:08 p.m. EST ("Go ahead — fix
+it, and all later rounds too") covers fix/test/push/QA rounds;
+production untouched, Preview only. No Vercel calls this round —
+the upload API is rate-limited (429 `api-upload-free`, ~24 h
+from Dec 11 evening EST); Preview deploy is pending the limit
+and will be re-run by the parent. Production was checked by
+plain HTTPS GET only.
+
+**Fix by structural class, not phrase list.** (1) Removal-frame
+object generalised: pronoun possessives (mine/yours/his/hers/
+ours/theirs), quantifier + noun (any/every/each calendar),
+determiner + intervening modifiers + noun (my work diary);
+struck/crossed/removed/deleted/taken-from, nowhere-in/on/near,
+behind-me/us/you, and in/into-a-container (non-booking noun)
+frames join out-of/off/not-on/beyond/absent-from, after any
+referent and as bare predicate finals. (2) Done/finished/gone +
+intensifier in either order (done completely, completely
+done), and through/over/past predicates generally (we are
+through, I am so over that one, through with Thursday).
+(3) Put-aside container frame: put/stick/shove/tuck/stash/…
++ referent + in/into/on/under a non-booking container ("stick
+that one in a drawer"); in-my-diary/on-the-list reserves and
+put/set aside for me stay clear. (4) Hurry/interruption class:
+had-better-go, I-am-late (incl. late for work), another call
+(coming in / I have another call), being called away, other
+line ringing, have/need to get going/moving, they are calling
+me. (5) Benign-expansion rule: a clear participle exempts only
+when its complement/tail is not itself rejecting — decided
+against, handled/settled/sorted/organised by/on/to cancelling/
+moving/changing, for someone else / another person, already
+cancelled/moved all reject, whatever participle carries them;
+a tail naming the very action the prefix affirmed affirms it
+(cancel-confirm "handled by cancelling it", move-confirm
+"sorted by moving it", scrap/get-rid-of the appointment at a
+cancel beat). (6) Leaks: fractional certainty (half/partly/
+somewhat sure), time-qualified certainty (confident today),
+nothing-is-fixed/set/decided stative, open/happy/willing-to-
+move/change/cancel class (happy to book stays clear), and
+keep-statives (my regular one, usual time, as/like last time,
+same day as usual) clarify wherever keep scope applies.
+(7) LOW clear: Thursday-it-is, confirming-Thursday, perfect-
+Thursday, that-is-the-one-for-me, reserve-that-for-me,
+will-be-there, bare confident/certain, bare morning/afternoon
+pick (not afternoon, morning resolves), cancel-action forms
+naming the appointment (please cancel that appointment, get
+rid of / scrap my Friday appointment, want it cancelled),
+connect-me-to-a-person. Excepting a distinct stated
+alternative still resolves (Thursday morning, afternoon off
+theirs / struck from the list / behind me / in a drawer); a
+marker + clear final segment supersedes every class above.
+
+Builder probe `scripts/verify-phase8-d28-fixround.mjs` 885/885
+(all D-28 QA examples at confirm + cancel-confirm, 405 fresh
+doubt/withdrawal/keep/done finals across all beats with zero
+rejected-value commits, 167 fresh leaks all clarify, clear
+speech 138/138 committed, corrections/alternatives, E2E Maya
+"yes book it, that one off theirs" stores/advances nothing and
+Sam "yes cancel it, that one done entirely" cancels nothing,
+callback-scene done-completely/half-sure/open-to-moving/I-am-
+late and stick-in-drawer/off-theirs/confident-today stay,
+390 px zero overflow, zero console errors); D-27 probe
+773/773, D-26 probe 679/679, D-25 probe 570/570 on the same
+build. Lint 0 errors (7 pre-existing warnings), build clean.
+File sizes: matcher.tsx 59,675 B, matcher-lexicon.tsx
+71,377 B, matcher-correction.tsx 53,540 B, demo.tsx 83,084 B —
+all under the 92,160 B cap. Preview deploy pending the Vercel
+upload rate limit; production unchanged (HTTPS GET 200,
+20,645 B, md5 `f08c92a6c5621a08eeb24cdbcd836f8d`).
+Independent re-QA required before any production merge.
