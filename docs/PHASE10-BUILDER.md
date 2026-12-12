@@ -1,0 +1,130 @@
+# PIP Phase 10 — builder report
+
+Branch `pip-phase10` (worktree `~/workspace/pip-phase10-wt`), from
+`pip-wholesome-merge` @ `34e6272`. Spec: `docs/PHASE10.md`
+(spec-first, roadmap wording verbatim, no deviations beyond the
+two notes at its end: fee-review is a ticketed human review with
+no amount; offer expiry runs on a labelled simulated clock).
+Production untouched: no production deploy, no alias move, never
+re-pinned to `dpl_Aou9dSGL3XwghmgRJmcLygbe4RTN`. Preview only via
+`scripts/deploy-vercel.mjs`. Matcher frozen:
+`git diff 34e6272 -- app/matcher.tsx` is empty; new voice beats
+commit only on exact chip label/reply text.
+
+## Scope delivered vs roadmap
+
+- **Confirm-appointment flow** — in-call overlay chip "Confirm my
+  appointment" (beside Phase 9 safety chips, beat never moves,
+  voice capture + talk timer are the call's own): booked-slot ask
+  (dynamic `tts:` exact text), "Yes, I'll be there" → board
+  confirmed + timeline event, "What should I bring?" → Phase 9
+  FAQ answer from settings, "I need to change it" → needs-human
+  change-request ticket, appointment stays booked until staff
+  confirm (line says so), no-booking branch, back-to-call abandon.
+- **Simulated reminders inbox** — seeded pending (Nadia, Grace,
+  Sam) + queue-from-board; every row labelled "Simulated reminder
+  — no real SMS or email was sent". Confirm / reschedule (open-
+  slot picker + keep-appointment abandon) / cancel, each filing a
+  ticket + timeline + board transition; stale reminders render
+  "appointment already changed — no action needed" with no
+  buttons; answered reminders render outcomes (double-tap safe).
+- **Waitlist + backfill** — fair-order join (duplicate refused,
+  leave one tap), offer on any freed slot (Sam cancel/move,
+  reminder cancel/reschedule, staff board cancel, chain-freed
+  later appointment), preference-matched automatic offers + staff
+  offer-again, 15-simulated-minute expiry (labelled clock button),
+  decline keeps position and passes to next, keep-later-
+  appointment-until-accepted stated on the offer and honoured —
+  accepting frees the later slot and offers it to the next in
+  line. Stale accept refused in words, offer expires.
+- **Late-arrival** — stated grace rule from business settings
+  (`lateGraceMinutes`, default 10, editable): in-call "I'm
+  running late" overlay (5/10/25-minute chips, exact-text voice)
+  + board report buttons; within grace → check-in wording +
+  ticket; beyond → staff-decision ticket (needs human, Priya —
+  Reception, `lateMinutes`); staff queue override (see anyway) /
+  rebook / waitlist, each updating ticket + board + timeline.
+  PIP never decides beyond-grace itself.
+- **No-show follow-up queue** — seeded Ruth Adler + mark-no-show
+  from board (slot time passed, no backfill, board says so);
+  simulated-outreach panel, barrier chips (Transport / Work or
+  school / Forgot / Feeling unwell → needs-human Nurse Alex, no
+  advice / Cost concern / Other / Prefer not to say), rebook
+  picker, join waitlist, fee-review link (needs-human ticket,
+  "staff decide; PIP doesn't decide or charge", no amount),
+  decline follow-up closes with no repeat contact.
+- **Seeded shared schedule board** — `pip-lifecycle-v1` store,
+  synthetic seed labelled as sample; scenario bookings land on
+  the board (first holder wins, extra demo tickets referencing a
+  held slot flagged "also referenced by N demo tickets — staff
+  review", never silently double-booked); Sam cancel/move frees
+  Fri 11:00 into backfill; summary strip + Command Center panel
+  derive from the same store; two-tab `storage` sync for board
+  and tickets; persistence across reload; `?fresh=1` / Clear /
+  Reset restore the sample day.
+- **Sync** — new ticket fields `lifecycleKind`,
+  `appointmentLabel`, `lifecycleState`, `barrier`, `lateMinutes`:
+  ticket panel rows, inbox lifecycle line, search, CSV columns +
+  JSON keys, timeline events, hero activity via ticket store.
+- **Voice** — 6 fixed lines × 3 Kokoro voices
+  (`scripts/gen-voices-phase10.py`, 18/18 generated, 29,997–
+  63,981 B each, speak text = on-screen text): confirm-done /
+  confirm-none / confirm-change / late-ask / late-within /
+  late-beyond. Dynamic confirm-ask + bring answer via `tts:`.
+
+## Files
+
+New `app/lifecycle.tsx` 66,201 B (store, transitions, section UI,
+overlay hook — demo.tsx had ~4 KB headroom). `app/demo.tsx`
+91,046 B (cap 92,160; outcome copy moved verbatim to
+`app/scenarios.tsx` 20,036 B to fit wiring). `app/business.tsx`
+60,568 B, `app/panels.tsx` 9,690 B, `app/globals.css` 58,400 B.
+All files under the 92,160 B cap.
+
+## Self-test (local production build, headless, stubbed SR)
+
+Build clean; lint 0 errors (7 pre-existing warnings).
+
+- `scripts/verify-phase10.mjs`: **70/70** — seed/labels/CC
+  summary; confirm-none + abandon files nothing; reminder
+  confirm/reschedule-abandon/reschedule/cancel + stale + double-
+  tap; backfill fair order, keep-later, decline-keeps-place,
+  expiry, offer-again, accept chain; waitlist join/duplicate/
+  leave; confirm overlay voice clarify on non-whitelist +
+  exact-chip confirm; late voice beyond grace + staff override;
+  Sam cancel → offer → accept; board late within/beyond →
+  rebook/waitlist; no-show barrier/fee-review/rebook/unwell/
+  decline; change-request overlay; board shared-resource flag;
+  ticket-id uniqueness (18 tickets); search; CSV/JSON content +
+  real downloads; persistence; two-tab sync; Kokoro ×3 presence/
+  sizes; 1440/834/390 zero overflow; zero console errors.
+- Regression: verify-whitelist **630/630**; verify-phase9
+  **57/57**; verify-phase9-fixround **20/20**; verify-rebrand
+  **39/39**; verify-rebrand-fixround **26/26**; verify-merge
+  **20/20**.
+- Three old probes updated for legitimate Phase 10 behaviour
+  (assertions unchanged in substance): rebrand reply-chip scan
+  scoped to `.choices` (new Confirm chip shares `.chip`);
+  rebrand-fixround ticket count 4 → 4 scenario + 1 backfill
+  offer (Sam's cancel now files Elena's offer ticket);
+  phase9 Sam-ticket lookup by caller instead of last-ticket
+  (backfill ticket files after Sam's cancel).
+
+## Preview
+
+Preview deployed (one attempt, ~15 min upload):
+https://pip-ai-reception-desk-pqs7hrxph-rtumma756.vercel.app
+(deployment `dpl_BhJ8hTnduhS6X1gY41BVrE74zBx2`, target null,
+alias [] — Preview only). Verified serving the Phase 10 build
+(HTTP 200, lifecycle section in served HTML via curl). Headless
+probe against the Preview URL could not run from this VM
+(ERR_TUNNEL_CONNECTION_FAILED in Chromium egress); probe evidence
+above is the local production build, stated plainly. Independent
+QA should probe the Preview.
+
+Production untouched confirmation: only the Preview deployment
+above was created; production alias and
+`dpl_Aou9dSGL3XwghmgRJmcLygbe4RTN` were not touched. Headless
+voice = stubbed SpeechRecognition; real mic/voice and the
+batched phone test remain parent/user gates. Independent QA is
+the next step; no merge without parent sequencing.
