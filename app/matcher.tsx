@@ -259,6 +259,17 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
       /\bno (person|human|someone|anyone)\b/.test(nNeg) ||
       /\b(dont|do not|cant|cannot|can not|wont|will not) (need|want|get)\b/.test(nNeg) ||
       new RegExp(`\\b(person|human|someone|anyone) (?:(?:is )?(?:doesnt|does not|wont|will not|isnt|is not|not|no) ?(?:help|work|good)?|${PREDICATIVE_NEG_SRC})\\b`).test(nNeg);
+    /* D-29: negation scopes over the connect/transfer/pass/
+       put-through frame however many words it carries ("do
+       not connect me to a person" must never commit the
+       handoff, and never guess the opposite chip either —
+       it clarifies, as the QA battery expects; the shorter
+       negated get/need/want-person forms keep their decline
+       reading below). */
+    const negatedConnect =
+      /\b(dont|do not|never|not|cant|cannot|can not|wont|will not) (connect|transfer|pass|put|bring|fetch) (me|us|my call|the call|this call)( (to|with) (a|an|the) (person|human|agent|representative|operator|someone|anyone)| through)?\b/.test(nNeg) ||
+      /\b(dont|do not|never) (connect|transfer) (me|us)\b/.test(nNeg);
+    if (negatedConnect) return null;
     const wantsPerson = !negatedPerson &&
       /\b(person|human|someone|get someone|someone on the line|connect me|put me through)\b/.test(n);
     const bareNo = /^\s*(no|nope|nah)\b/.test(n) && !/\b(no problem|not a problem|no worries|no doubt)\b/.test(n);
@@ -657,7 +668,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
           listed/approved/decided/finalised/organised/planned/
           handled/completed…), sorted-out / taken-care-of, and
           that-one-works affirm like confirmed/booked do. */
-       /\b(that one|this one|thursday|wednesday|it) (is )?(confirmed|booked|sorted( out)?|agreed|settled|included|listed|approved|decided|finalised|finalized|organised|organized|planned|handled|completed|fixed|arranged|scheduled|reserved|saved|secured|locked|pinned|noted|marked|added|registered|enrolled|accepted|wanted|needed|preferred|chosen|picked|selected|taken care of|works|suits|fits)(?! (against|by (cancelling|canceling|moving|changing|rescheduling|dropping|scrapping)|on (cancelling|canceling|moving|changing)|for (someone|somebody|anyone) else|already (cancelled|canceled|moved|changed))\b)\b/.test(p)))
+       /\b(that one|this one|thursday|wednesday|it) (is )?(confirmed|booked|sorted( out)?|agreed|settled|included|listed|approved|decided|finalised|finalized|organised|organized|planned|handled|completed|fixed|arranged|scheduled|reserved|saved|secured|locked|pinned|noted|marked|added|registered|enrolled|accepted|wanted|needed|preferred|chosen|picked|selected|taken care of|works|suits|fits)(?! (against|instead|(already )?(through|by|via|on|to|with|in favour of|in favor of) \w+ing|already (cancelled|canceled|moved|shifted|changed|rescheduled|booked|kept|scrapped|dropped|ditched|binned|postponed)|for (someone|somebody|anyone|anybody)( else| different| other)?|for another|a different|another (day|time|slot|person))\b)\b/.test(p)))
     return byLabel(/book it/) ?? byLabel(/^yes/);
   /* D-27: "the morning/afternoon one please" picks that part. */
   if (/\bthe morning one\b/.test(p) && !/\bafternoon\b/.test(p) && bySlot("thu-am")) return bySlot("thu-am");
@@ -699,6 +710,59 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
     return byLabel(/book it/) ?? byLabel(/^yes/);
   if (/^\s*(confident|certain|sure)( please| thanks)?\s*$/.test(p) && byLabel(/^yes/))
     return byLabel(/^yes/);
+  /* D-29 clear direct speech: part-noun slot pick ("the
+     morning slot please"), part-for-me ("morning for me
+     please"), reserve-that-slot-for-me, cancellation/move/
+     booking-is-right and go-ahead-with-the-cancellation
+     affirmations naming this beat's action. Negated forms
+     clarify in applySelfCorrection / the negation stripper
+     before these rules; an explicit not/never here also
+     blocks them. */
+  if (!/\b(not|never|dont|do not)\b/.test(p)) {
+    if (/\b(the )?(morning) (slot|appointment|visit|one|time)\b/.test(p) && !/\bafternoon\b/.test(p) && bySlot("thu-am")) return bySlot("thu-am");
+    if (/\b(the )?(afternoon) (slot|appointment|visit|one|time)\b/.test(p) && !/\bmorning\b/.test(p) && bySlot("thu-pm")) return bySlot("thu-pm");
+    if (/^\s*(morning|afternoon) for (me|us)( please| thanks| thank you)*\s*$/.test(p) && bySlot(/morning/.test(p) ? "thu-am" : "thu-pm"))
+      return bySlot(/morning/.test(p) ? "thu-am" : "thu-pm");
+    if (/\b(reserve|book|take|keep|save|secure) (that|this|the) (slot|appointment|visit|one|time)( for (me|us))?\b/.test(p) && byLabel(/^yes/) &&
+        !choices.some((c) => /cancel|move/i.test(c.label)))
+      return byLabel(/book it/) ?? byLabel(/^yes/);
+    if (/\b(that|this|the) cancellation is (right|correct|perfect|fine|good)\b/.test(p) && byLabel(/cancel/))
+      return byLabel(/cancel it/) ?? byLabel(/cancel/);
+    if (/\b(go ahead|proceed|carry on) with the cancellation\b/.test(p) && byLabel(/cancel/))
+      return byLabel(/cancel it/) ?? byLabel(/cancel/);
+    if (/\b(that|this|the) (move|reschedule) is (right|correct|perfect|fine|good)\b/.test(p) && byLabel(/move it/))
+      return byLabel(/move it/);
+    if (/\b(go ahead|proceed|carry on) with the (move|reschedule)\b/.test(p) && byLabel(/move it/))
+      return byLabel(/move it/);
+    if (/\b(settled|decided|agreed|fixed|confirmed) (on|for) (thursday|wednesday|morning|afternoon)\b/.test(p) && byLabel(/^yes/) &&
+        !choices.some((c) => /cancel|move/i.test(c.label)))
+      return byLabel(/book it/) ?? byLabel(/^yes/);
+    if (/\b(that|this|the) booking is (right|correct|perfect|fine|good)\b/.test(p) && byLabel(/^yes/) &&
+        !choices.some((c) => /cancel|move/i.test(c.label)))
+      return byLabel(/book it/) ?? byLabel(/^yes/);
+  }
+  /* D-29 affirming participle tail at the right beat: a tail
+     naming this beat's action affirms it ("handled by
+     scrapping it" at cancel-confirm, "settled in favour of
+     moving" at move-confirm, "handled by booking it" at
+     book-confirm). Wrong-action tails already clarified in
+     applySelfCorrection, so these rules only see the right
+     action (or a non-participle context naming it). A move
+     tail with two move chips and no stated slot clarifies
+     rather than guessing a slot. */
+  if (/\b(cancelling|canceling|cancelled|canceled|cancellation|scrapping|scrapped|binning|binned|ditching|ditched)\b/.test(p) &&
+      !/\b(book|booking|moving|shifting|rescheduling)\b/.test(p) && byLabel(/cancel/))
+    return byLabel(/cancel it/) ?? byLabel(/cancel/);
+  if (/\b(moving|moved|shifting|shifted|rescheduling|rescheduled|postponing|postponed|pushing|pushed|changing|changed)\b/.test(p) &&
+      !/\b(book|booking|cancel|cancelling)\b/.test(p) && byLabel(/move it/) &&
+      (choices.filter((c) => /move it/i.test(c.label)).length === 1 ||
+       /\b(thursday|wednesday|morning|afternoon)\b/.test(p)))
+    return byLabel(/move it/);
+  if (/\b(booking|booked|keeping|kept)\b/.test(p) &&
+      /\b(confirmed|booked|sorted|agreed|settled|decided|organised|organized|planned|handled|completed|taken care of|resolved|finalised|finalized)\b/.test(p) &&
+      !/\b(cancel|cancelling|moving|shifting|rescheduling)\b/.test(p) && byLabel(/^yes/) &&
+      !choices.some((c) => /cancel|move/i.test(c.label)))
+    return byLabel(/book it/) ?? byLabel(/^yes/);
   if (/\b(cancelling|cancelled|canceled)\b/.test(p) && !/\bbook\b/.test(p) && byLabel(/cancel/))
     return byLabel(/cancel it/) ?? byLabel(/cancel/);
   if (/\b(moving|moved)\b/.test(p) && !/\b(book|cancel)\b/.test(p) && byLabel(/move it/))

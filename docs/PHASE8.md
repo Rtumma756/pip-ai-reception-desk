@@ -1488,3 +1488,111 @@ all under the 92,160 B cap. Preview deploy pending the Vercel
 upload rate limit; production unchanged (HTTPS GET 200,
 20,645 B, md5 `f08c92a6c5621a08eeb24cdbcd836f8d`).
 Independent re-QA required before any production merge.
+
+## 30. D-29 fix round (Dec 11, 2026)
+
+Independent D-28 re-QA (`docs/QA-REPORT-PHASE8-D28-INDEPENDENT.md`,
+NO-SHIP) found D-28 fixed (885/885) but D-29: HIGH beyond-me/us/
+saving, done-for-good, well-and-truly-done, Thursday-is-over,
+that-slot-is-through, over/past-that-slot-already and next-
+patient/clinic-calling interruption finals committing the
+rejected value at every beat, voice-confirmed three times
+(Maya "yes book it, that one beyond me" booked; Sam "yes cancel
+it, sorted already moved it" cancelled; callback "yes, that one
+beyond me" resolved); HIGH benign-participle tails one step
+beyond the D-28 tail rule (through cancelling, by shifting,
+already moved/shifted, for someone different, every participle)
+committing at confirm and affirming the wrong action at cancel/
+move-confirm; HIGH negated "do not connect me to a person"
+committing the handoff; MEDIUM time-qualified certainty,
+open/fine/okay/happy change frames and keep-statives with day
+nouns; LOW over-clarification (88% clear, affirming tails at
+the right beat, novel-doubt corrections). User approval on
+record Dec 11 ~1:08 p.m. EST ("Go ahead — fix it, and all later
+rounds too") covers fix/test/push/QA rounds; production
+untouched, Preview only. No Vercel calls this round — the
+upload API is rate-limited (429 `api-upload-free`, ~24 h from
+Dec 11 evening EST); Preview deploy is pending the limit and
+will be re-run by the parent. Production was checked by plain
+HTTPS GET only.
+
+**Fix by structural class, not phrase list.** (1) Beyond + ANY
+object (beyond me/us/saving/help/repair — beyond doubt/question
+stay the clear idioms); done/finished/gone + for-good/forever/
+once-and-for-all and intensifier frames either order (well and
+truly done, truly finished, good and done); value-noun subjects
+with over/through/past/done predicates (Thursday is over, that
+slot is through, that slot has gone); over/past/through + value
++ already/now; interruption subjects generally (next/other/
+following + any person noun is here/has arrived/is waiting, any
+organisation subject is calling/ringing me, no time to talk).
+Excepting a distinct stated alternative still resolves
+(Thursday morning, afternoon beyond me / is over / done and
+dusted); a marker + clear final supersedes every class.
+(2) Benign-participle tail grammar generally: the exemption
+holds only for an empty/benign tail or a tail affirming THIS
+beat's action. Any tail naming a different action voids it,
+however phrased — through/by/via/on/to/with/in-favour-of/
+instead-of + any gerund (adverb included), already + any
+completed-action participle with its object, a bare action
+gerund/participle, for + a different person (someone different/
+else, another person, him/her/them, my sister), a different/
+another day-time, against + gerund, instead. The exemption is
+beat-aware and tail-scoped (never the whole utterance, so
+"yes cancel it, handled by moving it" cannot exempt), requires
+a participle head or an explicit scrap/get-rid-of-appointment
+form (a bare removal participle, "that one ditched", still
+rejects), and a move tail at a two-move-chip beat affirms only
+with a stated slot. Affirming tails at the right beat now
+affirm (handled by scrapping it at cancel-confirm, settled in
+favour of moving at move-confirm, handled by booking it at
+book-confirm). (3) Negation scopes over every clear-addition
+frame: connect/transfer/pass/put-through/bring/fetch a person
+(incl. transfer my call), reserve/save/secure/take that slot
+for me — a lone negated connect/reserve clarifies, never
+commits the affirmed action and never guesses the opposite
+chip; the shorter negated get/need/want-person forms keep
+their decline reading. A wrong-action final generally (two
+distinct action imperatives with no marker between them, or a
+single action naming a beat not on offer after an affirmation)
+clarifies. (4) Leaks: time-qualified certainty generally
+(certainty + this/that/at-this/for-this + any time noun, right
+this second, for now/today/the moment — a stated day value,
+"confident this Thursday", stays clear); open/fine/okay/happy-
+class + with/to/about/for + a change gerund/infinitive or a
+different/other/another value (happy with that/Thursday stays
+clear); keep-statives with day nouns generally (keep the
+regular, my routine slot, my usual Thursday, regular Thursday,
+bare my usual). (5) LOW clear: the morning/afternoon slot
+please, morning/afternoon for me please, reserve that slot for
+me, that cancellation/move/booking is right, go ahead with
+the cancellation/move, settled on Thursday; novel-doubt
+corrections (that one in the bin / gotta fly / handled by
+scrapping it / eighty percent sure, actually yes book it)
+resolve to the clear final.
+
+Builder probe `scripts/verify-phase8-d29-fixround.mjs`
+2154/2154 (all D-29 QA examples at confirm + cancel-confirm +
+move-confirm + slot/negotiation/handoff, 108 participle-tail
+QA cases, 500 fresh doubt/withdrawal/interruption finals and
+1,116 fresh participle-tail cases across confirm/cancel/move
+with zero rejected-value or wrong-action commits, 220 fresh
+leaks all clarify, 29 negated clear additions all clarify,
+clear speech 74/74 committed, corrections/alternatives, E2E
+Maya "yes book it, that one beyond me" and next-patient store/
+advance nothing and handled-by-booking completes, Sam "yes
+cancel it, sorted already moved it" and handled-by-booking
+cancel nothing and cancellation-is-right cancels, callback-
+scene beyond-me/done-for-good/already-moved/confident-this-
+week and book-Thursday beyond-me/done-for-good/keep-the-
+regular stay, handoff do-not-connect-me clarifies, 390 px
+zero overflow, zero console errors); D-28 probe 885/885,
+D-27 probe 773/773, D-26 probe 679/679, D-25 probe 570/570
+on the same build. Lint 0 errors (7 pre-existing warnings),
+build clean. File sizes: matcher.tsx 64,432 B,
+matcher-lexicon.tsx 78,822 B, matcher-correction.tsx
+64,386 B, demo.tsx 83,084 B — all under the 92,160 B cap.
+Preview deploy pending the Vercel upload rate limit;
+production unchanged (HTTPS GET 200, 20,645 B, md5
+`f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
+required before any production merge.
