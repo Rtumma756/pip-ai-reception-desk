@@ -2874,3 +2874,122 @@ matches + D-13–D-39 classes clarify; new exotic phrasings
 that clarify are PASS) — builder does not self-certify
 SHIP. Full builder report:
 `docs/QA-REPORT-PHASE8-DEFAULT-CLARIFY-FIXROUND.md`.
+
+## 42. Default-clarify fix round 2 (Dec 12, 2026)
+
+Independent verification of the flip (§41) returned
+NO-SHIP: fresh benign-token rejection frames committed at
+every beat ("yes, pass", "yes, thanks but no", "yes,
+without me", "yes but no", "yes, that will be the day",
+"yes, diary is full", "yes, fully booked", "yes, booked
+up", "yes, working then", "yes, absent", "yes,
+impossible", "… , call me back about it" final at every
+beat incl. a handoff leak, "book thursday at ten"
+committing the offered 10:30) and clear speech matched
+only 591/794 (74.4%) — soft/evaluative head + "please
+<action> it", "i can do <matching value>", "i would like
+<matching value> please", "alright/all right", bare
+matching clock + please, "that suits me / fine by me",
+handoff "i want to speak to someone / a real person /
+operator / receptionist / front desk please" all
+clarified. One scoped fix round against exactly those two
+defect kinds, then re-verification; no new D-round, exotic
+phrasings that clarify remain PASS. User decision Dec 12
+~9:41 a.m. EST and standing approval Dec 11 ~1:08 p.m. EST
+as §41; production untouched, Preview only, no Vercel
+calls (upload 429).
+
+**Wrong commits → clarify, by class** (gate in
+app/matcher.tsx, classes in app/matcher-negation.tsx,
+judged on the marker-superseded final segment so "pass on
+this one, actually yes book it" still commits):
+pass/decline finals ("pass", "i will pass", "pass on this
+one", "give it a miss", "miss/skip it"), thanks-but-no and
+no-thanks/no-thank-you finals, without-me/us, conflicted
+"yes but/and no", sarcasm idiom "that will/would be the
+day", unavailable-state finals (diary/calendar/schedule
+full, fully booked, booked up/solid, working/away/busy/
+travelling/absent/unavailable then, absent, impossible/
+not possible), callback-request final ("call/ring/phone
+me back about it" — a callback request is not an
+affirmation; "call me back today at three" at the
+negotiation beat still commits). A stated exact clock
+must match an offered clock at confirm/move/slot/
+negotiation/cancel-confirm beats: "book thursday at ten"
+clarifies against offered 10:30, "see you thursday at
+two" matches offered 2:00, digit clocks ("10:30am")
+match, negated clocks and the pronoun "one" ("cancel the
+friday one") are not clocks. One builder-regression clear
+case is superseded by clock exactness in the safe
+direction: D-38 "book it at ten" at the 10:30 confirm now
+clarifies, same class as the verification's "book
+thursday at ten" wrong commit.
+
+**Clear widening → commit, by frame class.** Anchored
+whole-utterance clear frames carrying the matching value
+rewrite to the canonical form the existing pipeline
+already commits (`clearFrameRewrite` in
+app/matcher-negation.tsx); anything else is untouched and
+every D-1–D-39 guard plus the flip gate still applies, so
+a widened frame with a mismatched value ("i can do
+thursday afternoon" at the morning confirm) or a
+rejecting tail ("sure, please book it, pass") clarifies.
+Frames: soft/evaluative head (sure/okay/ok/alright/all
+right/sounds good/perfect/great/lovely/fine/good/
+wonderful/excellent/brilliant/fantastic/definitely/
+certainly/absolutely/of course/awesome/superb/…) +
+"please <book|cancel|move> it" (comma or not) and head +
+"go ahead and cancel it"; head + "i can do <matching
+value>", standalone "i can do/make (it) <value>" and
+"<value> i can do"; alright/all right standalone
+(+please/thank you) at book/move/cancel/handoff;
+bare matching clock/value + please ("ten thirty please",
+"thursday ten thirty please", "two please", "half past
+ten on thursday please"); "i would like/want <value>
+please", "can i have <value> please", "the <value> one
+please", "that one please", "not friday, thursday",
+"thursday not friday", "actually/sorry/i meant <value>",
+"make it/go with <value>", "see you <value>", "add me
+for <value> please", "put <value> in the diary please",
+"i am free <value>, book it", "that suits me", "that is
+fine with me", "fine by me", "<clock> works", "all
+confirmed thank you"; cancel equivalents ("remove/delete
+my friday appointment please", "take me out of friday
+please", "cancel eleven oclock friday", "yes, the friday
+one, cancel it", "friday, cancel it please", "not keep
+it, cancel it", "make it cancelled please", "confirmed,
+cancel friday", "i cannot make friday, cancel it",
+"cancel it please, i cannot attend" — bare "yes friday
+cancel it" stays clarified per D-38); slot "as soon as
+possible please" (sooner), "first one please", "the
+later one please", "i prefer the morning/afternoon",
+"not the afternoon, the morning please" and the reverse;
+handoff "i want to speak to someone", "may i speak to
+someone please", "a real person please", "operator/
+receptionist/front desk please", "please get someone on
+the line".
+
+**Verification.** Independent probe re-run
+(`scripts/verify-phase8-default-clarify-independent.mjs`):
+3237/3237 (matcher 3199, rejected commits 0, leaks 0,
+fresh-hunt wrong commits 0/1537, clear 794/794).
+Regression: flip 3170/3170, D-39 1468/1468, D-38
+517/518 (sole fail the superseded "book it at ten" clock
+case above), D-37 676/676, D-36 738/738, D-35 487/487,
+D-34 740/740, D-33 1012/1012, D-32 1411/1411, D-31
+2265/2265, D-30 2956/2956, D-29 2154/2154, D-28
+885/885, D-27 772/773, D-26 676/679, D-25 567/570
+(D-27/D-26/D-25 sole fails documented superseded only;
+no rejected commits anywhere). Builder probe
+`scripts/verify-phase8-default-clarify-fixround2.mjs`:
+671/671 (matcher 647, zero rejected commits, zero leaks,
+clear 281/281) incl. widened-frame mismatch/rejecting-tail
+guards and marker-supersede; E2E stubbed
+SpeechRecognition Maya/Sam/callback (rejection finals
+store/resolve nothing, clear widening advances/cancels/
+resolves), 390 px zero overflow, zero console errors.
+Lint/build/sizes/production in
+`docs/QA-REPORT-PHASE8-DEFAULT-CLARIFY-FIXROUND2.md`.
+Matcher freeze + base merge follow only after independent
+re-verification passes; builder does not self-certify
+SHIP.

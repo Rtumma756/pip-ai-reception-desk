@@ -1,5 +1,7 @@
 "use client";
 
+import type { Choice } from "./scenarios";
+
 /* Negation scoping for the speech matcher (split from
    app/matcher.tsx in the D-20 round, which had 46 B of headroom
    under the 92,160 B per-file cap; behaviour-neutral move, same
@@ -242,3 +244,239 @@ export function stripNegatedExplicit(text: string): NegationStrip {
 export const NEGATION_IDIOM =
   /\b(no problem|not a problem|no worries|not bad|no doubt|cant wait|no complaints|no matter what|why not|no question|without question|without fail|no ifs or buts|come what may)\b/;
 
+
+/* ---- Default-clarify fix round 2 (independent verification
+   Dec 12, 2026): two defect kinds only. (1) Rejection /
+   conflict finals built from benign tokens must clarify at
+   every value beat; a stated exact clock must match the
+   offered clock. (2) Clear natural frames that clarified
+   must commit: soft/evaluative head + "please <action> it",
+   "i can do/make <matching value>", "i would like/want
+   <matching value>", alright/all right, bare matching
+   clock, suits/fine-by-me, slot sooner/first/later/prefer,
+   handoff person requests. Clear frames are anchored to
+   the whole utterance and value-checked against the beat,
+   so a mismatched value or a rejecting tail never rewrites
+   and clarifies through the normal guards. ---- */
+const REJECTION_FINAL_RE = new RegExp(
+  [
+    /* pass / decline finals: "yes, pass", "book it, i will
+       pass", "pass on this one", "give it a miss" */
+    String.raw`\b(?:i will |ill |we will |we ll )?(?:pass|give (?:it|that|this) a (?:miss|pass|swerve)|let (?:it|that|this) pass)(?: on (?:it|that|this(?: one| time| round)?)| this (?:one|time|round)| that(?: one| time)?| for now)?$`,
+    String.raw`\b(?:miss|skip|dodge|swerve) (?:it|that|this)(?: one)?$`,
+    /* thanks-but-no / no-thanks finals */
+    String.raw`\b(?:thanks|thank you) but no(?: thanks| thank you)?$`,
+    String.raw`\bno (?:thanks|thank you)$`,
+    /* without-me finals */
+    String.raw`\bwithout (?:me|us)\b`,
+    /* conflicted affirmation: "yes but no" */
+    String.raw`\b(?:yes|yeah|yep|sure) (?:but|and) no(?: thanks| thank you)?$`,
+    /* sarcasm idiom rejection */
+    String.raw`\bthat(?:ll| will| would) be the day\b`,
+    /* unavailable-state finals: diary full / fully booked /
+       booked up / working then / away then / absent /
+       impossible */
+    String.raw`\b(?:diary|calendar|schedule|agenda) (?:is )?full\b`,
+    String.raw`\bfully booked\b`,
+    String.raw`\bbooked (?:up|solid)\b`,
+    String.raw`\b(?:working|away|busy|travelling|traveling|absent|unavailable) then\b`,
+    String.raw`\bmark (?:me|us) absent\b`,
+    String.raw`\babsent(?=$| (?:then|that|on|thursday|friday|wednesday|tomorrow)\b)`,
+    String.raw`\b(?:impossible|not possible)\b`,
+    /* callback-request final is not an affirmation:
+       "yes book it, call me back about it" */
+    String.raw`\b(?:call|ring|phone) (?:me|us) back about (?:it|that|this)\b`,
+  ].join("|"),
+);
+export function hasRejectionFinal(text: string): boolean {
+  return REJECTION_FINAL_RE.test(text.trim());
+}
+
+const HOUR_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
+  seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+};
+const SLOT_CLOCK: Record<string, number> = {
+  "thu-am": 10 * 60 + 30, "thu-pm": 14 * 60, "wed-am": 9 * 60 + 15,
+};
+function offeredClocks(choices: Choice[]): number[] | null {
+  const offered = choices.find((c) => c.offeredSlotId)?.offeredSlotId;
+  if (offered) return [SLOT_CLOCK[offered]];
+  if (choices.length && choices.every((c) => c.slotId && !c.action))
+    return choices.map((c) => SLOT_CLOCK[c.slotId as string]);
+  if (choices.some((c) => c.tag === "callback-agree")) return [15 * 60, 10 * 60];
+  if (choices.some((c) => /^yes, cancel it/i.test(c.label))) return [11 * 60];
+  return null;
+}
+/* Exact stated clock must match an offered clock:
+   "book thursday at ten" clarifies against offered 10:30,
+   while "see you thursday at two" matches offered 2:00. */
+export function statedClockMismatch(text: string, choices: Choice[]): boolean {
+  const offered = offeredClocks(choices);
+  if (!offered) return false;
+  const hours = Object.keys(HOUR_WORDS).join("|");
+  const t = text
+    .replace(new RegExp(String.raw`\b(?:not|no|never) (?:at )?(?:half past (?:${hours})|(?:${hours}) (?:thirty|fifteen|oclock)|${hours})\b`, "g"), " ")
+    .replace(/\s+/g, " ");
+  const stated: number[] = [];
+  const push = (h: number, m: number) => stated.push((h * 60 + m) % 720);
+  for (const m of t.matchAll(new RegExp(String.raw`\bhalf past (${hours})\b`, "g")))
+    push(HOUR_WORDS[m[1]], 30);
+  for (const m of t.matchAll(new RegExp(String.raw`\bquarter past (${hours})\b`, "g")))
+    push(HOUR_WORDS[m[1]], 15);
+  for (const m of t.matchAll(new RegExp(String.raw`\b(${hours}) (thirty|fifteen|forty five|oh five|oclock)\b`, "g")))
+    push(HOUR_WORDS[m[1]], m[2] === "thirty" ? 30 : m[2] === "fifteen" ? 15 : m[2] === "forty five" ? 45 : m[2] === "oh five" ? 5 : 0);
+  for (const m of t.matchAll(new RegExp(String.raw`\bat (${hours})\b(?!\s+(?:thirty|fifteen|oclock)\b)`, "g")))
+    push(HOUR_WORDS[m[1]], 0);
+  /* day + bare hour ("thursday two", "friday eleven"); "one"
+     after a day is the pronoun ("cancel the friday one"),
+     never a 1:00 clock. */
+  for (const m of t.matchAll(new RegExp(String.raw`\b(?:thursday|wednesday|friday|monday|tuesday|today|tomorrow) (${hours})\b(?!\s+(?:thirty|fifteen|oclock|people|person)\b)`, "g")))
+    if (m[1] !== "one") push(HOUR_WORDS[m[1]], 0);
+  for (const m of t.matchAll(new RegExp(String.raw`\b(${hours}) (?:today|tomorrow)\b`, "g")))
+    push(HOUR_WORDS[m[1]], 0);
+  for (const m of t.matchAll(/\b(\d{1,2}) (30|15|45|00)\b/g))
+    push(Number(m[1]), Number(m[2]));
+  /* digit am/pm ("3pm", "3 pm"); the minutes of "10 30am"
+     are not an hour, so a digit+space before blocks it. */
+  for (const m of t.matchAll(/(?<!\d\s)\b(\d{1,2})\s?(?:am|pm)\b/g))
+    if (Number(m[1]) >= 1 && Number(m[1]) <= 12) push(Number(m[1]), 0);
+  return stated.some((s) => !offered.some((o) => o % 720 === s));
+}
+
+const HEAD_SRC =
+  "(?:yes|yeah|yep|yup|sure|okay|ok|alright|all right|absolutely|definitely|certainly|of course|sounds good|sounds great|sounds perfect|sounds fine|perfect|great|lovely|fine|good|wonderful|excellent|brilliant|fantastic|awesome|superb|splendid|terrific|fabulous|marvellous|marvelous|delightful|pleasant|ideal|neat|sweet|cool|amazing|tremendous|grand|nice|best|correct)";
+const SLOT_VALUE: Record<string, { day: string; part: string; clock: string; alt: string }> = {
+  "thu-am": { day: "thursday", part: "morning", clock: "ten thirty", alt: "half past ten" },
+  "thu-pm": { day: "thursday", part: "afternoon", clock: "two", alt: "two oclock" },
+  "wed-am": { day: "wednesday", part: "morning", clock: "nine fifteen", alt: "quarter past nine" },
+};
+/* Matching-value expression for one offered slot. `bare`
+   adds the bare day/part (unambiguous only when a single
+   value is on offer, i.e. a confirm/move beat). */
+function valueSrc(slotId: string, bare: boolean): string {
+  const v = SLOT_VALUE[slotId];
+  const forms = [
+    `${v.day} ${v.part} at ${v.clock}(?: in the ${v.part})?`,
+    `${v.day} at ${v.clock}(?: in the ${v.part})?`,
+    `${v.day} ${v.part}`,
+    `${v.day} ${v.clock}`,
+    `${v.clock} on ${v.day}`,
+    `${v.alt} on ${v.day}`,
+    `the ${v.day} ${v.part} one`,
+    `the ${v.part} one`,
+    v.clock,
+    v.alt,
+  ];
+  if (bare) forms.push(v.part, v.day);
+  return `(?:${forms.join("|")})`;
+}
+const OTHER_DAYS = (day: string) =>
+  ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+    .filter((d) => d !== day).join("|");
+
+/* Anchored clear-frame rewrite to a canonical form the
+   existing pipeline already commits, or null to leave the
+   utterance to the normal guards. */
+export function clearFrameRewrite(text: string, choices: Choice[]): string | null {
+  const t = text.trim();
+  const offered = choices.find((c) => c.offeredSlotId)?.offeredSlotId;
+  const bookBeat = !!offered && choices.some((c) => /book it/i.test(c.label));
+  const moveBeat = !!offered && choices.some((c) => /move it/i.test(c.label));
+  const cancelBeat = !offered && choices.some((c) => /^yes, cancel it/i.test(c.label));
+  const slotBeat = choices.length > 0 && choices.every((c) => c.slotId && !c.action);
+  const handoffBeat = choices.some((c) => c.tag === "handoff-accept");
+  const alright = /^(?:alright|all right)(?: please| thank you| thanks)?$/.test(t);
+
+  if (bookBeat || moveBeat) {
+    const action = bookBeat ? "book" : "move";
+    const canon = `yes ${action} it`;
+    const v = valueSrc(offered as string, true);
+    const day = SLOT_VALUE[offered as string].day;
+    const frames = [
+      new RegExp(`^${HEAD_SRC} (?:please )?${action} it(?: please)?$`),
+      new RegExp(`^${HEAD_SRC} go ahead(?: and)? ${action} it(?: please)?$`),
+      new RegExp(`^(?:${HEAD_SRC} )?i can (?:do|make)(?: it)? ${v}(?: please)?$`),
+      new RegExp(`^${v} i can (?:do|make)(?: it)?$`),
+      new RegExp(`^${HEAD_SRC} ${v}(?: please)?$`),
+      new RegExp(`^(?:i would like|i want|i would love|can i have|may i have|could i have) ${v}(?: please)?$`),
+      new RegExp(`^(?:actually|sorry|i meant|i mean) ${v}(?: please)?$`),
+      new RegExp(`^(?:make it|go with|lets go with) ${v}(?: please)?$`),
+      new RegExp(`^not (?:${OTHER_DAYS(day)}) ${v}$`),
+      new RegExp(`^${v} not (?:${OTHER_DAYS(day)})$`),
+      new RegExp(`^see you ${v}$`),
+      new RegExp(`^(?:add|put) me (?:in|for) ${v}(?: please)?$`),
+      new RegExp(`^(?:add|put) ${v} (?:in|to) (?:the|my) diary(?: please)?$`),
+      new RegExp(`^${v} works(?: well)?(?: for me)?$`),
+      new RegExp(`^i am (?:free|available) ${v}(?: ${action} it)?(?: please)?$`),
+      new RegExp(`^i prefer (?:the )?${v}(?: please)?$`),
+      new RegExp(`^${v}(?: please)?$`),
+      /^(?:that|it) (?:suits|fits) me(?: fine)?$/,
+      /^(?:that is|its|it is) fine with me$/,
+      /^fine by me$/,
+      /^all confirmed(?: thank you| thanks)?$/,
+      /^(?:that one|the one)(?: please)?$/,
+    ];
+    if (alright || frames.some((re) => re.test(t))) return canon;
+    return null;
+  }
+  if (cancelBeat) {
+    const frames = [
+      new RegExp(`^${HEAD_SRC} (?:please )?cancel it(?: please)?$`),
+      new RegExp(`^${HEAD_SRC} go ahead(?: and)? cancel it(?: please)?$`),
+      /^(?:remove|delete|erase) my (?:friday )?(?:appointment|visit|booking|slot)(?: please)?$/,
+      /^take me out of (?:friday|the friday appointment|my friday appointment)(?: please)?$/,
+      /^(?:yes )?(?:the friday one|friday at eleven|eleven oclock friday|friday eleven) cancel it(?: please)?$/,
+      /^friday cancel it please$/,
+      /^cancel (?:eleven oclock friday|friday at eleven|friday eleven)(?: please)?$/,
+      /^(?:not|dont|do not|never) keep it cancel it(?: please)?$/,
+      /^make it cancell?ed(?: please)?$/,
+      /^confirmed cancel (?:friday|it)(?: please)?$/,
+      /^i (?:cannot|cant|can not|wont be able to|will not be able to|am unable to) (?:make|come|attend|be there)(?: friday| it| on friday)?(?: please)? cancel it(?: please)?$/,
+      /^cancel it(?: please)? i (?:cannot|cant|can not) (?:attend|make it|come)(?: friday)?$/,
+    ];
+    if (alright || frames.some((re) => re.test(t))) return "yes cancel it";
+    return null;
+  }
+  if (slotBeat) {
+    const bySlot = (id: string) =>
+      choices.some((c) => c.slotId === id)
+        ? `${SLOT_VALUE[id].day} ${SLOT_VALUE[id].part} please` : null;
+    if (/^(?:as soon as possible|asap|soonest possible|earliest possible)(?: please)?$/.test(t))
+      return choices.some((c) => c.slotId === "wed-am") ? "something sooner please" : null;
+    if (/^(?:the )?first one(?: please)?$/.test(t))
+      return bySlot(choices[0].slotId as string);
+    if (/^(?:the )?later one(?: please)?$/.test(t)) return bySlot("thu-pm");
+    const prefer = t.match(/^i prefer the (morning|afternoon)(?: please)?$/);
+    if (prefer) return bySlot(prefer[1] === "morning" ? "thu-am" : "thu-pm");
+    const notPart = t.match(/^not the (morning|afternoon) the (morning|afternoon)(?: please)?$/);
+    if (notPart && notPart[1] !== notPart[2])
+      return bySlot(notPart[2] === "morning" ? "thu-am" : "thu-pm");
+    for (const c of choices) {
+      const v = valueSrc(c.slotId as string, false);
+      const frames = [
+        new RegExp(`^(?:${HEAD_SRC} )?i can (?:do|make)(?: it)? ${v}(?: please)?$`),
+        new RegExp(`^(?:i would like|i want|can i have|may i have|could i have) ${v}(?: please)?$`),
+        new RegExp(`^(?:actually|sorry|i meant|i mean|make it|go with|lets go with) ${v}(?: please)?$`),
+        new RegExp(`^${HEAD_SRC} ${v}(?: please)?$`),
+        new RegExp(`^(?:add|put) me (?:in|for) ${v}(?: please)?$`),
+        new RegExp(`^i prefer (?:the )?${v}(?: please)?$`),
+        new RegExp(`^${v} works(?: well)?(?: for me)?$`),
+        new RegExp(`^${v}(?: please)?$`),
+      ];
+      if (frames.some((re) => re.test(t))) return bySlot(c.slotId as string);
+    }
+    return null;
+  }
+  if (handoffBeat) {
+    const frames = [
+      /^(?:i want|i would like|i need|may i|can i|could i) (?:to )?(?:speak|talk) to (?:someone|somebody|a person|a human|a real person)(?: please)?$/,
+      /^(?:a )?(?:real )?(?:person|human|operator|receptionist|front desk|someone|somebody)(?: please)?$/,
+      /^(?:please )?get someone on the line(?: please)?$/,
+      new RegExp(`^${HEAD_SRC} (?:please )?get someone(?: on the line)?(?: please)?$`),
+    ];
+    if (alright || frames.some((re) => re.test(t))) return "get someone please";
+    return null;
+  }
+  return null;
+}

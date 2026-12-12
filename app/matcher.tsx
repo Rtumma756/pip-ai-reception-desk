@@ -13,7 +13,7 @@
 import type { Choice } from "./scenarios";
 import { AFFIRM_RE, BENIGN_TOKENS, HEDGE_EXEMPT, hasHedge, stripIntensifiers } from "./matcher-lexicon";
 import { applySelfCorrection } from "./matcher-correction";
-import { NEGATION_IDIOM, PERSON_NOUN_SRC, PREDICATIVE_NEG_SRC, stripNegatedExplicit, stripSourcePhrases } from "./matcher-negation";
+import { NEGATION_IDIOM, PERSON_NOUN_SRC, PREDICATIVE_NEG_SRC, clearFrameRewrite, hasRejectionFinal, statedClockMismatch, stripNegatedExplicit, stripSourcePhrases } from "./matcher-negation";
 
 const STOPWORDS = new Set(
   "a an the i id i'd i'll i'm ive it its it's this that please hi hello hey thanks thank you so much really very just can could would will want need like get me my for to of in on at and or but if then now".split(
@@ -1032,6 +1032,13 @@ function defaultClarifyGate(text: string, choices: Choice[], original: string = 
   /* Benign-token idiom frames with no clear affirmation
      meaning clarify however they are carried. */
   const afterMarker = original.replace(/^.*\b(?:actually|wait|sorry|i mean|or rather|no wait)\b/, "");
+  /* Fix round 2: rejection/conflict finals (pass, thanks
+     but no, without me, that will be the day, diary full,
+     absent, impossible, call-me-back-about-it) clarify at
+     every value beat, and a stated exact clock must match
+     the offered clock ("book thursday at ten" vs 10:30). */
+  if (hasRejectionFinal(afterMarker) || hasRejectionFinal(text)) return false;
+  if (statedClockMismatch(afterMarker, choices)) return false;
   if (/\b(six of one|yeah right|fat chance|in your dreams|dream on|as if|go figure|beats me|when pigs fly|over my dead body|flip a coin|toss a coin|ask my (?:mum|dad|wife|husband|mother|father)|check with|run it by|pending approval|in theory|on paper|more or less|sort of|kind of|blah blah|yada yada|hopefully|fingers crossed|touch wood|without \w+ing|instead of (?:thursday|wednesday|friday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon))?$|(?:before|after) (?:thursday|wednesday|friday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon))?$)/.test(afterMarker))
     return false;
   if (/(?<!to )\bkeep (?:the )?(?:appointment|it|this)\b/.test(afterMarker) && !/\bkeep that one\b/.test(afterMarker))
@@ -1082,11 +1089,18 @@ function defaultClarifyGate(text: string, choices: Choice[], original: string = 
 }
 
 export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice | null {
+  /* Fix round 2: an anchored clear frame carrying the
+     matching value ("sure, please book it", "i can do
+     thursday morning", "alright", "a real person please")
+     rewrites to the canonical form the pipeline already
+     commits; anything else is untouched and every guard
+     below still applies. */
+  const norm = clearFrameRewrite(normSpeech(spoken), choices) ?? normSpeech(spoken);
   /* D-15: self-corrections resolve to the final value before any
      rule or residue check runs; an ambiguous correction clarifies. */
-  const corrected = applySelfCorrection(normSpeech(spoken), choices);
+  const corrected = applySelfCorrection(norm, choices);
   if (corrected === null) return null;
-  if (!defaultClarifyGate(corrected, choices, normSpeech(spoken))) return null;
+  if (!defaultClarifyGate(corrected, choices, norm)) return null;
   const match = matchSpeechInner(corrected, choices);
   if (!match) return null;
   return residueTokens(corrected, choices).length === 0 ? match : null;
