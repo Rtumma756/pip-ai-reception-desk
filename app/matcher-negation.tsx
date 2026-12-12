@@ -258,12 +258,39 @@ export const NEGATION_IDIOM =
    the whole utterance and value-checked against the beat,
    so a mismatched value or a rejecting tail never rewrites
    and clarifies through the normal guards. ---- */
-const REJECTION_FINAL_RE = new RegExp(
+/* Fix round 3: rejection/conflict finals generalised by
+   FAMILY grammar, not enumerated strings (re-verification
+   Dec 12: pass/but-no/unavailable/no-go/keep variants of
+   the round-2 finals escaped). Two classes:
+   - UNIVERSAL rejection: pass-family morphology, any
+     positive head + "but no", no-go/no-good predicative,
+     keep/dont-change finals, state-unavailable finals.
+     Clarifies at every value beat, cancel included.
+   - CONFLICT finals: place/activity commitment at the
+     offered time ("at work then", "meeting then", "on
+     shift", "in meetings all morning", "hospital then").
+     Clarifies everywhere EXCEPT cancel-confirm, where it
+     is the caller's reason to cancel (re-verification
+     adjudication). State finals ("working then", "diary
+     full") stay universal per the round-2 probe. */
+const PASS_TAIL = String.raw`(?: on (?:it|that|this|the \w+)(?: one| time| round)?| this (?:one|time|round)| that(?: one| time)?| for now)?(?: thanks| thank you| please)?$`;
+const REJECTION_UNIVERSAL_RE = new RegExp(
   [
-    /* pass / decline finals: "yes, pass", "book it, i will
-       pass", "pass on this one", "give it a miss" */
-    String.raw`\b(?:i will |ill |we will |we ll )?(?:pass|give (?:it|that|this) a (?:miss|pass|swerve)|let (?:it|that|this) pass)(?: on (?:it|that|this(?: one| time| round)?)| this (?:one|time|round)| that(?: one| time)?| for now)?$`,
-    String.raw`\b(?:miss|skip|dodge|swerve) (?:it|that|this)(?: one)?$`,
+    /* pass family, morphological: pass/passing with any
+       subject/aux, give/take a miss/pass, let it pass,
+       sit/count/leave out, skip/miss/decline it */
+    String.raw`\b(?:i |we )?(?:will |ll |am |are |is |was |were |gonna |going to |have to |had to |must )?(?:pass|passing)${PASS_TAIL}`,
+    String.raw`\b(?:give|giving|gave|take|taking|took) (?:it|that|this)(?: one)? a (?:miss|pass|swerve|skip|bye)\b`,
+    String.raw`\b(?:take|taking|took) a (?:pass|miss)\b`,
+    String.raw`\b(?:let|letting) (?:it|that|this|things) (?:pass|slide|go)\b`,
+    String.raw`\b(?:sit|sitting|sat) (?:this|it|that) ?out\b`,
+    String.raw`\b(?:count|leave) (?:me|us) out\b`,
+    String.raw`\b(?:skip|skipping|miss|missing|dodge|dodging|swerve|swerving|decline|declining|refuse|refusing) (?:it|that|this)(?: one| round| time)?(?: thanks| thank you| please)?$`,
+    String.raw`\b(?:i|we) (?:decline|refuse)\b`,
+    /* but-no family: any head, the final decides */
+    String.raw`\bbut (?:no|nope|nah)(?: thanks| thank you| please)?$`,
+    String.raw`\bbut not (?:that|it|this|thursday|friday|wednesday|today|tomorrow)(?: thanks| thank you)?$`,
+    String.raw`\bbut (?:i |we )?(?:cant|cannot|can not|wont|will not)(?: make it| do it| attend| come| be there)?$`,
     /* thanks-but-no / no-thanks finals */
     String.raw`\b(?:thanks|thank you) but no(?: thanks| thank you)?$`,
     String.raw`\bno (?:thanks|thank you)$`,
@@ -273,13 +300,23 @@ const REJECTION_FINAL_RE = new RegExp(
     String.raw`\b(?:yes|yeah|yep|sure) (?:but|and) no(?: thanks| thank you)?$`,
     /* sarcasm idiom rejection */
     String.raw`\bthat(?:ll| will| would) be the day\b`,
-    /* unavailable-state finals: diary full / fully booked /
+    /* no-go / no-good / no-joy predicative family */
+    String.raw`\bno go\b`,
+    String.raw`\b(?:is|are|was|were|sounds|looks|feels) no (?:good|joy|use)\b`,
+    String.raw`\bno (?:good|joy)(?: for (?:me|us)| thursday| friday| wednesday| today| tomorrow| then)?$`,
+    String.raw`\bnon starter\b`,
+    /* keep finals: dont change/move/cancel/touch it,
+       keep/leave it unchanged, no change */
+    String.raw`\b(?:dont|do not|never) (?:change|move|touch|alter|shift|reschedule|swap|push|book) (?:it|that|this|anything|the appointment|my appointment)\b`,
+    String.raw`\b(?:keep|leave) (?:it|that|this|the appointment|my appointment) (?:unchanged|as is|the same|alone)\b`,
+    String.raw`\bno changes?(?: please| thanks| thank you)?$`,
+    /* state-unavailable finals: diary full / fully booked /
        booked up / working then / away then / absent /
        impossible */
     String.raw`\b(?:diary|calendar|schedule|agenda) (?:is )?full\b`,
     String.raw`\bfully booked\b`,
     String.raw`\bbooked (?:up|solid)\b`,
-    String.raw`\b(?:working|away|busy|travelling|traveling|absent|unavailable) then\b`,
+    String.raw`\b(?:working|away|busy|travelling|traveling|absent|unavailable|occupied|committed) then\b`,
     String.raw`\bmark (?:me|us) absent\b`,
     String.raw`\babsent(?=$| (?:then|that|on|thursday|friday|wednesday|tomorrow)\b)`,
     String.raw`\b(?:impossible|not possible)\b`,
@@ -288,8 +325,54 @@ const REJECTION_FINAL_RE = new RegExp(
     String.raw`\b(?:call|ring|phone) (?:me|us) back about (?:it|that|this)\b`,
   ].join("|"),
 );
-export function hasRejectionFinal(text: string): boolean {
-  return REJECTION_FINAL_RE.test(text.trim());
+/* Place/activity commitment grammar: (subject + be) +
+   at/in/on + place-or-activity noun, bare activity noun +
+   then, activity -ing + then, in-meetings-all-part,
+   no-<resource> then, clash/commitment finals. The noun
+   class is places/commitments generally, so unseen
+   members ("at the office then", "in surgery then",
+   "on call then", "school then") clarify too. */
+const ACTIVITY_NOUN =
+  "(?:work|the office|office|a meeting|meeting|meetings|a shift|shift|night shift|hospital|the hospital|surgery|the dentist|dentist|the doctor|doctor|school|the school|class|a class|childcare|a funeral|funeral|a wedding|wedding|a flight|flight|holiday|vacation|leave|duty|call|a call|training|a course|course|college|university|the gym|gym|church|court|an appointment|another appointment|a conference|conference|a seminar|seminar|a workshop|workshop|an exam|exam|a test|test|an interview|interview|a rehearsal|rehearsal|a match|match|a game|game|practice|a lesson|lesson|therapy|a session|session|a clinic|clinic|a ward|ward|the ward|a site|site|a job|job|a shift pattern|rota|roster)";
+const CONFLICT_FINAL_RE = new RegExp(
+  [
+    String.raw`\b(?:i am|im|i will be|ill be|i was|we are|we will be|we ll be|i have|ive got|i got) (?:at|in|on) ${ACTIVITY_NOUN}(?: then| thursday| friday| wednesday| tomorrow| today| that (?:day|morning|afternoon)| all (?:morning|afternoon|day))?\b`,
+    String.raw`\b(?:at|in|on) ${ACTIVITY_NOUN} then\b`,
+    String.raw`\b(?:${ACTIVITY_NOUN}|school run|double booked|double-booked) then\b`,
+    String.raw`\bin meetings? all (?:morning|afternoon|day)\b`,
+    String.raw`\bmeetings? all (?:morning|afternoon|day)\b`,
+    String.raw`\b(?:working|flying|travelling|traveling|commuting|driving|teaching|studying|training|operating|on duty|on call|on shift|on holiday|on leave|out of town|abroad|overseas|away from home) (?:a shift |the night shift |then|thursday|friday|tomorrow)\b`,
+    String.raw`\bworking (?:a|the|night|day|late|early) shift\b`,
+    String.raw`\bno (?:childcare|transport|cover|babysitter|car|lift|way (?:there|to get there)) then\b`,
+    String.raw`\b(?:a clash|clashes|clashing|double booked|prior commitment|another commitment|already committed|fully committed)(?: then| thursday| friday| tomorrow)?\b`,
+    String.raw`\b(?:diary|calendar|schedule) says no\b`,
+    String.raw`\bno room in (?:my|the) (?:diary|calendar|schedule)\b`,
+    String.raw`\b(?:cant|cannot|can not) fit (?:it|that|this) in\b`,
+  ].join("|"),
+);
+/* Chant final: the same day/part token repeated 3+ at the
+   end picks nothing at slot/negotiation/cancel/handoff
+   (the caller never chose a part/value); at a confirm/
+   move beat the offered value is already fixed and the
+   matching-day chant is clear affirmation there. */
+const CHANT_FINAL_RE =
+  /\b(thursday|wednesday|friday|today|tomorrow|morning|afternoon)(?: \1){2,}$/;
+export function hasRejectionFinal(text: string, choices?: Choice[]): boolean {
+  const t = text.trim();
+  if (REJECTION_UNIVERSAL_RE.test(t)) return true;
+  const cancelBeat = !!choices?.some((c) => /^yes, cancel it/i.test(c.label));
+  /* "dont cancel it" affirms a booking, rejects a cancel:
+     clarify everywhere except the book-confirm beat. */
+  const bookBeat = !!choices?.some((c) => c.offeredSlotId && /book it/i.test(c.label));
+  if (!bookBeat && /\b(?:dont|do not|never) cancel (?:it|that|this)\b/.test(t)) return true;
+  if (!cancelBeat && CONFLICT_FINAL_RE.test(t)) return true;
+  const offeredBeat = !!choices?.some((c) => c.offeredSlotId);
+  /* "but not <part>" rejects only the offered part;
+     "thursday morning but not afternoon" picks morning. */
+  const offeredPart = choices?.find((c) => c.offeredSlotId)?.offeredSlotId;
+  if (offeredPart && new RegExp(`\\bbut not ${offeredPart.endsWith("am") ? "morning" : "afternoon"}\\b`).test(t)) return true;
+  if (!offeredBeat && CHANT_FINAL_RE.test(t)) return true;
+  return false;
 }
 
 const HOUR_WORDS: Record<string, number> = {
@@ -344,10 +427,20 @@ export function statedClockMismatch(text: string, choices: Choice[]): boolean {
   return stated.some((s) => !offered.some((o) => o % 720 === s));
 }
 
+/* Fix round 3 clear widening, by frame FAMILY: affirmation
+   idiom heads (done deal / youve got it / consider it
+   done / slang evaluatives), availability frames, take/
+   give-me, reserve-verb class, slot-is-perfect, move-verb
+   class (shift/push/swap/change/reschedule), cancel-verb
+   class + modal cancel + confirming-cancellation, slot
+   give-me/later, negotiation clock-in-part forms, handoff
+   person-synonym class. Every frame stays anchored to
+   the whole utterance and value-checked, so a mismatched
+   value or rejecting tail never rewrites. */
 const HEAD_SRC =
-  "(?:yes|yeah|yep|yup|sure|okay|ok|alright|all right|absolutely|definitely|certainly|of course|sounds good|sounds great|sounds perfect|sounds fine|perfect|great|lovely|fine|good|wonderful|excellent|brilliant|fantastic|awesome|superb|splendid|terrific|fabulous|marvellous|marvelous|delightful|pleasant|ideal|neat|sweet|cool|amazing|tremendous|grand|nice|best|correct)";
-const SLOT_VALUE: Record<string, { day: string; part: string; clock: string; alt: string }> = {
-  "thu-am": { day: "thursday", part: "morning", clock: "ten thirty", alt: "half past ten" },
+  "(?:done deal|youve got it|you got it|consider it done|thatll do nicely|works a treat|happy days|by all means|yes indeed|nice one|spot on|please proceed|proceed please|sounds good|sounds great|sounds perfect|sounds fine|all right|of course|yes|yeah|yep|yup|sure|okay|ok|alright|absolutely|definitely|certainly|perfect|great|lovely|fine|good|wonderful|excellent|brilliant|fantastic|awesome|superb|splendid|terrific|fabulous|marvellous|marvelous|delightful|pleasant|ideal|neat|sweet|cool|amazing|tremendous|grand|nice|best|correct|super|smashing|ace|fab|righto|deal|proceed|cracking|magic)";
+const SLOT_VALUE: Record<string, { day: string; part: string; clock: string; alt: string; half?: string }> = {
+  "thu-am": { day: "thursday", part: "morning", clock: "ten thirty", alt: "half past ten", half: "half ten" },
   "thu-pm": { day: "thursday", part: "afternoon", clock: "two", alt: "two oclock" },
   "wed-am": { day: "wednesday", part: "morning", clock: "nine fifteen", alt: "quarter past nine" },
 };
@@ -356,17 +449,22 @@ const SLOT_VALUE: Record<string, { day: string; part: string; clock: string; alt
    value is on offer, i.e. a confirm/move beat). */
 function valueSrc(slotId: string, bare: boolean): string {
   const v = SLOT_VALUE[slotId];
+  const clocks = [v.clock, v.alt, ...(v.half ? [v.half] : [])];
   const forms = [
     `${v.day} ${v.part} at ${v.clock}(?: in the ${v.part})?`,
     `${v.day} at ${v.clock}(?: in the ${v.part})?`,
     `${v.day} ${v.part}`,
-    `${v.day} ${v.clock}`,
-    `${v.clock} on ${v.day}`,
-    `${v.alt} on ${v.day}`,
+    ...clocks.map((c) => `${v.day} ${c}`),
+    ...clocks.map((c) => `${c} on ${v.day}`),
+    ...clocks.map((c) => `${c} ${v.day}`),
+    ...clocks.map((c) => `at ${c} on ${v.day}`),
+    ...clocks.map((c) => `at ${c} ${v.day}`),
+    `${v.clock} in the ${v.part} on ${v.day}`,
+    `${v.day} ${v.clock} in the ${v.part}`,
     `the ${v.day} ${v.part} one`,
     `the ${v.part} one`,
-    v.clock,
-    v.alt,
+    ...clocks.map((c) => `the ${c}`),
+    ...clocks,
   ];
   if (bare) forms.push(v.part, v.day);
   return `(?:${forms.join("|")})`;
@@ -374,6 +472,14 @@ function valueSrc(slotId: string, bare: boolean): string {
 const OTHER_DAYS = (day: string) =>
   ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
     .filter((d) => d !== day).join("|");
+/* Verb classes: reserve/book verbs, move verbs, cancel
+   verbs, handoff person synonyms — classes, not strings,
+   so unseen members of the same family commit too. */
+const BOOK_VERB = "(?:book|reserve|save|hold|grab|secure|schedule|arrange|fix|pencil in|set up|sort out|sort)";
+const MOVE_VERB = "(?:move|shift|push|swap|change|reschedule|rebook|bring forward|transfer|switch)";
+const CANCEL_VERB = "(?:cancel|scrap|ditch|bin|wipe|remove|delete|erase|drop|unbook|axe|dump|trash|kill|call off|strike off|take off)";
+const PERSON_SRC =
+  "(?:live person|real person|real human|human being|staff member|member of staff|team member|one of your team|customer service|front desk|person|human|agent|representative|operator|receptionist|someone|somebody|staff|advisor|adviser|consultant|support|somebody real|someone real)";
 
 /* Anchored clear-frame rewrite to a canonical form the
    existing pipeline already commits, or null to leave the
@@ -386,6 +492,7 @@ export function clearFrameRewrite(text: string, choices: Choice[]): string | nul
   const cancelBeat = !offered && choices.some((c) => /^yes, cancel it/i.test(c.label));
   const slotBeat = choices.length > 0 && choices.every((c) => c.slotId && !c.action);
   const handoffBeat = choices.some((c) => c.tag === "handoff-accept");
+  const negBeat = choices.some((c) => c.tag === "callback-agree");
   const alright = /^(?:alright|all right)(?: please| thank you| thanks)?$/.test(t);
 
   if (bookBeat || moveBeat) {
@@ -393,9 +500,12 @@ export function clearFrameRewrite(text: string, choices: Choice[]): string | nul
     const canon = `yes ${action} it`;
     const v = valueSrc(offered as string, true);
     const day = SLOT_VALUE[offered as string].day;
+    const part = SLOT_VALUE[offered as string].part;
     const frames = [
       new RegExp(`^${HEAD_SRC} (?:please )?${action} it(?: please)?$`),
+      new RegExp(`^${HEAD_SRC} (?:please )?${action} it (?:to|for) ${v}(?: please)?$`),
       new RegExp(`^${HEAD_SRC} go ahead(?: and)? ${action} it(?: please)?$`),
+      new RegExp(`^${HEAD_SRC}(?: please)?$`),
       new RegExp(`^(?:${HEAD_SRC} )?i can (?:do|make)(?: it)? ${v}(?: please)?$`),
       new RegExp(`^${v} i can (?:do|make)(?: it)?$`),
       new RegExp(`^${HEAD_SRC} ${v}(?: please)?$`),
@@ -416,14 +526,65 @@ export function clearFrameRewrite(text: string, choices: Choice[]): string | nul
       /^fine by me$/,
       /^all confirmed(?: thank you| thanks)?$/,
       /^(?:that one|the one)(?: please)?$/,
+      /* availability family: im available/free/good (for)
+         <value|then>, optional action tail */
+      new RegExp(`^(?:i am|im|we are|we re)? ?(?:available|free|good|all good|okay|ok|fine)(?: for| at| on)? (?:${v}|then|that time)(?: please)?(?: ${action} it)?(?: please)?$`),
+      new RegExp(`^(?:i am|im|we are) (?:available|free|good|all good)(?: please)? ${action} it(?: please)?$`),
+      /* take / give-me family */
+      new RegExp(`^(?:i will|ill|we will|we ll) take (?:the )?${v}(?: please)?$`),
+      new RegExp(`^give (?:me|us) ${v}(?: please)?$`),
+      /* reserve-verb class (book beat) / move-verb class
+         (move beat), object and value in either order */
+      ...(bookBeat ? [
+        new RegExp(`^(?:please |${HEAD_SRC} )?${BOOK_VERB} (?:me |us )?(?:in |for )?${v}(?: for (?:me|us))?(?: please)?$`),
+        new RegExp(`^(?:please )?${BOOK_VERB} ${v} for (?:me|us)(?: please)?$`),
+        new RegExp(`^(?:please |${HEAD_SRC} )?book (?:that|the|this) (?:slot|appointment|time)(?: for (?:me|us))?(?: please)?$`),
+        new RegExp(`^(?:please )?book the ${part} appointment(?: please)?$`),
+        new RegExp(`^book it for ${v}(?: please)?$`),
+        /^(?:take|grab) that slot for (?:me|us)(?: please)?$/,
+      ] : [
+        new RegExp(`^(?:please |${HEAD_SRC} |go ahead and )?${MOVE_VERB} (?:it |that |this |me |us |my appointment |the appointment )?(?:to |for )?${v}(?: please)?$`),
+        new RegExp(`^bring (?:it|that|this|my appointment) forward to ${v}(?: please)?$`),
+        new RegExp(`^${v} instead(?: please)?(?: move it)?(?: please)?$`),
+      ]),
+      /* name-down family */
+      new RegExp(`^(?:put|add) (?:my|our) name (?:down )?(?:for|to) ${v}(?: please)?$`),
+      new RegExp(`^(?:put|add) (?:me|us) down for ${v}(?: please)?$`),
+      /* slot/value-is-perfect + suits + will-do family */
+      new RegExp(`^(?:that|the|this) (?:slot|time|appointment|one) is (?:perfect|ideal|great|fine|good|lovely)(?: for (?:me|us))?(?: please)?(?: ${action} it)?(?: please)?$`),
+      new RegExp(`^${v} is (?:perfect|ideal|great|fine|good|lovely)(?: for (?:me|us))?(?: please)?(?: ${action} it)?(?: please)?$`),
+      new RegExp(`^perfect timing (?:please )?${action} ${v}(?: please)?$`),
+      new RegExp(`^${v} (?:suits|fits) (?:me|us)(?: down to the ground| fine| well)?(?: please)?(?: ${action} it)?(?: please)?$`),
+      new RegExp(`^${v} will do(?: nicely)?(?: please)?(?: ${action} it)?(?: please)?$`),
+      /* value + action tail, value works + action tail */
+      new RegExp(`^${v}(?: please)? ${action} it(?: please)?$`),
+      new RegExp(`^(?:${HEAD_SRC} )?${v} works(?: well)?(?: for (?:me|us))?(?: please)?(?: ${action} it)?(?: please)?$`),
+      /* attend family */
+      new RegExp(`^i (?:can|will) attend ${v}(?: please)?(?: ${action} it)?(?: please)?$`),
+      /* go-ahead-with-value family */
+      new RegExp(`^(?:yes |please )?go ahead (?:with )?${v}(?: please)?$`),
+      new RegExp(`^please go ahead with ${v}(?: please)?$`),
+      /* negated other day + matching value */
+      new RegExp(`^(?:i cant do|i cannot do|not) (?:${OTHER_DAYS(day)})(?: at all)? ${v}(?: works)?(?: please)?(?: ${action} it)?(?: please)?$`),
+      /* that slot/appointment please */
+      new RegExp(`^(?:yes )?(?:that|the|this) (?:slot|appointment|time)(?: please)?(?: ${action} it)?(?: please)?$`),
+      new RegExp(`^${part} appointment works(?: please)? ${action} it(?: please)?$`),
+      new RegExp(`^${v} for (?:me|us)(?: please)?$`),
     ];
     if (alright || frames.some((re) => re.test(t))) return canon;
     return null;
   }
   if (cancelBeat) {
+    /* Cancel object grammar: friday / friday eleven /
+       eleven oclock on friday / fridays appointment / it.
+       A thursday/monday object or a non-eleven clock never
+       matches, so mismatched cancels clarify. */
+    const obj =
+      "(?:it|that|this|friday|fridays (?:appointment|visit|booking|slot|eleven)|friday (?:eleven|appointment|visit|booking|slot)|friday eleven oclock|friday at eleven(?: oclock)?|eleven oclock on friday|eleven oclock friday|the eleven oclock on friday|the friday (?:appointment|visit|booking|slot|eleven(?: oclock)?|one)|my friday (?:appointment|visit|booking|slot)|my (?:appointment|visit|booking|slot)|the (?:appointment|visit|booking|slot)|my booking friday)";
     const frames = [
       new RegExp(`^${HEAD_SRC} (?:please )?cancel it(?: please)?$`),
       new RegExp(`^${HEAD_SRC} go ahead(?: and)? cancel it(?: please)?$`),
+      new RegExp(`^${HEAD_SRC}(?: please)?$`),
       /^(?:remove|delete|erase) my (?:friday )?(?:appointment|visit|booking|slot)(?: please)?$/,
       /^take me out of (?:friday|the friday appointment|my friday appointment)(?: please)?$/,
       /^(?:yes )?(?:the friday one|friday at eleven|eleven oclock friday|friday eleven) cancel it(?: please)?$/,
@@ -434,6 +595,25 @@ export function clearFrameRewrite(text: string, choices: Choice[]): string | nul
       /^confirmed cancel (?:friday|it)(?: please)?$/,
       /^i (?:cannot|cant|can not|wont be able to|will not be able to|am unable to) (?:make|come|attend|be there)(?: friday| it| on friday)?(?: please)? cancel it(?: please)?$/,
       /^cancel it(?: please)? i (?:cannot|cant|can not) (?:attend|make it|come)(?: friday)?$/,
+      /* cancel-verb class + friday object, either order */
+      new RegExp(`^(?:please |yes |go ahead )?(?:please )?cancel (?:my |the )?${obj}(?: please)?$`),
+      new RegExp(`^(?:please |yes |go ahead )?(?:please )?(?:scrap|ditch|bin|wipe|remove|delete|erase|drop|unbook|axe|dump|trash|kill|call off|strike off) (?:my |the )?(?:friday|fridays (?:appointment|visit|booking|slot|eleven)|friday (?:eleven|appointment|visit|booking|slot)|friday eleven oclock|the friday (?:appointment|visit|booking|slot|eleven(?: oclock)?|one)|my friday (?:appointment|visit|booking|slot)|my booking friday)(?: please)?$`),
+      new RegExp(`^(?:please )?${CANCEL_VERB} (?:friday|friday eleven) (?:from|off) (?:the|my) (?:diary|schedule|list)(?: please)?$`),
+      /^take friday off (?:my|the) (?:schedule|diary|list)(?: please)?$/,
+      /^(?:please )?take (?:me|us) off the friday list(?: please)?$/,
+      /^(?:please )?remove (?:me|us) from friday(?: eleven)?(?: please)?$/,
+      /^(?:please )?cancel (?:me|us) out of friday(?: please)?$/,
+      /* modal / need / calling-to cancel family */
+      new RegExp(`^(?:sorry )?(?:i|we) (?:have to|must|need to|want to|would like to|got to|gotta) cancel ${obj}(?: sorry)?(?: please)?$`),
+      new RegExp(`^sorry (?:i|we) (?:have to|must|need to) cancel ${obj}(?: please)?$`),
+      new RegExp(`^(?:calling|ringing|phoning) to cancel ${obj}(?: please)?$`),
+      /^friday(?: eleven)? needs cancelling(?: please)?$/,
+      /* confirming-cancellation family */
+      /^(?:please )?confirm(?:ing)? (?:the )?cancellation (?:of|for) friday(?: please)?$/,
+      /^confirming cancellation(?: please)?$/,
+      /* cannot-attend + cancel tail family */
+      /^(?:i wont be coming|i will not be coming|i cant attend|i cannot attend|i cant make it|i cannot make it)(?: friday| on friday)?(?: please)? cancel(?: it)?(?: please)?$/,
+      /^(?:please )?cancel(?: it)?(?: please)? (?:i cant attend|i cannot attend)(?: friday)?$/,
     ];
     if (alright || frames.some((re) => re.test(t))) return "yes cancel it";
     return null;
@@ -447,6 +627,18 @@ export function clearFrameRewrite(text: string, choices: Choice[]): string | nul
     if (/^(?:the )?first one(?: please)?$/.test(t))
       return bySlot(choices[0].slotId as string);
     if (/^(?:the )?later one(?: please)?$/.test(t)) return bySlot("thu-pm");
+    /* give-me / take / want + part-or-relative slot family */
+    const rel = t.match(
+      /^(?:give (?:me|us)|i will take|ill take|i want|i would like|can i have|may i have|i prefer)? ?(?:the )?(morning|afternoon|later|earlier|first available|soonest|earliest|first|later slot|earlier slot)(?: slot| appointment| one)?(?: please)?$/,
+    );
+    if (rel && /^(?:give|i |ill|can|may|the|morning|afternoon|later|earlier|first|soonest|earliest)/.test(t)) {
+      const k = rel[1];
+      if (k === "morning" || k === "earlier" || k === "earlier slot") return bySlot("thu-am");
+      if (k === "afternoon" || k === "later" || k === "later slot") return bySlot("thu-pm");
+      return choices.some((c) => c.slotId === "wed-am") ? "something sooner please" : bySlot("thu-am");
+    }
+    if (/^earliest you have(?: please)?$/.test(t))
+      return choices.some((c) => c.slotId === "wed-am") ? "something sooner please" : null;
     const prefer = t.match(/^i prefer the (morning|afternoon)(?: please)?$/);
     if (prefer) return bySlot(prefer[1] === "morning" ? "thu-am" : "thu-pm");
     const notPart = t.match(/^not the (morning|afternoon) the (morning|afternoon)(?: please)?$/);
@@ -463,17 +655,44 @@ export function clearFrameRewrite(text: string, choices: Choice[]): string | nul
         new RegExp(`^i prefer (?:the )?${v}(?: please)?$`),
         new RegExp(`^${v} works(?: well)?(?: for me)?$`),
         new RegExp(`^${v}(?: please)?$`),
+        new RegExp(`^(?:give (?:me|us)|i will take|ill take) (?:the )?${v}(?: please)?$`),
+        new RegExp(`^${v} (?:slot|appointment)(?: please)?$`),
+        new RegExp(`^(?:the )?${SLOT_VALUE[c.slotId as string].part} (?:slot|appointment)(?: please)?$`),
       ];
       if (frames.some((re) => re.test(t))) return bySlot(c.slotId as string);
     }
     return null;
   }
+  if (negBeat) {
+    /* Callback clock-in-part family: today-at-three and
+       tomorrow-at-ten in any natural order, optional
+       call/ring/phone-me-back carrier. Other clocks never
+       match and clarify through the clock guard. */
+    const today3 =
+      "(?:today at three(?: in the afternoon)?|three today|three pm today|today three pm|three this afternoon|three in the afternoon today|today at 3 ?pm|3 ?pm today|call me back at 3 ?pm today)";
+    const tom10 =
+      "(?:tomorrow at ten(?: in the morning)?|ten tomorrow|tomorrow ten am|ten in the morning tomorrow|tomorrow at 10 ?am|10 ?am tomorrow|tomorrow morning at ten|ten tomorrow morning)";
+    const carrier = "(?:(?:please )?(?:call|ring|phone) (?:me|us)(?: back)? (?:at )?)?";
+    if (new RegExp(`^${carrier}${today3}(?: works(?: for (?:me|us))?)?(?: please)?$`).test(t) ||
+        new RegExp(`^${today3} works(?: for (?:me|us))?(?: please)?$`).test(t))
+      return "today at three";
+    if (new RegExp(`^${carrier}${tom10}(?: works(?: for (?:me|us))?)?(?: please)?$`).test(t) ||
+        new RegExp(`^${tom10} works(?: for (?:me|us))?(?: please)?$`).test(t))
+      return "tomorrow at ten instead";
+    return null;
+  }
   if (handoffBeat) {
     const frames = [
-      /^(?:i want|i would like|i need|may i|can i|could i) (?:to )?(?:speak|talk) to (?:someone|somebody|a person|a human|a real person)(?: please)?$/,
-      /^(?:a )?(?:real )?(?:person|human|operator|receptionist|front desk|someone|somebody)(?: please)?$/,
+      new RegExp(`^(?:i want|i would like|i need|may i|can i|could i) (?:to )?(?:speak|talk) (?:to|with) (?:a |an )?${PERSON_SRC}(?: please)?$`),
+      new RegExp(`^(?:speak|talk) (?:to|with) (?:a |an )?${PERSON_SRC}(?: please)?$`),
+      new RegExp(`^(?:a |an |the )?${PERSON_SRC}(?: please)?$`),
+      new RegExp(`^(?:please )?(?:get|hand|put|connect|transfer) (?:me|us) (?:through to|over to|on to|to) (?:a |an |the )?${PERSON_SRC}(?: please)?$`),
+      new RegExp(`^(?:please )?(?:hand|put) (?:me|us) over to (?:a |an )?${PERSON_SRC}(?: please)?$`),
+      new RegExp(`^(?:i want|i would like|i need|can i have|may i have) (?:a |an )?${PERSON_SRC}(?: please)?$`),
+      new RegExp(`^can (?:somebody|someone) real help (?:me|us)(?: please)?$`),
       /^(?:please )?get someone on the line(?: please)?$/,
       new RegExp(`^${HEAD_SRC} (?:please )?get someone(?: on the line)?(?: please)?$`),
+      new RegExp(`^(?:please )?connect (?:me|us) to (?:a |an )?${PERSON_SRC}(?: please)?$`),
     ];
     if (alright || frames.some((re) => re.test(t))) return "get someone please";
     return null;

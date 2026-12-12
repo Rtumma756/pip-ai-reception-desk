@@ -1037,7 +1037,7 @@ function defaultClarifyGate(text: string, choices: Choice[], original: string = 
      absent, impossible, call-me-back-about-it) clarify at
      every value beat, and a stated exact clock must match
      the offered clock ("book thursday at ten" vs 10:30). */
-  if (hasRejectionFinal(afterMarker) || hasRejectionFinal(text)) return false;
+  if (hasRejectionFinal(afterMarker, choices) || hasRejectionFinal(text, choices)) return false;
   if (statedClockMismatch(afterMarker, choices)) return false;
   if (/\b(six of one|yeah right|fat chance|in your dreams|dream on|as if|go figure|beats me|when pigs fly|over my dead body|flip a coin|toss a coin|ask my (?:mum|dad|wife|husband|mother|father)|check with|run it by|pending approval|in theory|on paper|more or less|sort of|kind of|blah blah|yada yada|hopefully|fingers crossed|touch wood|without \w+ing|instead of (?:thursday|wednesday|friday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon))?$|(?:before|after) (?:thursday|wednesday|friday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon))?$)/.test(afterMarker))
     return false;

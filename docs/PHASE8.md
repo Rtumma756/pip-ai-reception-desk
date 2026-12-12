@@ -2993,3 +2993,101 @@ Lint/build/sizes/production in
 Matcher freeze + base merge follow only after independent
 re-verification passes; builder does not self-certify
 SHIP.
+
+## 43. Default-clarify fix round 3 (Dec 12, 2026)
+
+Independent re-verification of fix round 2
+(`docs/QA-REPORT-PHASE8-DEFAULT-CLARIFY-REVERIFICATION.md`,
+probe `scripts/verify-phase8-default-clarify-reverification.mjs`)
+returned NO-SHIP: builder claims reproduced on the prior
+battery, but a fresh unseen battery found 100 wrong
+commits (pass variants "giving it a miss / passing on
+that / pass thanks", but-no variants "appreciate it but
+no / sounds lovely but no", unavailable finals "I'm at
+work then / meeting then / on shift then / hospital
+then", no-go/no-good, keep "dont change it" — voice-
+confirmed Maya/Sam/callback) and fresh clear speech at
+240/351 = 68.4% ("I'm available Thursday morning, please
+book it", "I'm free then, book it", "I'll take the ten
+thirty please", "shift/change/reschedule it to Thursday
+morning please", "I have to cancel Friday, sorry",
+handoff "live person / agent / representative / customer
+service / staff member / human being please"). The
+pattern: widening/gating by enumerated frame class
+passes the previous battery and fails the next unseen
+one. Recommendation: one scoped round generalised by
+family, then re-verify against BOTH independent probes.
+No new D-class; exotic clarifiers PASS.
+
+**Fix, by family grammar** (`app/matcher-negation.tsx`;
+gate in `app/matcher.tsx` passes choices so finals are
+beat-aware). Wrong commits → clarify: pass morphology
+(pass/passing any subject/aux + tail, give/take a miss,
+let it pass, sit/count/leave out, skip/decline it);
+but-no (any head + but no/nope, but not <value>, but I
+can't); unavailable/conflict place/activity-then
+grammar ((subject+be) at/in/on + place/activity noun
+class, bare activity noun + then, in meetings all
+morning, working a shift, no cover then, clash/
+commitment, diary says no) — every beat except
+cancel-confirm, where adjudicated forms are the reason
+to cancel, state finals ("working then", "diary full")
+universal; no-go/no-good predicative; keep finals
+(dont change/move/touch it, keep/leave it unchanged,
+no change; dont-cancel clarifies except at book-
+confirm); chant final (same day/part 3+) picks nothing
+at slot/negotiation/cancel/handoff. Clear widening →
+commit, anchored and value-checked: done-deal/you've-
+got-it/consider-it-done/slang heads; availability
+(I'm available/free/good for <value|then>), take/give-
+me, reserve-verb class, slot-is-perfect, value suits/
+works/will-do, attend, go-ahead-with-value, name-down;
+move-verb class (shift/push/swap/change/reschedule/
+transfer/switch) to <value> AM+PM; cancel-verb class +
+Friday object grammar, modal have-to/must cancel,
+confirming-cancellation, can't-attend tail; handoff
+person-synonym class; slot give-me/later; negotiation
+clock-in-part both values. Mismatched value or
+rejecting tail still clarifies. Cross-probe conflict:
+bare "yes scrap/ditch it" at cancel-confirm is clear in
+the re-verification probe, a hunt final in the prior
+independent probe — zero wrong commits on both wins,
+it clarifies; scrap/ditch + Friday object commits.
+
+**Verification.** Prior independent probe 3237/3237
+(matcher 3199, rejected 0, leaks 0, hunt wrong 0/1537,
+clear 794/794). Re-verification probe 2469/2471
+(matcher 2439, rejected 0, leaks 0, hunt wrong 0/1347,
+clear 349/351 = 99.4%, sole fails the scrap/ditch
+conflict above). Builder probe
+`scripts/verify-phase8-default-clarify-fixround3.mjs`
+(own fresh rotations both directions): 540/540
+(matcher 520, rejected 0, leaks 0, clear 88/88); E2E
+stubbed SpeechRecognition Maya/Sam/callback, 390 px
+zero overflow, zero console errors.
+Regression: flip 3170/3170, fix-round-2 671/671,
+D-39 1468/1468, D-38 517/518 (sole fail documented
+superseded "book it at ten" clock case), D-36 738/738,
+D-35 487/487, D-34 740/740 — all live local production
+build. D-37 matcher 645/645 clear 154/154 live; its
+E2E tail showed rotating timing flakes under shared-CPU
+contention (672/676 then 675/676, ticket stored
+correctly each time, matcher parts clean — same flake
+class the re-verification report documented). Remaining
+D-33–D-25 regression run as matcher harness (same
+matcher code transpiled, probe case lists extracted,
+beat choices replicated): D-33 982/982, D-32 1387/1387,
+D-31 2242/2242, D-29 2109/2109, D-28 841/841 matcher
+cases, zero wrong commits; D-27 728/729, D-26 632/635,
+D-25 523/526 with sole fails the documented superseded
+cases only ("thursday morning first thing", "first
+thing thursday morning", "book thursday afternoon
+please"). D-30 harness extraction is partial (228/228
+extracted cases, zero wrong); its full browser probe
+was not re-run this round. Zero rejected commits
+anywhere in regression.
+Lint/build/sizes/production in
+`docs/QA-REPORT-PHASE8-DEFAULT-CLARIFY-FIXROUND3.md`.
+Matcher freeze + base merge follow only after
+independent re-verification passes against both probes;
+builder does not self-certify SHIP.
