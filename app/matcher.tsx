@@ -339,8 +339,12 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
      uses are preserved: a lone "wrap it up / end of story"
      affirmation, a marker-final "actually wrap it up", a done
      prefix superseded by a final value, and thank-you beats. */
+  /* D-24 done scale: completion/farewell generally (wrapping up,
+     away/back-to-work/show-over/lot/full-stop/period, settled,
+     toss-up) clarifies after affirmation/value; lone/marker
+     wrap-it-up/done-and-dusted/final-answer stays clear. */
   const DONE_FINAL_SRC =
-    "(?:i (?:have|need|must) to (?:go|run|leave|dash)|i have got to go|got to go|time to go|that is all|thats all|that will be all|that is everything|thats everything|nothing else|nothing more|nothing further|no more|i am done|im done|we are done|all done|done here|done now|i am finished|all finished|finished here|wrap it up|wrap this up|wrap that up|wrap up|end of story|(?:our |my )?time is up|times up|out of time|we are out of time|enough for (?:today|now)|that is enough|thats enough|enough already|enough|that is plenty|plenty for (?:today|now)|that suffices|(?:i will|ill|let me|i should|i must|i have to|need to|have to)? ?let you go|leave you to it|i will leave you to it|i am off|im off|heading off|signing off|logging off)";
+    "(?:i (?:have|need|must) to (?:go|run|leave|dash)|i have got to go|got to go|gotta (?:go|run|dash)|must (?:dash|run|fly)|time to go|time for me to (?:go|leave)|home time|that is all|thats all|that will be all|that is everything|thats everything|nothing else|nothing more|nothing further|no more|i am done|im done|we are done|all done|done here|done now|i am finished|all finished|finished here|wrap it up|wrap this up|wrap that up|wrap things up|wrap up|wrapping (?:things |it |this |that )?up|all wrapped up|wrapped up|closing up|shutting up shop|calling it (?:a day|quits)|call it a day|end of story|end of (?:discussion|conversation|the line|the road)|(?:our |my )?time is up|times up|out of time|we are out of time|enough for (?:today|now)|that is enough|thats enough|enough already|enough|that is plenty|plenty for (?:today|now)|that suffices|enough said|say no more|that covers it|that settles it|(?:i will|ill|let me|i should|i must|i have to|need to|have to)? ?let you go|leave you to it|i will leave you to it|i am off|im off|i am away|i am gone|i am out of here|heading (?:off|out|away|home|back)|signing (?:off|out)|logging (?:off|out)|checking out|away i go|off i go|out i go|home i go|back to (?:work|it|business|school|class)|back to the (?:grind|office|desk)|show over|the show is over|show is over|over to (?:you|him|her|them)|over and (?:done|out)|done and (?:dusted|done)|that is (?:the|your|my) lot|that is a lot|full stop|period|final answer|final word|last word|already settled|settled already|it is settled|all settled|that is settled|settled then|settled|toss up|a toss up|see you(?: later| soon| then)?|be seeing you|catch you later|until next time|take care|all the best|best wishes|peace out|curtains|lights out|mission complete|all complete)";
   const withdrawal = (f: string): boolean =>
     asIs(f) || keepFinal(f.replace(/^(yes|yeah|yep|please) /, "")) || hasAntonymWithdrawal(f) ||
     /* D-21 same-appointment keep-final: where cancel/move is on
@@ -362,7 +366,7 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
     if (asIs(f)) return true;
     if (keepFinal(f)) return true;
     if (new RegExp(`^${DONE_FINAL_SRC}( please| thanks| thank you| now)?$`).test(f) &&
-        !/^(wrap|end of story)/.test(f))
+        !/^(wrap|end of story|done and dusted|final answer|full stop|settled)/.test(f))
       return true;
     /* D-19 keep/antonym finals reject (status quo / withdrawal). */
     if (/^(change nothing|nothing changes|no changes|keep everything|leave everything|everything stays)\b/.test(f)) return true;
@@ -442,18 +446,25 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
        the discourse filler and stays clear. */
     const EXCEPT_VALUE =
       "(?:(?:thursday|wednesday|today|tomorrow|friday|monday|tuesday|saturday|sunday)(?: (?:morning|afternoon|evening))?|morning|afternoon|evening|ten|three|four|two|nine|eleven|twelve|1042|1043|maya|jordan|sam|new patient|first visit|check up)";
+    /* D-24: exception marker + ANY referent (that one/slot/
+       option, the morning one, patel) clarifies; distinct
+       alternative still resolves. */
+    const EXCEPT_NP =
+      `(?:${EXCEPT_VALUE}|(?:that|this|the|my|your|our) (?:\\w+ ){0,2}(?:one|slot|option|choice|visit|appointment|booking|time|day|thing|name|reference|callback|meeting|session|date|place|spot|thursday|wednesday|morning|afternoon|today|tomorrow)|that|this|it|one|slot|option|choice|visit|appointment|booking|patel|lee|rivera)`;
     const exceptFinals: [RegExp, boolean, boolean][] = [
-      [new RegExp(`^(.*?)\\b(?:just |simply |only |merely |really |but |except )?(?:not|no|never) (?:on |for |in |at )?(${EXCEPT_VALUE})(?: please| thanks| thank you)?$`), false, false],
-      [new RegExp(`^(.*?)\\b(?:besides|barring|excepting|excluding|without|omit|omitting|leave out|leaving out) (${EXCEPT_VALUE}|that|it|this)(?: please| thanks| thank you)?$`), true, true],
-      [new RegExp(`^(.*?)\\bskip (${EXCEPT_VALUE})(?: please| thanks| thank you)?$`), false, true],
-      [new RegExp(`^(.*?)\\bwith (${EXCEPT_VALUE}|that|it|this) (?:excluded|excepted|aside|out)(?: please| thanks| thank you)?$`), false, true],
-      [new RegExp(`^(.*?)\\b(${EXCEPT_VALUE}|that|it|this) (?:is |are |was )?(?:aside|excluded|excepted|out of it|out of that|out of this|left out|omitted|removed)(?: please| thanks| thank you)?$`), false, true],
+      [new RegExp(`^(.*?)\\b(?:just |simply |only |merely |really |but |except )?(?:not|no|never) (?:on |for |in |at )?(${EXCEPT_NP})(?: please| thanks| thank you)?$`), false, false],
+      [new RegExp(`^(.*?)\\b(?:besides|barring|excepting|excluding|omit|omitting|leave out|leaving out|skip|exclude) (${EXCEPT_NP})(?: please| thanks| thank you)?$`), true, true],
+      [new RegExp(`^(.*?)\\bwithout (?!(?:a |any )?(?:doubt|question|problem|hesitation|delay|fail)\\b)(${EXCEPT_NP})(?: please| thanks| thank you)?$`), true, true],
+      [new RegExp(`^(.*?)\\bwith (${EXCEPT_NP}) (?:excluded|excepted|aside|out|left out|omitted|removed)(?: please| thanks| thank you)?$`), false, true],
+      [new RegExp(`^(.*?)\\b(${EXCEPT_NP}) (?:is |are |was |were )?(?:aside|excluded|excepted|out of it|out of that|out of this|left out|omitted|removed|dropped|ruled out|crossed out|struck out|taken out|out)(?: please| thanks| thank you)?$`), false, true],
+      [new RegExp(`^(.*?)\\b(?:\\w+ (${EXCEPT_NP}) (?:aside|out)|(?!book\\b)\\w+ (${EXCEPT_NP}) away)(?: please| thanks| thank you)?$`), false, true],
+      [new RegExp(`^(.*?)\\b(?!book\\b|fire\\b)\\w+ away (${EXCEPT_NP})(?: please| thanks| thank you)?$`), false, true],
     ];
     for (const [re, besidesClass, stripDistinct] of exceptFinals) {
       const m = t.match(re);
       if (!m) continue;
       const prefix = m[1].trim();
-      const seg = m[2].trim();
+      const seg = (m[2] ?? m[3]).trim();
       if (besidesClass && (!prefix || fillerOnly(prefix)) && /\bbesides\b/.test(t) &&
           !/\b(barring|excepting|excluding|without|omit|omitting|leave out|leaving out|skip)\b/.test(t))
         continue;
@@ -461,7 +472,7 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
         /* Distinct alternative excepted: drop the except segment
            so the asserted value stands alone ("Thursday morning,
            afternoon aside" -> "Thursday morning"). */
-        if (stripDistinct) t = prefix;
+        if (stripDistinct) t = prefix.replace(/\b(leave|take|move|slide|roll|exclude|omit|skip|count|rule|cross|strike) ?$/, "");
         break;
       }
       /* A postposed form whose prefix is only the value's own day
@@ -476,7 +487,7 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
     );
     if (doneTrail && doneTrail[1].trim() && !fillerOnly(doneTrail[1]) &&
         !choices.every((c) => /thank|great/i.test(c.label)) &&
-        !(/^(wrap|end of story)/.test(doneTrail[2]) &&
+        !(/^(wrap|end of story|done and dusted|final answer|full stop|settled)/.test(doneTrail[2]) &&
           /\b(actually|wait|sorry|i mean|or rather|no wait)\s*$/.test(doneTrail[1])))
       return null;
     /* D-18 lone question-form / withdrawal idiom: "shall we book
@@ -498,7 +509,7 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
       !/\b(actually|wait|sorry|i mean|or rather) \w/.test(lone) &&
       (interrogative(lone) ||
         (new RegExp(`^${DONE_FINAL_SRC}( please| thanks| thank you| now)?$`).test(lone) &&
-          !/^(wrap|end of story)/.test(lone) &&
+          !/^(wrap|end of story|done and dusted|final answer|full stop|settled)/.test(lone) &&
           !choices.every((c) => /thank|great/i.test(c.label))) ||
         withdrawal(lone.replace(/^(lets|let us|i will|we will|ill) /, "")) ||
         (asIs(lone) && !/\b(actually|wait|sorry)\b/.test(lone)))
@@ -1094,7 +1105,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
   // the book-it chip, not the first yes chip) — the chips are near
   // synonyms, but the caller's words should land on the chip that says
   // them.
-  if (/\b(lock it in|sign me up|count me in|done deal|go ahead|put me down)\b/.test(p) && byLabel(/^yes/))
+  if (/\b(lock it in|bag it|grab it|sign me up|count me in|done deal|go ahead|put me down)\b/.test(p) && byLabel(/^yes/))
     return byLabel(/book it|move it/) ?? byLabel(/^yes/);
   if (/please book/.test(p) || /book it/.test(p))
     return byLabel(/book it/) ?? byLabel(/^yes/);
@@ -1107,7 +1118,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
   if (/that'?s right|that is right/.test(p)) return byLabel(/that'?s right/) ?? byLabel(/^yes/);
   /* D-23: "book/move Thursday morning please" at a confirm beat
      confirms the offered slot, as "book it" does. */
-  if (/\bbook\b/.test(p) && /\b(thursday|wednesday|morning|afternoon)\b/.test(p) && byLabel(/^yes/))
+  if (/\b(book|bag|grab|claim|secure|reserve|take)\b/.test(p) && /\b(thursday|wednesday|morning|afternoon)\b/.test(p) && byLabel(/^yes/))
     return byLabel(/book it/) ?? byLabel(/^yes/);
   if (/\bmove\b/.test(p) && /\b(thursday|wednesday|morning|afternoon)\b/.test(p) && byLabel(/^yes/))
     return byLabel(/move it/) ?? byLabel(/^yes/);
@@ -1115,7 +1126,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
   /* Leading yes confirms only where a yes chip is on offer; at the
      name/intent beats it is a filler before the value ("yes Maya
      Patel") and must fall through to those rules. */
-  if (/^(yes|yeah|yep|yup|sure|correct|absolutely)\b/.test(p.trim()) && byLabel(/^yes/))
+  if ((/^(yes|yeah|yep|yup|sure|correct|absolutely)\b/.test(p.trim()) || /\b(yes|yeah|yep)\b/.test(p)) && byLabel(/^yes/))
     return byLabel(/^yes/);
   /* D-16 confirm affirmations without "yes": "go for it", "do it
      please", "proceed please", "confirmed, thank you", "that is
@@ -1180,8 +1191,10 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
     return byLabel(/rebook/);
   if (/\b(another appointment|another visit)\b/.test(p) && byLabel(/first visit|new patient/))
     return byLabel(/first visit|new patient/);
-  if (/\b(new here|brand new|new to (the|this)|first time here|never been before|new caller|am new|im new|first timer)\b/.test(p) && byLabel(/first visit|new patient/))
-    return byLabel(/first visit|new patient/);
+  if (/\b(new here|brand new|new to (the|this)|never been before|new caller|am new|im new)\b/.test(p) && byLabel(/new patient|first visit/))
+    return byLabel(/new patient/) ?? byLabel(/first visit/);
+  if (/\b(first time here|first timer)\b/.test(p) && byLabel(/first visit|new patient/))
+    return byLabel(/first visit/) ?? byLabel(/new patient/);
   if (/\bcheck-?up\b/.test(p) && /\bthursday\b/.test(p)) return byLabel(/check-up/);
   /* D-16: reschedule and change are distinct chips where both are on
      offer — the final stated intent picks its own chip. */
@@ -1190,7 +1203,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
   if (/\bno thanks?\b/.test(n)) return null;
   if (/\bthank/.test(p)) {
     // "Great, thanks so much" is its own chip, not the "Thank you!" chip.
-    if (/\bgreat\b/.test(p)) return byLabel(/great/) ?? byLabel(/^thank/);
+    if (/\b(great|so much|very much|a lot)\b/.test(p)) return byLabel(/great/) ?? byLabel(/^thank/);
     return byLabel(/^thank/);
   }
   // Token-overlap fallback: at least 2 shared content words, score ≥ 0.4.
@@ -1241,7 +1254,10 @@ function residueTokens(spoken: string, choices: Choice[]): string[] {
   /* Negated spans and source phrases are explained; commitment
      idioms are explained. What remains must be benign/choice words. */
   const explained = stripSourcePhrases(stripNegatedExplicit(text).positive)
-    .replace(HEDGE_EXEMPT, " ");
+    .replace(HEDGE_EXEMPT, " ")
+    /* D-24: cancelling/moving the existing weekday appointment
+       ("cancel Friday please") is explained material. */
+    .replace(/\b(cancel|move|change|reschedule) (my |the )?(friday|monday|tuesday|saturday|sunday)( appointment| visit| booking| slot)?\b/g, "$1 appointment");
   const choiceWords = new Set(
     choices.flatMap((c) => normSpeech(`${c.label} ${c.reply}`).split(" ")),
   );

@@ -1109,3 +1109,62 @@ and Sam "yes, staying put" store/advance/cancel nothing, 390 px
 zero overflow, zero console errors); D-22 probe 1112/1112, D-21
 probe 763/763 and D-20 probe 1193/1193 on the same build.
 Independent re-QA required before any production merge.
+
+## 25. D-24 fix round (Dec 11, 2026)
+
+Independent D-23 re-QA (`docs/QA-REPORT-PHASE8-D23-INDEPENDENT.md`,
+CONDITIONAL SHIP, 632+139 cases) found D-23 fixed but D-24: a HIGH
+except-pronoun/noun / away-verb / done-completion final committing
+the rejected value ("yes book it, that one aside" booked Thursday
+10:30, voice-confirmed; 29/288 fresh), a MEDIUM leak ("one/a
+problem", "one/a question"), and LOW converging wrong-chip commits
+("i am new here", "thanks so much"). User approval on record Dec 11
+~1:08 p.m. EST ("Go ahead — fix it, and all later rounds too")
+covers fix/test/deploy Preview/push/QA rounds; production
+untouched, Preview only.
+
+**Fix by class, not phrase list.** (1) Except-final referent-general:
+an exception marker + ANY referent — pronoun/demonstrative/noun
+phrase (that one/slot/option/choice/visit/appointment/booking, the
+morning one, patel), not only a day/part/hour/name value — clarifies
+however postposed or preposed (that one aside/excluded/excepted/
+out-of-it/left-out/ruled-out, with that one excluded, besides/
+barring/excluding/without/omit/leave-out/exclude that one, not that
+one, verb + referent + aside/away/out); excepting a distinct stated
+alternative still resolves ("Thursday morning, afternoon aside /
+exclude afternoon / leave afternoon out"), and leading discourse
+"besides Thursday afternoon" stays clear. (2) Away/aside particle
+deletes the affirmed value whatever the verb (move/slide/roll/carry/
+give/turn/take/back it away included; benign move-it/give-me/
+take-that frames do not exempt it), and closure-verb + object + up
+(lock/bag/seal/box it up) withdraws; clear reserves stay clear
+(put me down for Thursday, lock it in, bag/grab/take Thursday
+morning, set Thursday/it aside for me, book it right away, wrap it
+up, sign me up). (3) Done scale is completion/farewell generally,
+not only time/enough: wrapping up, away i go, back to work/it,
+show over, over to you, that is the lot, full stop, period, done
+and dusted, final answer, see-you/take-care finals clarify after an
+affirmation/value; ambiguous already-settled and toss-up clarify;
+lone/marker wrap-it-up, done-and-dusted, final-answer and
+thank-you beats stay clear. A marker + clear final segment
+supersedes all of these ("that one aside, actually yes book it").
+
+**MEDIUM leaks.** One/a problem and one/a question (and bare
+problem/question finals) clarify like one/a concern/catch do; no
+problem / not a problem stay clear.
+
+**Over-clarification / wrong chip.** "I am new here" picks the
+new-patient chip (first-time forms pick first-visit); "thanks so
+much" picks the great-thanks chip; "the morning one yes" confirms;
+"cancel Friday please" cancels; "speak to a person please" accepts
+the handoff.
+
+Builder probe `scripts/verify-phase8-d24-fixround.mjs` 595/595
+(all D-24 QA examples, 163 fresh doubt/withdrawal/keep/done finals
+across all beats with zero rejected-value commits, 76 fresh leaks
+all clarify, clear speech 165/165 committed incl.
+distinct-alternative except forms and reserve idioms,
+corrections/alternatives, E2E "yes book it, that one aside"
+stores/advances nothing, 390 px zero overflow, zero console
+errors); D-23 probe 514/514 and D-22 probe 1112/1112 on the same
+build. Independent re-QA required before any production merge.
