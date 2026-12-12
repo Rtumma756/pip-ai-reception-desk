@@ -242,6 +242,10 @@ const HEDGE_CLASS: RegExp[] = [
      the polite value-attached forms are stripped in hasHedge. */
   /\b(we|i) (will|shall|ll) see\b|\blets see\b|\bsee how (it|things|we) go(es)?\b|\bso far\b|\b(up to now|until now|thus far|as yet)\b/,
   /\b(if|when) you (can|could|would)\b|\bif you have it\b/,
+  /* D-23 dependency/doubt finals: needing time and an unnamed
+     "but" pend the commitment exactly as give-me-a-minute and
+     there-is-a-catch do. */
+  /\bgive (me|us) (some |more |a little |a bit of )?time\b|\bgive (me|us) a while\b|\b(i|we) need (some |more )?time\b|\btake (my|some) time\b|\bthere is a (but|catch|caveat|snag)\b|\bbut there is a\b|\ba (big|small) but\b/,
 ];
 const LY_OK = new Set([
   "really", "actually", "definitely", "certainly", "absolutely",
@@ -312,7 +316,7 @@ export const D19_WITHDRAWAL_RE =
 export const D19_TRAILING_SRC =
   "(?:count (?:me|us) out|sign (?:me|us) (?:out|off)|opt (?:me|us) out|opt out|leave (?:me|us) out|cross (?:me|us) off|strike (?:me|us) off|take (?:me|us) off|scratch (?:me|us) off|rub (?:me|us) out|book (?:me|us) out|i am out|im out|we are out|i want out|want out|bow out|drop out|walk away|step back|back away|in or out|out or in|yes or no|no or yes|on or off|off or on|up or down|down or up|change nothing|nothing changes|no changes|keep everything|leave everything|everything stays|keep (?:it|that|this|things|everything) open|leave (?:it|that|this) open|keep my options open|options open|i am half in|im half in|half in half out|half in|only half in|something feels off|it feels off|feels off|feels wrong|call the whole thing off|call (?:it|that|this|everything) off|push (?:it|that|this) out|shove (?:it|that|this) out|bump (?:it|that|this) out|thumbs down|red light|no deal|deal is off|break the deal|roll back|hold fire|cease fire|hang up|go back|lock it out|crack off|carry off|negative|i disagree|disagree|halt)";
 export const D19_DOUBT_RE =
-  /\b(but not|anything but|all but|exception of|save for|so so|just okay|only okay|just ok|only ok|we will see|we shall see|so far|as is|as booked|as scheduled|as planned|nothing different|same as booked|have to go|that is all|nothing else|wrap it up|throw it away|do away with|set it aside|put it aside|count me out|sign me out|opt me out|leave me out|i am out|im out|want out|bow out|walk away|in or out|yes or no|on or off|change nothing|nothing changes|keep it open|leave it open|options open|half in|half out|feels off|feels wrong|call the whole thing off|call it off|push it out|thumbs down|red light|no deal|break the deal|roll back|hold fire|hang up|go back|negative|disagree)\b/;
+  /\b(but not|just not|simply not|only not|not thursday|not wednesday|not today|not tomorrow|besides thursday|besides wednesday|thursday aside|wednesday aside|that aside|thursday excluded|with thursday excluded|out of it|put it away|lock it away|tuck it away|stow it away|staying put|as things are|where it is|like before|how it was|change free|free of change|time is up|enough for today|that is enough|enough already|let you go|give me time|there is a but|anything but|all but|exception of|save for|so so|just okay|only okay|just ok|only ok|we will see|we shall see|so far|as is|as booked|as scheduled|as planned|nothing different|same as booked|have to go|that is all|nothing else|wrap it up|throw it away|do away with|set it aside|put it aside|count me out|sign me out|opt me out|leave me out|i am out|im out|want out|bow out|walk away|in or out|yes or no|on or off|change nothing|nothing changes|keep it open|leave it open|options open|half in|half out|feels off|feels wrong|call the whole thing off|call it off|push it out|thumbs down|red light|no deal|break the deal|roll back|hold fire|hang up|go back|negative|disagree)\b/;
 
 /* D-20 structural antonym/withdrawal guard. D-19 paired each benign
    affirmation with its exact antonym phrase; independent QA stepped
@@ -508,6 +512,12 @@ const WITHDRAWAL_CLASS: RegExp[] = [
   /\bdo away with\b|\baway with (it|that|this|thursday|wednesday|today|tomorrow)\b/,
   /\b(set|put|lay|leave|push|shove|brush|sweep|cast|toss|throw|chuck|move|shift|slide) (it|that|this|(the|my|your) (booking|appointment|slot|visit|callback)) aside\b/,
   /\b(set|put|lay) (thursday|wednesday|today|tomorrow)( morning| afternoon)? aside(?! for (me|us)\b)\b/,
+  /* D-23 put/lock/tuck/stow-away destructive class: the away
+     particle deletes the affirmed value whatever the verb is
+     (put me down for <value> and put <value> aside for me are
+     the reserve idioms, exempted/clear above). */
+  /\b(put|lock|tuck|stow|file|pack|stash|hide|bury|shelve|store|cast|sweep|brush|wave|send|shove|push) (it|that|this|(thursday|wednesday)( morning| afternoon)?|today|tomorrow|morning|afternoon|(the|my|your) (booking|appointment|slot|visit|callback|name)) away\b/,
+  /\b(put|lock|tuck|stow|file|pack|stash|hide|bury|shelve|store) away (it|that|this|thursday|wednesday|today|tomorrow|morning|afternoon|(the|my|your) (booking|appointment|slot|visit|callback|name))\b/,
   /* D-22 mild-evaluation finals (see HEDGE_CLASS) also withdraw,
      so a marker + clear final supersedes them. */
   /\bso so\b|\b(just|only) (ok|okay|alright)\b/,
