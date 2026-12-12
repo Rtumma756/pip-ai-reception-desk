@@ -1168,3 +1168,80 @@ corrections/alternatives, E2E "yes book it, that one aside"
 stores/advances nothing, 390 px zero overflow, zero console
 errors); D-23 probe 514/514 and D-22 probe 1112/1112 on the same
 build. Independent re-QA required before any production merge.
+
+## 26. D-25 fix round (Dec 11, 2026)
+
+Independent D-24 re-QA (`docs/QA-REPORT-PHASE8-D24-INDEPENDENT.md`,
+CONDITIONAL SHIP, 476+188 cases) found D-24 fixed but D-25: a HIGH
+postposed-except / closure / done final committing the rejected
+value ("yes cancel it, that one apart" cancelled Sam's Friday
+appointment, voice-confirmed; 14/209 fresh), a MEDIUM leak ("one/a
+thing", "one/a note"), and LOW over-clarification ("confirm
+Thursday please"). User approval on record Dec 11 ~1:08 p.m. EST
+("Go ahead — fix it, and all later rounds too") covers
+fix/test/deploy Preview/push/QA rounds; production untouched,
+Preview only. No Vercel calls this round — the upload API is
+rate-limited (429 `api-upload-free`, ~24 h from Dec 11 evening
+EST); Preview deploy is pending the limit and will be re-run by
+the parent. Production was checked by plain HTTPS GET only.
+
+**Split first.** matcher.tsx was 92,090 B against the 92,160 B cap
+(70 B headroom), so `applySelfCorrection` moved verbatim to the
+new `app/matcher-correction.tsx` (behaviour-neutral; D-24/D-23/
+D-22 probes green on the split+fix build). matcher.tsx is now
+54,032 B, matcher-correction.tsx 42,308 B, matcher-lexicon.tsx
+64,533 B — all under cap.
+
+**Fix by class, not phrase list.** (1) Postposed exception/
+rejection qualifier after ANY referent: apart / scratched / gone /
+off-the-list / off-the-table / aside / excluded / crossed-off /
+deleted / void / dead / shut / off … after a pronoun, noun
+phrase, day/part, name, or clock-time referent (ten thirty, the
+ten thirty, Thursday at ten thirty, nine fifteen) clarifies,
+however postposed (that one apart, thursday apart, that slot
+scratched, the ten thirty aside, take that one/thursday off the
+list, verb + referent + apart/off, apart/aside + referent);
+off-the-table/list/cards is a value predicate generally, bare
+final included ("yes book it, off the table / apart / gone"), at
+every beat including tagged callback-book, callback-confirm and
+handoff (the guard runs before the tagged rules). Excepting a
+distinct stated alternative still resolves ("Thursday morning,
+afternoon apart / afternoon off the table / take afternoon off
+the list"); reserve idioms stay clear (set Thursday/it aside or
+apart for me, sign it off, put me down for Thursday, book it
+right away). (2) Closure/done residuals: closure-up verbs
+generally (tie/board/nail/screw/bundle it (all) up, nail/seal it
+shut) withdraw like lock/bag/seal it up — tie/pin/lock/nail it
+DOWN stays the clear fix-the-value idiom; the done scale is
+closure/farewell/hurry generally (talk/speak/chat soon, catch you
+soon, see you around, bye for now, got to run/dash, have got to
+run, running late/behind, in a rush/hurry, must be off, that is a
+wrap / a wrap / bare wrap, wrap it all up, that is it, done for
+today) clarifying after an affirmation/value, lone/marker
+wrap-it-up and thank-you beats staying clear; a trailing
+hesitation filler (hmm/um/er/erm/uh) after an affirmation/value
+clarifies, a leading filler before a clear final stays clear.
+A marker + clear final segment supersedes all of these ("that
+one apart, actually yes book it", "one thing, actually yes book
+it"). (3) MEDIUM leaks: one/a/another/one-last/just-one thing and
+one/a note (bare thing/note finals included; sure thing and
+first thing stay clear) clarify like one/a problem/question do —
+bare problem/question finals fixed too. (4) LOW clear: "confirm
+Thursday please" confirms at a confirm beat, as "book Thursday
+morning please" does.
+
+Builder probe `scripts/verify-phase8-d25-fixround.mjs` 570/570
+(all D-25 QA examples, 170 fresh doubt/withdrawal/keep/done
+finals across all beats with zero rejected-value commits, 96
+fresh leaks all clarify, clear speech 180/180 committed incl.
+distinct-alternative except forms and reserve idioms,
+corrections/alternatives, E2E Sam "yes cancel it, that one
+apart" cancels nothing and Maya apart/tie-it-up/one-thing store
+nothing, callback-scene off-the-table/talk-soon/one-thing/hmm
+stay, 390 px zero overflow, zero console errors); D-24 probe
+595/595, D-23 probe 514/514 and D-22 probe 1112/1112 on the same
+build. Lint 0 errors (7 pre-existing warnings), build clean.
+Preview deploy pending the Vercel upload rate limit; production
+unchanged (HTTPS GET 200, 20,645 B, md5
+`f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA required
+before any production merge.
