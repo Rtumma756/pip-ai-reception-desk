@@ -653,8 +653,15 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
      only where no cancel/move chip makes keep ambiguous. */
   if (!choices.some((c) => /cancel|move/i.test(c.label)) && byLabel(/^yes/) &&
       (/\b(keep|take) that one\b/.test(p) ||
-       /\b(that one|this one|thursday|wednesday|it) (is )?(confirmed|booked|sorted|agreed)\b/.test(p)))
+       /* D-27 clear-participle class generally (settled/included/
+          listed/approved/decided/finalised/organised/planned/
+          handled/completed…), sorted-out / taken-care-of, and
+          that-one-works affirm like confirmed/booked do. */
+       /\b(that one|this one|thursday|wednesday|it) (is )?(confirmed|booked|sorted( out)?|agreed|settled|included|listed|approved|decided|finalised|finalized|organised|organized|planned|handled|completed|fixed|arranged|scheduled|reserved|saved|secured|locked|pinned|noted|marked|added|registered|enrolled|accepted|wanted|needed|preferred|chosen|picked|selected|taken care of|works|suits|fits)\b/.test(p)))
     return byLabel(/book it/) ?? byLabel(/^yes/);
+  /* D-27: "the morning/afternoon one please" picks that part. */
+  if (/\bthe morning one\b/.test(p) && !/\bafternoon\b/.test(p) && bySlot("thu-am")) return bySlot("thu-am");
+  if (/\bthe afternoon one\b/.test(p) && !/\bmorning\b/.test(p) && bySlot("thu-pm")) return bySlot("thu-pm");
   if (/\bcancel it\b/.test(p)) return byLabel(/cancel it/) ?? byLabel(/^yes/);
   /* Leading yes confirms only where a yes chip is on offer; at the
      name/intent beats it is a filler before the value ("yes Maya

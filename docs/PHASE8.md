@@ -1337,3 +1337,76 @@ all under the 92,160 B cap. Preview deploy pending the Vercel
 upload rate limit; production unchanged (HTTPS GET 200, 20,645 B,
 md5 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
 required before any production merge.
+
+## 28. D-27 fix round (Dec 11, 2026)
+
+Independent D-26 re-QA (`docs/QA-REPORT-PHASE8-D26-INDEPENDENT.md`,
+CONDITIONAL SHIP, 471+141+195+238+423 cases) found D-26 fixed but
+D-27: a HIGH possessive/intensified removal final committing the
+rejected value ("yes book it, that one gone for good" booked Maya
+end-to-end, voice-confirmed; out-of-my-diary / off-my-calendar /
+out-of-your-book / gone-for-good/completely / done-with/for /
+over-and-done-with / beyond-the-calendar / absent-from-the-list /
+put-aside / have-to-run/go each 9/9 beats), MEDIUM leaks ("quite
+sure" 9/9, "open to change" 8/9), and LOW over-clarification
+(settled/included/listed/approved/decided/finalised/organised/
+planned/handled/completed after "that one" clarifying 9/9). User
+approval on record Dec 11 ~1:08 p.m. EST ("Go ahead — fix it, and
+all later rounds too") covers fix/test/deploy Preview/push/QA
+rounds; production untouched, Preview only. No Vercel calls this
+round — the upload API is rate-limited (429 `api-upload-free`,
+~24 h from Dec 11 evening EST); Preview deploy is pending the
+limit and will be re-run by the parent. Production was checked by
+plain HTTPS GET only.
+
+**Fix by class, not phrase list.** (1) Determiner-general removal
+frames: out-of / off / not-on / not-in / no-longer-on / beyond /
+outside / absent-from / missing-from / gone-from + ANY possessive
+or article (the/my/your/our/his/her/their/a/an/this/that) + noun,
+after any referent and as a bare predicate final; intensified
+gone/done predicates generally (gone for good/ever/completely/
+entirely/totally/forever/altogether, done with/for, finished
+with/for, over and done with, over with, subject "I am done with
+that one"); bare put/set-aside (reserve "put/set aside for me"
+stays clear — for-me is not a qualifier tail); hurry
+have/need/must/got-to + run/go/dash/leave/fly/shoot/head-off
+done scale generally; trailing stative keep-final ("as before
+please") clarifies wherever keep scope applies. Excepting a
+distinct stated alternative still resolves ("Thursday morning,
+afternoon out of my diary / afternoon gone for good / afternoon
+put aside"); a marker + clear final segment supersedes all of
+these ("that one gone for good, actually yes book it"). (2)
+MEDIUM leaks: qualified-certainty class (quite/fairly/pretty/
+rather/reasonably/mostly/almost/nearly/sort-of/kind-of +
+sure/certain/confident/convinced) and open/subject/liable/prone-
+to-change/revision (plus can/could/may/might-be-changed) clarify.
+(3) LOW clear: clear-participle exemptions expanded (decided/
+finalised/finalized/organised/organized/planned/handled/
+completed join settled/included/listed/approved and the D-26
+set), the missing participles added to the benign lexicon
+(included/listed/approved/handled/completed/taken/care), the
+referent affirmation rule generalised to the full clear-
+participle class plus sorted-out / taken-care-of / that-one-
+works, bare referent+settled exempted from the settled done-final
+("already settled" still clarifies), and "the morning/afternoon
+one please" picks that part.
+
+Builder probe `scripts/verify-phase8-d27-fixround.mjs` 773/773
+(all D-27 QA examples, 242 fresh doubt/withdrawal/keep/done
+finals across all beats with zero rejected-value commits, 139
+fresh leaks all clarify, clear speech 259/259 committed incl.
+clear participles after referents and distinct-alternative
+removal forms, corrections/alternatives, E2E Maya "yes book it,
+that one gone for good" stores/advances nothing and Sam
+off-my-calendar/done-with cancel nothing, callback-scene
+gone-for-good/quite-sure/open-to-change/have-to-run and
+put-aside/out-of-our-diary stay, 390 px zero overflow, zero
+console errors); D-26 probe 679/679 and D-25 probe 570/570 on
+the same build. Lint 0 errors (7 pre-existing warnings), build
+clean. File sizes: matcher.tsx 56,403 B, matcher-lexicon.tsx
+67,068 B, matcher-negation.tsx 15,595 B, matcher-correction.tsx
+48,027 B, demo.tsx 83,084 B — all under the 92,160 B cap.
+Preview deploy pending the Vercel upload rate limit; production
+unchanged (HTTPS GET 200, 20,645 B, md5
+`f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA required
+before any production merge.
