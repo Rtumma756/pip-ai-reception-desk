@@ -70,13 +70,21 @@ const D32_HOUR: Record<string, string> = {
   one: "1", two: "2", three: "3", four: "4", five: "5", six: "6",
   seven: "7", eight: "8", nine: "9", ten: "10", eleven: "11", twelve: "12",
 };
-type Combo = { day?: string; part?: string; clock?: string };
+type Combo = { day?: string; part?: string; clock?: string; date?: number };
+/* D-33: calendar date of each offered day in the demo week
+   (today Fri Dec 11, tomorrow 12th, Wednesday 16th, Thursday
+   17th, existing Friday 11th) — a stated date is a value
+   component like day/part/clock ("on the 17th" is the offered
+   Thursday and commits; "on the 18th" clarifies). */
+const DAY_DATE: Record<string, number> = {
+  today: 11, tomorrow: 12, wednesday: 16, thursday: 17, friday: 11,
+};
 const combos: Combo[] = [];
 for (const c of choices) {
   const sid = c.slotId ?? c.offeredSlotId;
-  if (sid === "thu-am") combos.push({ day: "thursday", part: "morning", clock: "10:30" });
-  else if (sid === "thu-pm") combos.push({ day: "thursday", part: "afternoon", clock: "2:00" });
-  else if (sid === "wed-am") combos.push({ day: "wednesday", part: "morning", clock: "9:15" });
+  if (sid === "thu-am") combos.push({ day: "thursday", part: "morning", clock: "10:30", date: 17 });
+  else if (sid === "thu-pm") combos.push({ day: "thursday", part: "afternoon", clock: "2:00", date: 17 });
+  else if (sid === "wed-am") combos.push({ day: "wednesday", part: "morning", clock: "9:15", date: 16 });
   else {
     const lab = c.label.toLowerCase();
     const day = lab.match(/\b(thursday|wednesday|friday|today|tomorrow)\b/)?.[1];
@@ -86,6 +94,7 @@ for (const c of choices) {
         day,
         part: clk ? (clk[3] === "a" ? "morning" : "afternoon") : undefined,
         clock: clk ? `${Number(clk[1])}:${clk[2]}` : undefined,
+        date: day ? DAY_DATE[day] : undefined,
       });
   }
 }
@@ -93,16 +102,16 @@ const slotChips = choices.some((c) => c.slotId || c.offeredSlotId);
 if (!slotChips && valueBeat) {
   if (choices.some((c) => /cancel it/i.test(c.label)) && cancelOnOffer &&
       !choices.some((c) => /move it|book it/i.test(c.label)))
-    combos.push({ day: "friday", part: "morning", clock: "11:00" });
+    combos.push({ day: "friday", part: "morning", clock: "11:00", date: 11 });
   else if (choices.some((c) => /book it|move it/i.test(c.label)))
     combos.push(
-      { day: "thursday", part: "morning", clock: "10:30" },
-      { day: "wednesday", part: "morning", clock: "9:15" },
+      { day: "thursday", part: "morning", clock: "10:30", date: 17 },
+      { day: "wednesday", part: "morning", clock: "9:15", date: 16 },
     );
   else if (choices.some((c) => c.tag === "callback-confirm"))
     combos.push(
-      { day: "thursday", part: "morning", clock: "10:30" },
-      { day: "today", part: "afternoon", clock: "3:00" },
+      { day: "thursday", part: "morning", clock: "10:30", date: 17 },
+      { day: "today", part: "afternoon", clock: "3:00", date: 11 },
     );
 }
 const statedCombo = (s: string): Combo => {
@@ -115,25 +124,58 @@ const statedCombo = (s: string): Combo => {
   const day = x2.match(/\b(thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow)\b/)?.[1];
   const parts = [...x2.matchAll(/\b(morning|afternoon|evening)\b/g)].map((m) => m[1]);
   const part = parts.length === 1 ? parts[0] : parts.length > 1 ? "both" : undefined;
+  /* D-33: every clock notation is the same component — digit
+     pair ("10 45", "2 45", "3 45"), minutes past/to ("twenty
+     past ten", "ten to eleven" = 10:50, "five to eleven"),
+     half/quarter past/to, hour + minute words ("ten twenty"),
+     bare at-hour. A matching notation commits; any other
+     stated clock clarifies against the offered combo. */
+  const MIN: Record<string, number> = {
+    five: 5, ten: 10, fifteen: 15, twenty: 20, "twenty five": 25,
+    thirty: 30, "thirty five": 35, forty: 40, "forty five": 45,
+    fifty: 50, "fifty five": 55, quarter: 15, half: 30,
+  };
   let clock: string | undefined;
+  const rel = x2.match(/\b(five|ten|fifteen|twenty five|twenty|thirty five|thirty|forty five|forty|fifty five|fifty|quarter|half) (past|to) (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/);
+  const digitPair = x2.match(/\b(\d{1,2}) (\d{2})\b/);
+  const hourMin = x2.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (oh five|five|ten|fifteen|twenty five|twenty|thirty five|thirty|forty five|forty|fifty five|fifty)\b/);
   const cm =
-    x2.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (thirty|fifteen|forty five|o clock|oclock)\b/) ??
-    x2.match(/\b(half past|quarter past|quarter to) (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/) ??
+    x2.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (o clock|oclock)\b/) ??
     x2.match(/\bat (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})(?: (am|pm))?\b/) ??
     x2.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (am|pm)\b/);
-  if (cm) {
-    if (/^(half|quarter)/.test(cm[1]))
-      clock = `${D32_HOUR[cm[2]]}:${cm[1] === "half past" ? "30" : cm[1] === "quarter past" ? "15" : "45"}`;
-    else
-      clock = `${D32_HOUR[cm[1]] ?? cm[1]}:${cm[2] === "thirty" ? "30" : cm[2] === "fifteen" ? "15" : cm[2] === "forty five" ? "45" : "00"}`;
+  if (rel) {
+    const mins = MIN[rel[1]];
+    const hour = Number(D32_HOUR[rel[3]]);
+    clock = rel[2] === "past"
+      ? `${hour}:${String(mins).padStart(2, "0")}`
+      : `${hour - 1}:${String(60 - mins).padStart(2, "0")}`;
+  } else if (digitPair && Number(digitPair[2]) < 60) {
+    clock = `${Number(digitPair[1])}:${digitPair[2]}`;
+  } else if (hourMin) {
+    const mins = hourMin[2] === "oh five" ? 5 : MIN[hourMin[2]];
+    clock = `${D32_HOUR[hourMin[1]]}:${String(mins).padStart(2, "0")}`;
+  } else if (cm) {
+    clock = `${D32_HOUR[cm[1]] ?? cm[1]}:00`;
   }
-  return { day, part, clock };
+  const ORD: Record<string, number> = {
+    eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14,
+    fifteenth: 15, sixteenth: 16, seventeenth: 17, eighteenth: 18,
+    nineteenth: 19, twentieth: 20,
+  };
+  const dateM =
+    x2.match(/\b(\d{1,2})(?:st|nd|rd|th)\b/) ??
+    x2.match(/\bdecember (\d{1,2})\b/) ??
+    x2.match(/\b(\d{1,2}) december\b/);
+  const ordM = x2.match(/\b(eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth)\b/);
+  const date = dateM ? Number(dateM[1]) : ordM ? ORD[ordM[1]] : undefined;
+  return { day, part, clock, date };
 };
 const comboFits = (st: Combo): boolean =>
   combos.some(
     (c) =>
       (!st.day || c.day === st.day) &&
       (!st.part || c.part === st.part) &&
+      (!st.date || c.date === st.date) &&
       (!st.clock ||
         c.clock === st.clock ||
         /* a bare hour naming the offered hour ("at ten" for
@@ -152,46 +194,183 @@ if (valueBeat) {
   t = t
     .replace(/\b(confirmed|booked|sorted|agreed|settled|decided|handled|planned|arranged|scheduled|reserved|booking|cancelling|moving|book|cancel|move)( it| that| this)? today (?=(?:for|on) (?:thursday|wednesday)\b)/g, "$1$2 ")
     .replace(/\b(morning|afternoon) today( please)?$/, "$1$2");
-  /* D-32 rather / preferably / preference finals: the final
-     segment wins. A stated value matching a chip resolves to
-     that chip (distinct alternative); a value with no chip on
-     offer clarifies at every beat, whatever affirmed before
-     it ("today at three, Friday rather", "yes book it,
-     actually Friday rather"). */
+  /* D-33 outside-combo components + matching-value clears.
+     A stated party size, named service, or week-offset day is
+     a value component no chip offers, however it is phrased
+     ("for two of us" must not read as the 2 p.m. clock, a
+     checkup is a stated service like a blood test unless a
+     check-up chip is on offer, "next/a week/thursday week"
+     shifts the day) — it clarifies unless a marker + clear
+     final supersedes it, or it is the action-timing tail
+     ("sorted through moving it next week"). Matching stated
+     values in any notation (half past ten = 10:30, the 17th =
+     Thursday, digit 10 30) canonicalise to the offered value
+     and commit; mismatching ones clarify in the full-value
+     comparison below. */
+  const cancelConfirmBeat =
+    cancelOnOffer && !bookChip && moveChips === 0 && !slotChips &&
+    choices.some((c) => /cancel it/i.test(c.label));
+  const CLOCK_WORD: Record<string, string> = {
+    "9:15": "nine fifteen", "10:30": "ten thirty", "2:00": "two",
+    "11:00": "eleven", "3:00": "three", "10:00": "ten", "4:00": "four",
+  };
+  t = t.replace(
+    /\b(?:on )?(?:the )?(\d{1,2})(?:st|nd|rd|th)\b|\b(?:on )?december (\d{1,2})\b|\b(?:on )?(\d{1,2}) december\b/g,
+    (whole, a, b, c) => {
+      const d = Number(a ?? b ?? c);
+      const hit = combos.filter((x) => x.date === d && x.day);
+      return hit.length >= 1 && new Set(hit.map((x) => x.day)).size === 1
+        ? (hit[0].day as string)
+        : whole;
+    },
+  );
+  const ORD_WORD: Record<string, number> = {
+    eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14,
+    fifteenth: 15, sixteenth: 16, seventeenth: 17, eighteenth: 18,
+    nineteenth: 19, twentieth: 20,
+  };
+  t = t.replace(
+    /\b(?:on )?(?:the )?(eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth)\b/g,
+    (whole, w) => {
+      const hit = combos.filter((x) => x.date === ORD_WORD[w] && x.day);
+      return hit.length >= 1 && new Set(hit.map((x) => x.day)).size === 1
+        ? (hit[0].day as string)
+        : whole;
+    },
+  );
+  t = t.replace(
+    /\b(?:five|ten|fifteen|twenty five|twenty|thirty five|thirty|forty five|forty|fifty five|fifty|quarter|half) (?:past|to) (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|\b\d{1,2} \d{2}\b/g,
+    (whole) => {
+      const st = statedCombo(whole);
+      return st.clock && CLOCK_WORD[st.clock] &&
+        combos.some((x) => x.clock === st.clock)
+        ? CLOCK_WORD[st.clock]
+        : whole;
+    },
+  );
+  if (combos.some((x) => x.clock === "11:00"))
+    t = t.replace(/\bfriday at eleven (appointment|visit|booking|slot)\b/g, "friday $1");
+  /* benign channel complement after the action ("book it and
+     send a text") names how confirmation arrives, not a value */
+  t = t.replace(
+    /\b(book|move|cancel|confirm)( it| that| this)? and (?:send (?:me|us) (?:a )?(?:text|email|reminder|confirmation)|send a (?:text|email|reminder|confirmation)|text (?:me|us)|email (?:me|us))( please)?$/,
+    "$1$2$3",
+  );
+  if (!cancelConfirmBeat) {
+    /* lock-in / pencil-in / see-you naming the offered value
+       affirm it; a different value still clarifies below */
+    t = t
+      .replace(/^(?:perfect|great|lovely|brilliant) see you ((?:thursday|wednesday)(?: morning| afternoon)?)( please)?$/,
+        choices.some((c) => /^yes/i.test(c.label)) ? "yes $1" : "$1")
+      .replace(/^lock in ((?:thursday|wednesday|today|tomorrow)(?: morning| afternoon)?|morning|afternoon)( please)?$/,
+        choices.some((c) => /^yes/i.test(c.label)) ? "yes $1" : "$1")
+      .replace(/^pencil me in for ((?:thursday|wednesday|today|tomorrow)(?: morning| afternoon)?|morning|afternoon)( please)?$/,
+        choices.some((c) => /^yes/i.test(c.label)) ? "yes $1" : "$1");
+    if (/^lock in( please)?$/.test(t) && choices.some((c) => /^yes/i.test(c.label)))
+      t = t.replace(/^lock in/, "lock it in");
+  }
+  const supersededAfter = (idx: number): boolean =>
+    /\b(actually|wait|sorry|i mean|or rather|no wait)\b.*\b(yes|book it|move it|cancel it|thursday|wednesday|today|tomorrow|get someone)\b/.test(t.slice(idx));
+  const timingTail =
+    /\b(?:through|by|via|after|once|following) \w+ing (?:it|that|this)(?: today| tomorrow| next week)?( please)?$/.test(t);
+  const partyM = t.match(
+    /\b(?:for (?:the )?(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) of (?:us|them|you)|(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) of us|for both of (?:us|them)|both of us|for all of (?:us|them)|all of us|for (?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:people|person|persons|patients|adults|children|kids|guests)|party of (?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)|for me and (?:my|the|a|an) \w+|for us both)\b/,
+  );
+  if (partyM && partyM.index !== undefined && !supersededAfter(partyM.index))
+    return null;
+  const chipText = choices.map((c) => `${c.label} ${c.reply}`.toLowerCase().replace(/-/g, " ")).join(" ");
+  const serviceM = t.match(
+    /\b(check up|checkup|blood test|eye test|hearing test|dental cleaning|dental check up|vaccination|vaccine|physio|physiotherapy|x ray|ultrasound|consultation)\b/,
+  );
+  if (serviceM && serviceM.index !== undefined &&
+      !chipText.includes(serviceM[1]) &&
+      !(serviceM[1] === "checkup" && chipText.includes("check up")) &&
+      !supersededAfter(serviceM.index))
+    return null;
+  const weekM = t.match(
+    /\b(?:next|following|coming) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday) (?:week|next week|after next)\b|\ba week (?:on )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\bweek on (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:in a week|a week from now|a week later)\b/,
+  );
+  if (weekM && weekM.index !== undefined && !timingTail &&
+      !supersededAfter(weekM.index))
+    return null;
+  /* D-32 rather / preferably / preference finals, extended
+     D-33 to every preference frame (ideally / if possible /
+     by/for choice / first choice / my pick / suits-works
+     best / given the choice / would choose-pick / in
+     preference): the final segment wins at EVERY beat — the
+     D-32 guard only reached neg/cancel by accident of the
+     smuggled-day rule, so choice/best/pick finals naming a
+     non-offered value committed there. A stated value
+     matching a chip resolves to that chip (distinct
+     alternative) or affirms the offered value ("ideally
+     Thursday morning" at a Thursday-morning confirm); a
+     value with no chip on offer clarifies, whatever affirmed
+     before it. At cancel-confirm a preference final never
+     affirms the cancel — naming Friday prefers the existing
+     appointment, so it clarifies. */
   const VAL =
-    "(?:(?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow)(?: (?:morning|afternoon|evening))?(?: at (?:ten thirty|nine fifteen|two thirty|ten|three|four|two|eleven|nine))?|morning|afternoon|evening|ten thirty|nine fifteen|three|ten|four)";
+    "(?:(?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow)(?: (?:morning|afternoon|evening))?(?: at (?:ten thirty|nine fifteen|two thirty|ten|three|four|two|eleven|nine|twelve))?|morning|afternoon|evening|ten thirty|nine fifteen|three|ten|four|eleven)";
+  const POLITE = "(?: please| thanks| thank you)?";
   const ratherM =
-    t.match(new RegExp(`^(.*?)\\b(${VAL}) rather(?: than (?:${VAL}))?( please)?$`)) ??
-    t.match(new RegExp(`^(.*?)\\brather (${VAL})( please)?$`)) ??
-    t.match(new RegExp(`^(.*?)\\b(${VAL}) for preference( please)?$`)) ??
-    t.match(new RegExp(`^(.*?)\\bpreferably (${VAL})( please)?$`)) ??
-    t.match(new RegExp(`^(.*?)\\b(${VAL}) preferably( please)?$`)) ??
-    t.match(new RegExp(`^(.*?)\\b(?:my )?preference (?:is |for )?(${VAL})( please)?$`)) ??
-    t.match(new RegExp(`^(.*?)\\bi (?:would )?prefer (${VAL})( please)?$`));
+    t.match(new RegExp(`^(.*?)\\b(${VAL}) rather(?: than (?:${VAL}))?${POLITE}$`)) ??
+    t.match(new RegExp(`^(.*?)\\brather (${VAL})${POLITE}$`)) ??
+    t.match(new RegExp(`^(.*?)\\b(${VAL}) (?:for preference|in preference|by choice|for choice|ideally|preferably|if possible)${POLITE}$`)) ??
+    t.match(new RegExp(`^(.*?)\\b(?:preferably|ideally) (${VAL})${POLITE}$`)) ??
+    t.match(new RegExp(`^(.*?)\\b(?:my )?(?:preference|first choice|choice|pick) (?:is |for )?(${VAL})${POLITE}$`)) ??
+    t.match(new RegExp(`^(.*?)\\b(${VAL}) (?:is )?(?:my )?(?:first choice|choice|pick)${POLITE}$`)) ??
+    t.match(new RegExp(`^(.*?)\\b(${VAL}) would be my (?:first )?choice${POLITE}$`)) ??
+    t.match(new RegExp(`^(.*?)\\b(?:given the choice|if i had my way|if it were up to me) (${VAL})${POLITE}$`)) ??
+    t.match(new RegExp(`^(.*?)\\bi (?:would )?(?:prefer|choose|pick) (${VAL})${POLITE}$`)) ??
+    t.match(new RegExp(`^(.*?)\\b(${VAL}) (?:suits me (?:best|better)|works (?:best|better)(?: for me)?)${POLITE}$`));
   if (ratherM) {
     const valPhrase = ratherM[2].trim();
     const st = statedCombo(valPhrase);
     const prefix = ratherM[1].trim();
-    const counterOffer =
-      !prefix ||
-      /^(no|not|never|dont|do not|please|actually|wait|sorry|i mean|or rather)$/.test(prefix) ||
-      /^(thursday|wednesday|today|tomorrow|morning|afternoon)( morning| afternoon)?( at (?:ten|three|four|two))?$/.test(prefix);
-    if ((st.day || st.part || st.clock) && comboFits(st) && combos.length > 0 && counterOffer) {
-      const fitting = combos.filter(
-        (c) => (!st.day || c.day === st.day) && (!st.part || c.part === st.part),
-      );
-      const hourWord = Object.entries(D32_HOUR).find(
-        ([, v]) => v === fitting[0]?.clock?.split(":")[0],
-      )?.[0];
-      t =
-        st.day && !st.part && !st.clock && fitting.length === 1 && hourWord
-          ? `${valPhrase} at ${hourWord}`
-          : valPhrase;
-    } else return null;
+    if (cancelConfirmBeat) return null;
+    if (!((st.day || st.part || st.clock) && comboFits(st) && combos.length > 0))
+      return null;
+    const fitting = combos.filter(
+      (c) => (!st.day || c.day === st.day) && (!st.part || c.part === st.part) &&
+        (!st.clock || c.clock === st.clock),
+    );
+    const hourWord = Object.entries(D32_HOUR).find(
+      ([, v]) => v === fitting[0]?.clock?.split(":")[0],
+    )?.[0];
+    const resolved =
+      st.day && !st.part && !st.clock && fitting.length === 1 && hourWord &&
+      choices.some((c) => /^callback-/.test(c.tag ?? ""))
+        ? `${valPhrase} at ${hourWord}`
+        : valPhrase;
+    const prefixSt = statedCombo(prefix);
+    const prefixFitting = combos.filter(
+      (c) => (!prefixSt.day || c.day === prefixSt.day) &&
+        (!prefixSt.part || c.part === prefixSt.part) &&
+        (!prefixSt.clock || c.clock === prefixSt.clock),
+    );
+    const distinctAlternative =
+      (prefixSt.day || prefixSt.part || prefixSt.clock) &&
+      comboFits(prefixSt) &&
+      prefixFitting.every((c) => !fitting.includes(c));
+    if (distinctAlternative || !prefix ||
+        /^(no|not|never|dont|do not|please|actually|wait|sorry|i mean|or rather)$/.test(prefix))
+      t = choices.some((c) => /^yes/i.test(c.label)) &&
+          !choices.some((c) => c.slotId) &&
+          !choices.some((c) => /^callback-/.test(c.tag ?? ""))
+        ? `yes ${resolved}`
+        : resolved;
+    else if (/\b(yes|yeah|yep|sure|book|move|cancel|get someone|confirm|perfect|great|okay|fine)\b/.test(prefix))
+      t = `${prefix} ${resolved}`;
+    else if (/^(thursday|wednesday|today|tomorrow|morning|afternoon)( morning| afternoon)?( at (?:ten|three|four|two|eleven))?$/.test(prefix))
+      t = choices.some((c) => /^yes/i.test(c.label)) &&
+          !choices.some((c) => c.slotId) &&
+          !choices.some((c) => /^callback-/.test(c.tag ?? ""))
+        ? `yes ${resolved}`
+        : resolved;
+    else return null;
   }
   /* D-32 full-value mismatch + relative/person components. */
   const context =
-    /\b(yes|yeah|yep|sure|book|booking|booked|move|moving|cancel|cancelling|keep|reserve|confirm|confirmed|decided|sorted|agreed|settled|arranged|good|fine|okay|ready|keen|eager|down|game|get someone|thursday|wednesday|today|tomorrow|morning|afternoon|friday|doctor|dentist|nurse)\b/.test(t);
+    /\b(yes|yeah|yep|sure|book|booking|booked|move|moving|cancel|cancelling|keep|reserve|confirm|confirmed|decided|sorted|agreed|settled|arranged|good|fine|okay|ready|keen|eager|down|game|get someone|call|calling|thursday|wednesday|today|tomorrow|morning|afternoon|friday|doctor|dentist|nurse)\b/.test(t);
   if (context) {
     const st = statedCombo(t);
     const handoffBeat = choices.some((c) => /^handoff-/.test(c.tag ?? ""));
@@ -207,7 +386,7 @@ if (valueBeat) {
        value. */
     if (/\balready (?:moved|shifted|cancelled|canceled|booked|rescheduled|changed|scrapped|dropped|postponed|deferred) (?:it|that|this)\b/.test(t) ||
         /\b(?:through|by|via|after|once|following) \w+ing (?:it|that|this) (?:today|tomorrow)(?: morning| afternoon)?(?: please)?$/.test(t)) {
-      st.day = undefined; st.part = undefined; st.clock = undefined;
+      st.day = undefined; st.part = undefined; st.clock = undefined; st.date = undefined;
     }
     /* the existing Friday appointment named as the cancel
        object at the move/cancel choice beat is this beat's
@@ -215,10 +394,11 @@ if (valueBeat) {
        Friday 11 a.m.). */
     if (st.day === "friday" && cancelOnOffer &&
         /\b(cancel|cancelling|scrap|scrapping|drop|bin|ditch)\b/.test(t) &&
-        (!st.part || st.part === "morning") && (!st.clock || st.clock === "11:00")) {
-      st.day = undefined; st.part = undefined; st.clock = undefined;
+        (!st.part || st.part === "morning") && (!st.clock || st.clock === "11:00") &&
+        (!st.date || st.date === 11)) {
+      st.day = undefined; st.part = undefined; st.clock = undefined; st.date = undefined;
     }
-    if ((st.day || st.part || st.clock) && !comboFits(st)) return null;
+    if ((st.day || st.part || st.clock || st.date) && !comboFits(st)) return null;
     /* a named person is a component no chip offers */
     if (/\b(doctor|dr|dentist|nurse|professor) (?!please\b|is\b|will\b|can\b|said\b|says\b|team\b|clinic\b|office\b|reception\b)[a-z]+\b/.test(t) ||
         /\bwith (?!thursday\b|wednesday\b|today\b|tomorrow\b|morning\b|afternoon\b|that\b|this\b|it\b|me\b|us\b|the\b|my\b|your\b|reception\b|clinic\b|moving\b|cancelling\b|booking\b|keeping\b)[a-z]+( please)?$/.test(t))
@@ -276,8 +456,12 @@ const smuggled = (tail: string): boolean => {
     /\b(?:pushing|pulling|push|pull|bringing|bring|moving|move|shifting|shift) (?:it |that |this )?(?:back|forward)\b/.test(x) ||
     /\b(?:after|before) (?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow|morning|afternoon|evening|lunch)\b/.test(x) ||
     /\b(doctor|dr|dentist|nurse|professor) (?!please\b|is\b|will\b|can\b|said\b|says\b|team\b|clinic\b)[a-z]+\b/.test(x) ||
-    (!callbackBeat &&
-      /\bat (eleven|twelve|one|three|four|five|six|seven|eight|9|11|12|1|3|4|5|6|7|8)\b/.test(x))
+    (!callbackBeat && (() => {
+      const hm = x.match(/\bat (eleven|twelve|one|three|four|five|six|seven|eight|9|11|12|1|3|4|5|6|7|8)\b/);
+      if (!hm) return false;
+      const hour = D32_HOUR[hm[1]] ?? hm[1];
+      return !combos.some((c) => c.clock?.split(":")[0] === hour);
+    })())
   );
 };
 /* D-31 instead-value final: a stated value marked
@@ -350,7 +534,7 @@ if (valueBeat) {
      usual/regular <any noun>), and the let-it-slide/pass
      withdrawal family, clarify at every beat. */
   const leak =
-    /\b(let (?:it|that|this|things) (?:slide|pass|ride|rest|drop)|leave (?:it|that|this) (?:slide|pass|ride|rest)|give (?:it|that|this) a (?:miss|pass|skip)|pass on (?:it|that|this|thursday|wednesday|friday|today|tomorrow)|any (?:time|day|slot|one) you (?:like|want|prefer|choose)|any (?:time|day|slot|one|of (?:them|those|these)) (?:is |are )?(?:fine|good|ok|okay|works)(?: for you| for me)?|any of (?:them|those|these) works(?: for you)?|(?:pick|choose|select) (?:whichever|whatever|any(?: one| time| day| slot)?)|whichever (?:one )?(?:you (?:like|want|prefer|choose)|works|suits)|whatever (?:works|suits)(?: for you)?|your (?:pick|shout)|either way(?: is)? (?:fine|good|ok|okay)|i am easy|not fussed|no strong preference|same \w+ as (?:the |my )?(?:last|usual|before|previous)|same as (?:the |my )?(?:last|usual|before|previous)(?: \w+)?|like (?:my |the )?last \w+|(?:the|my|our) (?:usual|regular|normal|standard|routine|customary) \w+|(?:usual|regular) (?:one|doctor|dentist|nurse|person|time|slot|day|appointment|visit)|my regular \w+|up to you|your choice|your decision|your call|dealers choice|dealer choice|surprise me|you pick|pick for me|you choose|choose for me|you decide|decide for me|whatever you (?:think|prefer|decide|like|want)|whichever you (?:prefer|like|want|choose)|whatever suits you|whatever is easiest(?: for you)?|leave it (?:to|with) you|i will leave it (?:to|with) you|any of (?:them|those|these)(?: is| are)? (?:fine|good|ok|okay)|either (?:one|of them|of those)(?: is)? (?:fine|good|ok|okay|suits me)|both (?:are )?(?:fine|good|ok|okay)|any (?:one )?is fine|i dont mind(?: which)?|no preference(?: at all)?|i trust your (?:judgement|judgment)|same (?:person|doctor|dentist|nurse|slot|time|day|appointment|setup|arrangement|one) as (?:last time|usual|before|last visit)|same as (?:usual|before|last time|last visit)|like last (?:time|visit)|as before|as usual|the usual arrangement|whoever i had before|same setup|pass (?:it|that|this|my slot|my place) to (?:the )?(?:next|another|someone|somebody|whoever)|give (?:it|my slot|my place) (?:to|away)|hand (?:my slot|my place|it) to (?:someone|somebody|another|the next)|let (?:my|another|someone|somebody|the next) \w+ (?:take|have) (?:it|my slot|my place)|someone else can (?:use|have|take) it|offer it to whoever|my \w+ can have it|my \w+ needs it more|let another \w+ have my (?:place|slot))\b/;
+    /\b(let (?:it|that|this|things) (?:slide|pass|ride|rest|drop)|leave (?:it|that|this) (?:slide|pass|ride|rest)|give (?:it|that|this)(?: one)? a (?:miss|pass|skip|rest|break)|pass on (?:it|that|this|thursday|wednesday|friday|today|tomorrow)|(?:pass|skip) (?:this|that) (?:time|one)|you know best|(?:any|anything|either|any one) will do|like before|just like before|as you wish|whatever you reckon|same again|any (?:time|day|slot|one) you (?:like|want|prefer|choose)|any (?:time|day|slot|one|of (?:them|those|these)) (?:is |are )?(?:fine|good|ok|okay|works)(?: for you| for me)?|any of (?:them|those|these) works(?: for you)?|(?:pick|choose|select) (?:whichever|whatever|any(?: one| time| day| slot)?)|whichever (?:one )?(?:you (?:like|want|prefer|choose)|works|suits)|whatever (?:works|suits)(?: for you)?|your (?:pick|shout)|either way(?: is)? (?:fine|good|ok|okay)|i am easy|not fussed|no strong preference|same \w+ as (?:the |my )?(?:last|usual|before|previous)|same as (?:the |my )?(?:last|usual|before|previous)(?: \w+)?|like (?:my |the )?last \w+|(?:the|my|our) (?:usual|regular|normal|standard|routine|customary) \w+|(?:usual|regular) (?:one|doctor|dentist|nurse|person|time|slot|day|appointment|visit)|my regular \w+|up to you|your choice|your decision|your call|dealers choice|dealer choice|surprise me|you pick|pick for me|you choose|choose for me|you decide|decide for me|whatever you (?:think|prefer|decide|like|want)|whichever you (?:prefer|like|want|choose)|whatever suits you|whatever is easiest(?: for you)?|leave it (?:to|with) you|i will leave it (?:to|with) you|any of (?:them|those|these)(?: is| are)? (?:fine|good|ok|okay)|either (?:one|of them|of those)(?: is)? (?:fine|good|ok|okay|suits me)|both (?:are )?(?:fine|good|ok|okay)|any (?:one )?is fine|i dont mind(?: which)?|no preference(?: at all)?|i trust your (?:judgement|judgment)|same (?:person|doctor|dentist|nurse|slot|time|day|appointment|setup|arrangement|one) as (?:last time|usual|before|last visit)|same as (?:usual|before|last time|last visit)|like last (?:time|visit)|as before|as usual|the usual arrangement|whoever i had before|same setup|pass (?:it|that|this|my slot|my place) to (?:the )?(?:next|another|someone|somebody|whoever)|give (?:it|my slot|my place) (?:to|away)|hand (?:my slot|my place|it) to (?:someone|somebody|another|the next)|let (?:my|another|someone|somebody|the next) \w+ (?:take|have) (?:it|my slot|my place)|someone else can (?:use|have|take) it|offer it to whoever|my \w+ can have it|my \w+ needs it more|let another \w+ have my (?:place|slot))\b/;
   const lm = t.match(leak);
   if (lm && lm.index !== undefined) {
     const after = t.slice(lm.index + lm[0].length);
@@ -376,7 +560,7 @@ if (valueBeat) {
   }
 }
 const SOFT_HEAD =
-  "all set|up for|in for|on board|signed up|signed off|wrapped up|slotted in|inked in|pencilled in|penciled in|in the diary|put in the diary|dealt with|seen to|count me in|sign me up|lock it in|done deal|green light|thumbs up|put me down|book me in|ready|willing|prepared|keen|glad|pleased|content|happy|delighted|thrilled|eager|satisfied|comfortable|chuffed|overjoyed|fine|okay|ok|perfect|great|sure|certain|confident|set|good|cool|amazing|sweet|neat|ideal|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|splendid|superb|terrific|fabulous|marvellous|marvelous|delightful|pleasant|cracking|ace|magic|alright|sealed|closed|logged|recorded|filed|processed|down|game|open";
+  "all set|i am in|im in|we are in|all in|lock in|pencil me in|up for|in for|on board|signed up|signed off|wrapped up|slotted in|inked in|pencilled in|penciled in|in the diary|put in the diary|dealt with|seen to|count me in|sign me up|lock it in|done deal|green light|thumbs up|put me down|book me in|ready|willing|prepared|keen|glad|pleased|content|happy|delighted|thrilled|eager|satisfied|comfortable|chuffed|overjoyed|fine|okay|ok|perfect|great|sure|certain|confident|set|good|cool|amazing|sweet|neat|ideal|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|splendid|superb|terrific|fabulous|marvellous|marvelous|delightful|pleasant|cracking|ace|magic|alright|sealed|closed|logged|recorded|filed|processed|down|game|open";
 const headRe = new RegExp(
   `\\b(confirmed|booked|sorted(?: out)?|agreed|settled|included|listed|approved|decided|resolved|concluded|determined|finalised|finalized|organised|organized|planned|handled|completed|fixed|arranged|scheduled|reserved|saved|secured|locked|pinned|noted|marked|added|registered|enrolled|accepted|taken care of|done|finished|${SOFT_HEAD})\\b`,
   "g",
@@ -463,7 +647,7 @@ for (let hm = valueBeat ? headRe.exec(t) : null; hm; hm = headRe.exec(t)) {
      understand ("to book it at the hospital", "booking
      it in a hurry" clarifies rather than guesses). */
   const cleanAffirmTail = new RegExp(
-    `^(?:already )?(?:to |through |by |via |after |once |following |before |with |on |in favour of |in favor of )?(?:\\w+ly )?(?:cancelling|canceling|cancelled|canceled|cancellation|scrapping|scrapped|binning|binned|ditching|ditched|dropping|dropped|calling off|called off|get rid of|getting rid of|moving|moved|shifting|shifted|rescheduling|rescheduled|postponing|postponed|deferring|deferred|delaying|delayed|swapping|swapped|adjusting|adjusted|rearranging|rearranged|pushing|pushed|pulling|pulled|changing|changed|booking|booked|keeping|kept|confirming|reserving|cancel|scrap|bin|ditch|drop|move|shift|reschedule|postpone|change|swap|adjust|rearrange|defer|delay|book|keep|reserve|confirm|a move|a change|a cancellation)(?: it| that| this| everything| things| that one| this one| the one| the appointment| my appointment| your appointment| the slot| the booking| the visit| the friday appointment| my friday appointment| that appointment| this appointment)?(?: up| out| down| in| on| back| away| off| over| forward)?(?: (?:for|on|at|to) (?:${VALUE}|friday(?: morning| afternoon)?)| (?:${VALUE})| (?:at|with|over|by|through|via|in|on) ${PLACE}| for (?:me|us)| (?:in|into|on|to) (?:my|the|your) (?:diary|calendar|book|schedule|list|agenda)| as is| yesterday| next week)?$`,
+    `^(?:days |stuff |thing )?(?:already )?(?:to |through |by |via |after |once |following |before |with |on |in favour of |in favor of )?(?:\\w+ly )?(?:cancelling|canceling|cancelled|canceled|cancellation|scrapping|scrapped|binning|binned|ditching|ditched|dropping|dropped|calling off|called off|get rid of|getting rid of|moving|moved|shifting|shifted|rescheduling|rescheduled|postponing|postponed|deferring|deferred|delaying|delayed|swapping|swapped|adjusting|adjusted|rearranging|rearranged|pushing|pushed|pulling|pulled|changing|changed|booking|booked|keeping|kept|confirming|reserving|cancel|scrap|bin|ditch|drop|move|shift|reschedule|postpone|change|swap|adjust|rearrange|defer|delay|book|keep|reserve|confirm|a move|a change|a cancellation)(?: it| that| this| everything| things| that one| this one| the one| the appointment| my appointment| your appointment| the slot| the booking| the visit| the friday appointment| my friday appointment| that appointment| this appointment)?(?: up| out| down| in| on| back| away| off| over| forward)?(?: (?:for|on|at|to) (?:${VALUE}|friday(?: morning| afternoon)?)| (?:${VALUE})| (?:at|with|over|by|through|via|in|on) ${PLACE}| for (?:me|us)| (?:in|into|on|to) (?:my|the|your) (?:diary|calendar|book|schedule|list|agenda)| as is| yesterday| next week)?$`,
   ).test(tail);
   if (
     classes === 1 &&

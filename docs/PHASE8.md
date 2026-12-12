@@ -1958,3 +1958,130 @@ limit; production unchanged (HTTPS GET, md5
 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
 required before any production merge. Full builder report:
 `docs/QA-REPORT-PHASE8-D32-FIXROUND.md`.
+
+## 34. D-33 fix round (Dec 12, 2026)
+
+Independent D-32 re-QA (`docs/QA-REPORT-PHASE8-D32-INDEPENDENT.md`,
+NO-SHIP) found D-32 fixed but D-33: HIGH outside-combo stated
+values committing ("book it for two of us", "book it for a
+checkup" / "cancel the friday checkup", "book it next/a week/
+thursday week", digit clock "10 45"/"10 15"/"2 45"/neg "3 45",
+"ten to eleven"); HIGH "i am in / all in" willingness heads
+committing the wrong action; HIGH withdrawal finals "pass this
+time" / "give this one a miss" at every beat; HIGH/MEDIUM
+choice/best/pick preference finals at negotiation +
+cancel-confirm; MEDIUM deference "you know best" / "any will
+do" / "like before"; LOW matching-value over-clarification
+(half past ten, the 17th, ideally + offered value, cancel
+Friday at eleven, lock in, perfect see you). Voice-confirmed
+at Maya confirm, Sam cancel-confirm and the callback scene.
+User approval on record Dec 11 ~1:08 p.m. EST ("Go ahead —
+fix it, and all later rounds too") covers fix/test/push/QA
+rounds; production untouched, Preview only. No Vercel calls
+this round — the upload API is rate-limited (429
+`api-upload-free`); Preview deploy is pending the limit and
+will be re-run by the parent. Production was checked by
+plain HTTPS GET only.
+
+**Root cause.** The D-32 full-value comparison modelled day +
+part + word-clock + person + relative direction, but party
+size ("two" read as the 2 p.m. clock), named service
+(checkup is a benign chip word from the new-patient scenario),
+week-offset day forms, calendar date, and digit-pair /
+minutes-past/to clock notations were not components of the
+check. The bare "in" willingness heads were not tail-guard
+heads. The moved-on grammar had give-it-a-miss but not
+pass-this-time / give-this-one-a-miss. Preference finals were
+only rather/preferably/preference frames, and reached
+negotiation/cancel-confirm only by accident of the
+smuggled-day rule — choice/best/pick/ideally frames had no
+value-aware final guard. Deference enumerated forms instead
+of the know-best / will-do / like-before classes. Matching
+values in other notations (half past ten, the 17th) were not
+canonicalised, and "past ten" matched the except-final
+pattern in `matcher-correction.tsx`.
+
+**Fix by structural class, not phrase list.** (1) Outside-
+combo components join the full-value comparison in
+`app/matcher-tail.tsx`: party size in any number/pronoun form
+(for two/four of us/them, both/all of us, party of three,
+for six people, for me and my wife), named service (checkup/
+check up, blood/eye/hearing test, vaccination, physio,
+x ray, ultrasound, consultation — exempt only where a chip
+on offer names that service, so the new-patient check-up
+slot still picks), week-offset day (next/following <day>,
+<day> week, a week <day>, week on <day>, <day> after next,
+in a week; action-timing tail "sorted through moving it
+next week" preserved), calendar date (17th = offered
+Thursday, 16th Wednesday, 11th existing Friday/today, 12th
+tomorrow; any other date clarifies), and clock in every
+notation (digit pair 10 45, minutes past/to — ten to eleven
+= 10:50, twenty past ten, hour + minute words) parsed and
+compared against the offered combo. Matching notation/date
+canonicalises to the offered value and commits (half past
+ten, thirty to eleven, 10 30, the 17th/seventeenth/
+December 17); a marker + clear final supersedes every
+outside-combo component. (2) I-am-in / im-in / we-are-in /
+all-in (plus lock-in / pencil-me-in) are tail-guard heads:
+wrong-action tails clarify at confirm/cancel/move, bare
+"i am in" / "all in" and right-action tails commit.
+(3) Pass/skip this/that time/one and give-it/that/this
+(one) a miss/pass/skip/rest/break withdrawal finals clarify
+at every beat; marker + clear final supersedes, excepting a
+distinct alternative resolves. (4) Preference finals in
+every frame — rather, preferably, ideally, if possible,
+by/for choice, first choice, my pick, suits/works best,
+given the choice, if I had my way, would choose/pick, in/for
+preference — are value-aware at every beat: a value matching
+a chip resolves to it (distinct alternative) or affirms the
+offered value (ideally Thursday morning at a Thursday-
+morning confirm), a non-offered value clarifies whatever
+affirmed before it, and at cancel-confirm a preference final
+never affirms the cancel (naming Friday prefers the existing
+appointment). (5) Deference generalised: you know best,
+any/anything/either/any-one will do, like/just-like before,
+as you wish, whatever you reckon, same again clarify at
+every beat. (6) LOW matching clears: lock in / pencil me in
+for / perfect see you + offered value, book/move/cancel it
+and send a text/email, cancel Friday at eleven (combo-hour
+exemption in the smuggled-clock rule), happy-days/stuff +
+right-action tail, leave-it-be + marker + clear final, and
+final-segment correction naming the offered value at a
+yes-confirm beat ("book it Thursday afternoon, sorry
+Thursday morning"). A minutes-past clock is no longer an
+except-final segment, and a date ordinal is not a container
+noun ("move it on the 17th").
+
+Builder probe `scripts/verify-phase8-d33-fixround.mjs`
+1012/1012 (all D-33 QA examples at confirmAM/PM, cancel,
+move, neg, slot, handoff, several hundred fresh unseen
+party/service/week-offset/digit-clock/in-head/withdrawal/
+preference/deference rotations, matcher 982, zero rejected/
+wrong-action commits, zero leaks, clear 109/109, E2E Maya
+ten D-33 confirm phrases store/advance nothing and clear
+half-past-ten/ideally completes, Sam i-am-in-to-book /
+pass-this-time / friday-by-choice / friday-checkup /
+you-know-best cancel nothing and clear cancel-Friday-at-
+eleven cancels, callback-scene pass-this-time / you-know-
+best / give-this-one-a-miss / any-will-do / like-before stay
+Scheduled and clear resolves, negotiation clear stores the
+callback, 390 px zero overflow, zero console errors). The
+independent D-32 probe re-run on the same build: 1107/1108,
+matcher 1073, zero rejected commits, zero leaks, clear
+102/102 — the sole fail is that probe's Sam E2E advanced
+detection (body still contains the chip reply text "Yes,
+cancel it" while the ticket shows Cancelled). Regression on
+the same build: D-32 1411/1411, D-31 2265/2265, D-30
+2956/2956, D-29 2154/2154, D-28 885/885, D-27 773/773,
+D-26 678/679, D-25 569/570 — the sole D-26/D-25 failure is
+the documented superseded case ("book Thursday afternoon
+please" at a Thursday-morning confirm clarifies, the D-32
+rule itself). Lint 0 errors (7 pre-existing warnings),
+build clean. File sizes: matcher-lexicon.tsx 84,913 B,
+demo.tsx 83,084 B, matcher-correction.tsx 74,019 B,
+matcher.tsx 71,138 B, matcher-tail.tsx 45,050 B — all under
+the 92,160 B cap with headroom. Preview deploy pending the
+Vercel upload rate limit; production unchanged (HTTPS GET,
+md5 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
+required before any production merge. Full builder report:
+`docs/QA-REPORT-PHASE8-D33-FIXROUND.md`.

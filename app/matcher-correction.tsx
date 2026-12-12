@@ -249,10 +249,21 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
   {
     /* D-19: doubt + marker + clear final -> final segment. */
     const sup = t.match(/^(.*?)\b(?:actually|wait|sorry|i mean|or rather|no wait) (.+)$/);
-    if (sup && (D19_DOUBT_RE.test(sup[1]) || /\b(up to you|your choice|you pick|pick for me|you choose|choose for me|dealers choice|surprise me|same as usual|same person|like last time|like last visit|as before|any of them|no preference|dead to me|dead duck|let that one go|passed me by|to move it|to cancel it|to book it|for friday|let it slide|let it pass|let it go|friday rather|rather friday|any time you like|pick whichever|same time as|same as my last|usual one|regular doctor|usual doctor|keep it for now|for my \w+|for his \w+|for her \w+|thursday afternoon|down to move|game to move|down to book|friday instead|instead)\b/.test(sup[1]) || hasAntonymWithdrawal(sup[1]) || new RegExp(`\\b${DONE_FINAL_SRC}\\b`).test(sup[1])) && !D19_DOUBT_RE.test(sup[2]) && !hasAntonymWithdrawal(sup[2]) &&
+    if (sup && (asIs(sup[1].trim()) || withdrawal(sup[1].trim()) || D19_DOUBT_RE.test(sup[1]) || /\b(up to you|your choice|you pick|pick for me|you choose|choose for me|dealers choice|surprise me|same as usual|same person|like last time|like last visit|as before|any of them|no preference|dead to me|dead duck|let that one go|passed me by|to move it|to cancel it|to book it|for friday|let it slide|let it pass|let it go|friday rather|rather friday|any time you like|pick whichever|same time as|same as my last|usual one|regular doctor|usual doctor|keep it for now|for my \w+|for his \w+|for her \w+|thursday afternoon|down to move|game to move|down to book|friday instead|instead)\b/.test(sup[1]) || hasAntonymWithdrawal(sup[1]) || new RegExp(`\\b${DONE_FINAL_SRC}\\b`).test(sup[1])) && !D19_DOUBT_RE.test(sup[2]) && !hasAntonymWithdrawal(sup[2]) &&
         !/\b(do not|dont|never|not|no)\b/.test(sup[2]) &&
         (/\b(yes|yeah|yep|book|move|cancel|thursday|wednesday|morning|afternoon|today|tomorrow|ten|three|four|two|1042|1043|maya|jordan|sam|someone|person|callback|sooner|earliest|soonest|count me in|sign me up|agreed|seal the deal|copy that)\b/.test(sup[2]) || AFFIRM_RE.test(sup[2]) || AFFIRM_RE.test(stripIntensifiers(sup[2]))))
-      t = sup[2];
+      /* D-33: a bare value final at a yes-confirm beat affirms
+         the offered value ("book it Thursday afternoon, sorry
+         Thursday morning" -> yes Thursday morning); at a slot
+         beat the bare value picks its chip as before. The tail
+         guard still clarifies a final naming a different part
+         than the offered slot. */
+      t = choices.some((c) => /^yes/i.test(c.label)) &&
+          !choices.some((c) => c.slotId) &&
+          /^(?:thursday|wednesday|today|tomorrow)(?: morning| afternoon)?( please)?$|^(?:morning|afternoon)( please)?$/.test(sup[2].trim()) &&
+          /\b(book|move|cancel|thursday|wednesday|morning|afternoon|today|tomorrow)\b/.test(sup[1])
+        ? `yes ${sup[2].trim()}`
+        : sup[2];
     /* D-29 wrong-action final, by class: two distinct action
        imperatives with no correction marker between them
        ("yes cancel it, move it" / "yes book it, get someone")
@@ -430,12 +441,19 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
          ("stick that one in a drawer"); in-my-diary/on-the-list
          reserve readings stay clear (booking nouns excluded),
          as does put/set aside for me. */
-      [new RegExp(`^(.*?)\\b(?:put|stick|shove|tuck|stash|file|pack|hide|bury|shelve|store|chuck|throw|toss|dump|drop|slide|push|move|set|lay|leave) (${EXCEPT_NP}) (?:in|into|on|under) (?:a|an|the|my|your|our) (?:\\w+ )?(?!${BOOK_NOUN}\\b)\\w+${QUAL_TAIL}$`), false, true],
+      [new RegExp(`^(.*?)\\b(?:put|stick|shove|tuck|stash|file|pack|hide|bury|shelve|store|chuck|throw|toss|dump|drop|slide|push|move|set|lay|leave) (${EXCEPT_NP}) (?:in|into|on|under) (?:a|an|the|my|your|our) (?:\\w+ )?(?!${BOOK_NOUN}\\b)(?!\\d)\\w+${QUAL_TAIL}$`), false, true],
       [new RegExp(`^(.*?)\\b(?:is |are |was |were )?(?:${REMOVAL_FRAME}|gone(?: (?:for good|for ever|forever|completely|entirely|totally|altogether|now|already|for sure|for certain))?|over and done with|(?:well and truly|well|truly|really|properly|thoroughly|utterly|absolutely|definitely|finally) (?:done|finished|gone|over|through)|(?:done|finished|gone) (?:for good|for ever|forever|once and for all|good and proper)|already (?:over|through|past|done|finished|gone)|(?:over|through|past|done|finished|gone) already|(?:done|finished|gone) (?:completely|entirely|totally|fully|altogether)|(?:completely|entirely|totally|fully|altogether) (?:done|finished|gone)|done (?:with|for)|finished (?:with|for)(?: good)?|over with|${CLEAR_PART} ${REJECT_TAIL}|(?:well and truly|well|truly|really|properly|thoroughly|utterly) (?:done|finished|gone|over|through)|(?:done|finished|gone) (?:for good|for ever|forever|once and for all)|(?:put|set) aside|in the (?:bin|trash|rubbish)|down the drain|dead and buried|apart|scratched|parked|ditched|nixed|benched|dumped|axed|jettisoned|torpedoed|kiboshed|quashed|spiked|blackballed|redlined|voided|annulled|rescinded|revoked|withdrawn|retracted|unscheduled|unbooked|tabled|mothballed|scuttled|trashed|junked|discarded|struck through|crossed through|rubbed out|whited out)${QUAL_TAIL}$`), false, false],
     ];
     for (const [re, besidesClass, stripDistinct] of exceptFinals) {
       const m = t.match(re);
       if (!m) continue;
+      /* D-33: a minutes-past clock ("half past ten", "twenty
+         past ten") is a stated clock time, not an except/past
+         segment rejecting the hour — the tail guard compares
+         it against the offered combo. */
+      if (/\b(?:five|ten|fifteen|twenty five|twenty|thirty five|thirty|forty five|forty|fifty five|fifty|quarter|half) past (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)( please| thanks| thank you)?$/.test(t) &&
+          /\bpast (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)( please| thanks| thank you)?$/.test(t.slice(m[1].length).trim()))
+        continue;
       const prefix = m[1].trim();
       const seg = (m[2] ?? m[3] ?? "").trim();
       /* D-29: a participle tail affirms only when it names
