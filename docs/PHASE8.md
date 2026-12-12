@@ -970,3 +970,72 @@ affirmations and down-idioms, corrections/alternatives, E2E
 store/advance nothing, 390 px zero overflow, zero console
 errors); D-20 probe 1193/1193 and D-19 probe 572/572 on the same
 build. Independent re-QA required before any production merge.
+
+## 23. D-22 fix round (Dec 11, 2026)
+
+Independent D-21 re-QA (`docs/QA-REPORT-PHASE8-D21-INDEPENDENT.md`,
+CONDITIONAL SHIP, 487+118 cases) found D-21 fixed but D-22: a HIGH
+as-is keep / but-not except / away-destructive final committing the
+rejected value ("yes, as is please" cancelled Sam's Friday
+appointment and "yes book it, but not Thursday" booked Thursday,
+both voice-confirmed end-to-end; 20/221 fresh, 69/118
+characterisation variants), MEDIUM provisional leaks ("we will
+see / so far / if you can" finals), and LOW over-clarification
+(4%). User approval on record Dec 11 ~1:08 p.m. EST ("Go ahead —
+fix it, and all later rounds too") covers fix/test/deploy
+Preview/push/QA rounds; production untouched, Preview only.
+
+**Fix by class, not phrase list.** (1) As-is keep-final: the
+stative as-<participle> form (as is / as booked / as scheduled /
+as planned / as arranged / as agreed / as set / as fixed / as
+confirmed…), same-as-<participle>, and nothing-<comparative>
+(nothing different/new/changed) reject where cancel/move is on
+offer — the D-21 same-X guard keyed on an appointment noun and
+this form carries none; at callback-confirm "as is" still
+confirms the same time. (2) But-not/exception except class:
+but-not is value-aware ("yes book it, but not Thursday" rejects
+the offered value and clarifies; "Thursday morning but not
+afternoon" negates a distinct alternative and stays clear), plus
+the exception-of / anything-all-everything-but / save-saving-for /
+aside+value / other-days hedge class ("no/without exception"
+stays emphatic-clear). (3) Away/aside-particle destructive class:
+throw/toss/chuck/dump/fling/hurl + object + away, do-away-with,
+away-with, and set/put/lay/brush/cast + it/that/this/booking +
+aside delete what was affirmed (set/put a stated slot aside for
+me stays a reserve). (4) Mild-evaluation class: so-so and
+just/only + okay-class are lukewarm, not affirmations. (5)
+Done/farewell-completion final segment decided deliberately: a
+done segment after an affirmation/value ("I have to go / that is
+all / nothing else / all done / wrap it up / end of story")
+clarifies; clear uses preserved — lone and marker-final
+"wrap it up / end of story", a done prefix superseded by a final
+value, thank-you beats. A marker + clear final segment supersedes
+all of these ("as is, actually cancel it", "so so, actually yes
+book it", "but not Thursday, actually yes book it").
+
+**MEDIUM leaks.** Provisional finals (we will/shall see, lets
+see, see how it goes, so far, up to now / thus far) clarify
+anywhere; final-position if/when-you-can and if-you-have-it after
+a bare affirmation ("yes book it if you can") pend the commitment
+and clarify, while the polite value-attached forms stay clear
+("Thursday morning if you can", "earlier if you have it", "if you
+can book Thursday morning").
+
+**Over-clarification.** Pin/tie/lock/nail + slot-object + down
+now affirms at the confirm beat as it already did at the slot
+beat ("pin Thursday morning down", intensifier variants included);
+"sign it right off" approves (the right-off head protection no
+longer eats the sign-off idiom; needing sign-off still pends
+approval); "earlier if you have it" picks the sooner slot (the
+polite form is no longer read as a question final).
+
+Builder probe `scripts/verify-phase8-d22-fixround.mjs` 1112/1112
+(all D-22 QA examples, 526 fresh doubt/withdrawal/keep finals
+across all beats with zero rejected-value commits, 119 fresh
+leaks all clarify, clear speech 208/208 committed incl.
+slot-down/sign-right-off/value-attached polite forms,
+corrections/alternatives, E2E "yes book it, but not Thursday" and
+Sam "yes, as is please" store/advance/cancel nothing, 390 px zero
+overflow, zero console errors); D-21 probe 763/763 and D-20 probe
+1193/1193 on the same build. Independent re-QA required before
+any production merge.
