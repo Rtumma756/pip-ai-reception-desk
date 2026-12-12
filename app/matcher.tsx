@@ -998,11 +998,95 @@ function residueTokens(spoken: string, choices: Choice[]): string[] {
     );
 }
 
+
+/* Default-clarify flip (user decision Dec 12, 2026: "Flip to
+   default-clarify, freeze, move on"). The matcher commits
+   ONLY on clear affirmation carrying the matching value for
+   that beat. Burden inverted: instead of enumerating bad
+   phrasings built from benign tokens, a value-beat commit
+   must (a) carry a clear signal — affirmation head, action
+   imperative, stated matching value, willingness idiom,
+   handoff person, sooner pick — and (b) explain every
+   dangerous-class token inside a recognised clear frame.
+   Dangerous tokens are benign vocabulary that is only safe
+   inside a specific frame (authority address, preference
+   frame, relative-time phrase, same/next/first/last/end,
+   regular/usual, possible/suitable, problem/worries, check,
+   person/someone, moment/month/year/week, jam/wheel/ball/
+   heart/vote/yours, decide/choose/pick, …): the guards
+   above already null the bad frames and rewrite the clear
+   ones, so any dangerous token still unexplained here is
+   an unknown frame and clarifies — never guess. All
+   D-1–D-39 guards stay; this gate only narrows commits. */
+const DANGEROUS_TOKENS = new Set(
+  ("true other another different jam wheel ball yours heart vote votes hands live long myself yourself sit sits says lean leaning toward towards hours moment instant second seconds minute minutes month months year years week weeks early late regular routine usual customary habitual existing current upcoming whole real free open available possible suitable convenient suit suits fits problem problems worries wait dental medical name reference digit digits number case patient patients new same next oclock something anything everything else check checkup person human someone anyone somebody anybody line end last first follow own boss chief captain manager king queen leader director supervisor governor president principal commander general colonel sergeant officer master lord lady dealer judge honcho decides decide decided chose choose choosing pick picking picked opt opts energy vibes vibe mood squad world only team").split(" "),
+);
+function defaultClarifyGate(text: string, choices: Choice[], original: string = text): boolean {
+  const valueBeat = choices.some(
+    (c) => /^yes/i.test(c.label) || c.slotId || /^(callback|handoff)-/.test(c.tag ?? ""),
+  );
+  if (!valueBeat) return true;
+  const clearSignal =
+    /\b(yes|yeah|yep|yup|sure|certain|perfect|great|lovely|brilliant|fantastic|awesome|wonderful|excellent|superb|splendid|terrific|fabulous|marvellous|marvelous|delightful|pleasant|ideal|neat|sweet|cool|amazing|tremendous|magic|ace|cracking|grand|fine|okay|ok|good|nice|best|correct|exactly|precisely|naturally|absolutely|definitely|certainly|agreed|deal|done|sorted|settled|decided|confirmed|booked|handled|planned|arranged|scheduled|reserved|approved|resolved|completed|finished|ready|willing|keen|eager|happy|glad|pleased|delighted|thrilled|content|satisfied|comfortable|book|booking|move|moving|cancel|cancelling|canceling|get someone|keep going|thursday|wednesday|friday|today|tomorrow|morning|afternoon|ten thirty|nine fifteen|half ten|half past ten|count (?:me|us) in|sign (?:me|us) up|lock (?:me|us|it) in|pencil (?:me|us) in|slot (?:me|us) in|put (?:me|us) down|i am in|all in|on board|green light|thumbs up|human|person|someone|callback|sooner|earliest|soonest|first available|next available|cheers|righto|roger|copy that|sounds good|sounds great|sounds perfect|fair enough|good job|do it|happy days|good stuff|sure thing|of course|by all means|go for it|lets do it|make it so|seal it|spot on|bang on|top notch|first class|all set|set|wrapped up|wrap it up|signed up|slotted in|inked in|pencilled in|penciled in|in the diary|works|earlier|connect me|transfer me|put me through|confident|included|listed|picked|finalised|finalized|organised|organized|taken care of|take that one|take it|confirm|free up|ten|three|four|two|eleven|nine|twelve|proceed|go ahead|carry on|continue|accept|approve|agree|seal|lock|pin|note|mark|add|register|enrol|enroll|reserve|save|secure|grab|claim|snag|tee|chalk|pop|squeeze|pencil|slot|count|sign|fit me in|book me in|concluded|determined|pinned|noted|marked|added|registered|enrolled|accepted|locked|saved|secured|sealed|that is the one|cancellation is right|right|put it aside|put that one|in my diary|diary|bag it|tie it down|run with it|end of story|keep that one|something sooner|would like|i would like)\b/.test(text);
+  if (!clearSignal) return false;
+  /* Benign-token idiom frames with no clear affirmation
+     meaning clarify however they are carried. */
+  const afterMarker = original.replace(/^.*\b(?:actually|wait|sorry|i mean|or rather|no wait)\b/, "");
+  if (/\b(six of one|yeah right|fat chance|in your dreams|dream on|as if|go figure|beats me|when pigs fly|over my dead body|flip a coin|toss a coin|ask my (?:mum|dad|wife|husband|mother|father)|check with|run it by|pending approval|in theory|on paper|more or less|sort of|kind of|blah blah|yada yada|hopefully|fingers crossed|touch wood|without \w+ing|instead of (?:thursday|wednesday|friday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon))?$|(?:before|after) (?:thursday|wednesday|friday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon))?$)/.test(afterMarker))
+    return false;
+  if (/(?<!to )\bkeep (?:the )?(?:appointment|it|this)\b/.test(afterMarker) && !/\bkeep that one\b/.test(afterMarker))
+    return false;
+  /* Recognised clear frames explain their dangerous tokens.
+     Anything left over is an unknown frame: clarify. */
+  const explainClearFrames = (text: string): string => text
+    /* marker supersede: final segment already judged clear */
+    .replace(/^.*\b(?:actually|wait|sorry|i mean|or rather|no wait)\b/, (m) =>
+      /\b(yes|book|move|cancel|thursday|wednesday|today|tomorrow|get someone)\b/.test(text.slice(m.length)) ? " " : m)
+    /* negated / excepted / source spans are explained */
+    .replace(/\b(?:not|no|never|rather than|instead of|besides|without|except) (?:on |for |in |at )?(?:the )?(?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow|morning|afternoon|evening|tonight|yesterday|this (?:morning|afternoon|evening|week|weekend)|end of (?:the )?day|first thing|ten thirty|nine fifteen|ten|three|four|two|eleven|(?:other|another|different) (?:slot|time|day|appointment|one|option))(?: (?:morning|afternoon|evening))?\b/g, " ")
+    /* relative-time phrases that survived the tail guard
+       match the offered value or report a completed action */
+    .replace(/\b(?:this (?:morning|afternoon|evening|week|weekend)|tonight|yesterday|end of (?:the )?(?:day|business|workday)|close of business|first thing|in (?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty|fifty|sixty|\d+) (?:minutes?|hours?|seconds?)|within (?:ten|five|thirty|\d+) minutes?|(?:early|late|mid) (?:morning|afternoon|evening)|right this (?:second|moment)|this (?:second|moment)|already (?:moved|cancelled|canceled|booked|shifted|scrapped|rescheduled|changed)(?: it| that| this)?(?: (?:today|tomorrow|yesterday|tonight))?(?: (?:morning|afternoon|evening))?)\b/g, " ")
+    /* preference frames that survived match the offered value */
+    .replace(/\b(?:my heart says|heart says|my vote goes to|vote goes to|my vote is|vote is|i vote for|i vote|leaning|i lean toward|i lean towards|lean toward|lean towards|my favourite is|my favorite is|my money is on|money is on|my heart is set on|heart is set on|heart set on|my mind is set on|mind is set on|mind set on|go team|team|long live|nothing but|only|all day every day|all day|whole day|full day|entire day|all the way baby|all the way|every single time|every time|hands down|gets my vote|has my vote|is my day|is my jam|is my vibe|is my thing|is king|is queen|or bust|takes it|takes the day|carries the day|is my leaning|is my preference|is my favourite|is my favorite|is my first choice|is my choice|is my pick|through and through|through thick and thin|any day|is the one|for the win|gets my backing|has my backing|is the winner|all the time|day in day out|noon and night|forever|for life|happy days|good stuff|first class|top notch|first available|next available|first choice|my pick|my choice)\b/g, " ")
+    .replace(/\b(?:naturally|exactly|precisely|willing|content|satisfied|comfortable|deal|settled|decided|handled|planned|arranged|scheduled|reserved|confirmed|booked|sorted|agreed|fair enough|good job|cheers|pencil me in|pencil us in)\b/g, " ")
+    .replace(/\b(?:thursday|wednesday|friday|monday|tuesday|saturday|sunday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon|evening))?(?: at (?:ten thirty|nine fifteen|ten|three|four|two|eleven))? (?:vibes only|vibes|vibe|energy|mood|squad|world|everything|only)\b|\b(?:only|team|nothing but) (?:thursday|wednesday|friday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon))?\b/g, " ")
+    /* authority address inside clear speech */
+    .replace(/\b(?:boss|chief|captain|manager|king|queen|leader|director|supervisor|governor|president|principal|commander|general|colonel|sergeant|officer|master|lord|lady|dealer|judge|head honcho|big cheese)\b(?= (?:yes|yeah|yep|sure|please|book|move|cancel|get|thursday|wednesday|today|tomorrow|morning|afternoon)\b)|(?<=\b(?:yes|yeah|yep|sure|please) )(?:boss|chief|captain|manager|king|queen|leader|director|supervisor|governor|president|principal|commander|general|colonel|sergeant|officer|master|lord|lady|dealer|judge|head honcho|big cheese)\b/g, " ")
+    /* handoff person frame */
+    .replace(/\b(?:get someone|a human|a person|someone on the line|speak to a person|talk to a person|human please|person please|someone please)\b/g, " ")
+    /* predicative / availability / suits frames on a value */
+    .replace(/\b(?:thursday|wednesday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon))? is (?:possible|suitable|convenient|free|open|available|fine|good|ok|okay|perfect|great|true)\b|\b(?:thats|that is|it is) true\b|\b(?:suits|fits) (?:me|us)\b|\b(?:morning|afternoon|thursday|wednesday|today|tomorrow) suits\b|\bi am (?:free|available|open)\b|\bno (?:problem|problems|worries)\b|\bfor real\b|\bfollow up\b|\bfor myself\b|\bmy own\b/g, " ")
+    /* existing/current/upcoming object or matching value */
+    .replace(/\b(?:existing|current|upcoming) (?:friday|thursday|wednesday|today|tomorrow|appointment|visit|booking|slot|morning|afternoon)\b/g, " ")
+    .replace(/\b(?:five|ten|fifteen|twenty five|twenty|thirty five|thirty|forty five|forty|fifty five|fifty|quarter|half) minutes (?:past|to) (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|\d{1,2}) hundred hours\b|\b(?:thursday|wednesday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon))? if possible\b|\b(?:through|by|via|after|once|following) \w+ing (?:it|that|this)(?: today| tomorrow| next week)?\b|\bthat one (?:picked|included|listed|finalised|finalized|organised|organized|chosen|selected)\b|\bfree up (?:thursday|wednesday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon))?\b/g, " ")
+    .replace(/\b(?:something sooner|something earlier|end of story|that is the one(?: for (?:me|us))?|put it aside(?: for (?:me|us))?|put that one in my diary|that one in my diary|bag it|tie it down|run with it|keep that one)\b/g, " ")
+    /* clock frames: oclock/am/pm/hours after an hour */
+    .replace(/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,4}) (?:oclock|o clock|am|pm)\b|\b\d{3,4} (?:hours|hrs|hr)\b/g, " ")
+    /* choose/pick a stated value oneself */
+    .replace(/\b(?:i|we) (?:would )?(?:pick|choose|prefer) (?:thursday|wednesday|today|tomorrow|morning|afternoon)\b|\bpick (?:thursday|wednesday|today|tomorrow|morning|afternoon)\b/g, " ")
+    /* willingness / action-synonym verb + object/value */
+    .replace(/\b(?:reserve|save|secure|fix|plan|organise|organize|grab|claim|elect|settle|finalise|finalize|lock|hold|stick|attend|arrive|show|turn|mark|note|ink|nail|snap|scoop|bag|nab|register|enrol|enroll|pencil|slot|tee|chalk|pop|squeeze|snag|diarise|diarize|sort|jot|shift|push|count|sign|put|add|write|book|move|cancel|change|reschedule|rebook|confirm|keep) (?:me|us|it|that|this|thursday|wednesday|friday|today|tomorrow|morning|afternoon|in|up|down|for|to)\b/g, " ");
+  const x = explainClearFrames(text);
+  if (x.split(" ").some((tok) => DANGEROUS_TOKENS.has(tok))) return false;
+  /* The correction rewrite can strip an unexplained final
+     segment (handoff tails); judge the original utterance
+     by the same explanations so a stripped unknown frame
+     still clarifies. Marker-superseded prefixes and
+     recognised clear frames are explained above. */
+  if (original !== text) {
+    const y = explainClearFrames(original);
+    if (y.split(" ").some((tok) => DANGEROUS_TOKENS.has(tok))) return false;
+  }
+  return true;
+}
+
 export function matchSpeechToChoice(spoken: string, choices: Choice[]): Choice | null {
   /* D-15: self-corrections resolve to the final value before any
      rule or residue check runs; an ambiguous correction clarifies. */
   const corrected = applySelfCorrection(normSpeech(spoken), choices);
   if (corrected === null) return null;
+  if (!defaultClarifyGate(corrected, choices, normSpeech(spoken))) return null;
   const match = matchSpeechInner(corrected, choices);
   if (!match) return null;
   return residueTokens(corrected, choices).length === 0 ? match : null;

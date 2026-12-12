@@ -109,8 +109,7 @@ for (const b of ["confirmAM", "confirmPM", "moveAM", "movePM", "slot"])
   N(b, [PREFIX[b] + "friday friday", PREFIX[b] + "monday monday"]);
 N("handoff", ["get someone friday friday", "get someone, monday monday"], "leak");
 N("neg", ["today at three, friday friday"]);
-N("confirmAM", ["thursday thursday"]);
-S("confirmAM", ["thursday morning thursday morning",
+S("confirmAM", ["thursday thursday", "thursday morning thursday morning",
   "yes book it, thursday thursday", "friday friday, actually yes book it"]);
 S("slot", ["thursday morning thursday morning", "morning morning",
   "not thursday morning, thursday afternoon instead"]);

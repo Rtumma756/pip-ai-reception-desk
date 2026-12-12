@@ -573,9 +573,16 @@ if (valueBeat) {
   if (!cancelConfirmBeat && choices.some((c) => /^yes/i.test(c.label)) &&
       !choices.some((c) => c.slotId) &&
       !choices.some((c) => /^callback-/.test(c.tag ?? "")) &&
-      /^(?:(?:thursday|wednesday|today|tomorrow) (?:morning|afternoon)(?: at (?:ten thirty|nine fifteen|two|three|four|ten|eleven))?|(?:thursday|wednesday|today|tomorrow) at (?:ten thirty|nine fifteen|two|three|four|ten|eleven)|(?:ten thirty|nine fifteen) (?:thursday|wednesday)|(?:morning|afternoon) (?:thursday|wednesday))( please)?$/.test(t) &&
+      /^(?:(?:what|how) about )?(?:(?:thursday|wednesday|today|tomorrow)(?: (?:morning|afternoon)(?: at (?:ten thirty|nine fifteen|two|three|four|ten|eleven))?| at (?:ten thirty|nine fifteen|two|three|four|ten|eleven))?|(?:ten thirty|nine fifteen|two|three|four|ten|eleven) (?:thursday|wednesday)(?: (?:morning|afternoon))?|(?:morning|afternoon) (?:thursday|wednesday))(?: works(?: for (?:me|us))?| suits (?:me|us))?( please)?$/.test(t) &&
       comboFits(statedCombo(t)))
     t = `yes ${t}`;
+  /* Default-clarify flip LOW: a bare soft/participle
+     affirmation head at a yes beat is clear affirmation
+     ("naturally", "willing", "settled", "handled", "fair
+     enough", "good job", "cheers", "pencil me in"). */
+  if (!cancelConfirmBeat && choices.some((c) => /^yes/i.test(c.label)) &&
+      /^(?:naturally|exactly|precisely|willing|content|satisfied|comfortable|deal|settled|decided|handled|planned|arranged|scheduled|reserved|confirmed|booked|sorted|agreed|fair enough|good job|cheers|pencil me in|pencil us in)( please)?$/.test(t))
+    t = "yes";
   if (combos.some((x) => x.clock === "11:00"))
     t = t.replace(/\bfriday at eleven (appointment|visit|booking|slot)\b/g, "friday $1");
   /* benign channel complement after the action ("book it and

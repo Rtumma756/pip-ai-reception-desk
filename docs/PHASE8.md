@@ -2778,3 +2778,99 @@ production unchanged (HTTPS GET, md5
 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
 required before any production merge. Full builder report:
 `docs/QA-REPORT-PHASE8-D39-FIXROUND.md`.
+
+## 41. Default-clarify flip (Dec 12, 2026)
+
+User decision Dec 12 ~9:41 a.m. EST, plain words: "Flip to
+default-clarify, freeze, move on." The matcher hardening
+loop D-13→D-39 kept finding a new benign-token idiom class
+each round; the ship bar flips. The matcher now commits
+ONLY on clear affirmation carrying the matching value for
+that beat (day/part/clock/action as offered). Everything
+else — hedged, conditional, negated, idiomatic, deference,
+chant/evaluative, stated-time mismatch, ambiguous, unknown
+frame — clarifies or no-matches. New exotic phrasings that
+clarify are a PASS, not a new defect round. User approval
+Dec 11 ~1:08 p.m. EST ("Go ahead — fix it, and all later
+rounds too") covers fix/test/push/QA; production untouched,
+Preview only, no Vercel calls (upload API rate-limited,
+429 `api-upload-free`; Preview pending the limit, parent
+re-runs). Production checked by plain HTTPS GET only.
+
+**Flip by burden inversion, not enumeration.** A final
+default-clarify gate (`defaultClarifyGate` in
+app/matcher.tsx) runs on every value beat (confirm/cancel/
+move/slot/negotiation/handoff/callback) after the
+correction rewrite and all D-1–D-39 guards, which stay
+unchanged and are not weakened. A commit must (a) carry a
+clear signal — affirmation head, action imperative, stated
+matching value, willingness idiom, participle/soft head,
+handoff person, sooner pick — and (b) explain every
+dangerous-class token inside a recognised clear frame.
+Dangerous tokens are benign vocabulary only safe inside a
+specific frame (authority address, preference frame,
+relative-time phrase, same/next/first/last/end, regular/
+usual, possible/suitable/convenient, problem/worries,
+check, person/someone, moment/month/year/week, jam/wheel/
+ball/heart/vote/yours, decide/choose/pick, other/another/
+different, true, …). The guards already null the bad
+frames and rewrite the clear ones, so any dangerous token
+still unexplained at the gate — in the corrected text or
+in the original utterance, whose stripped final segment
+the gate also judges (marker-superseded prefixes and
+recognised clear frames explained) — is an unknown frame
+and clarifies. Benign-token idiom frames with no clear
+affirmation meaning (six of one, yeah right, fat chance,
+in your dreams, flip a coin, ask my mum, check with the
+boss, pending approval, in theory, sort/kind of, hopefully,
+fingers crossed, without <verb>ing, keep the appointment/
+it, instead-of/before/after a stated value as the final)
+clarify however carried. Before the flip, a fresh probe of
+dangerous-token tails after a clear affirmation committed
+580 leaks across every beat ("yes book it, jam/wheel/ball/
+heart/vote/yours/month/year/regular/possible/problem/
+check/someone/end/first/…", "get someone, six of one/yeah
+right/without booking it/keep the appointment"); after the
+flip, zero. Clear-speech widening paired with the flip so
+natural speech still commits: bare soft/participle
+affirmation heads at a yes beat ("naturally", "willing",
+"settled", "handled", "fair enough", "good job", "cheers",
+"pencil me in", "sealed", "all set", "wrapped up", "in the
+diary"), bare matching stated value incl. day/date alone,
+clock+day+part, works/suits finals, what/how-about a
+matching value, matching chant affirming ("thursday
+thursday" at a Thursday confirm), handoff connect/transfer/
+put-me-through, slot earlier/something-sooner/free-up.
+
+**Verification.** Flip probe
+`scripts/verify-phase8-default-clarify-fixround.mjs`:
+3170/3170 (matcher 3136, zero rejected commits, zero
+leaks, clear 453/453) — broad clear-speech battery at
+every beat (natural affirmations, slot picks, cancel
+confirms, callback times, corrections; clear commit rate
+453/453), defect-class representatives D-13–D-39 at every
+beat, dangerous-token/unknown-frame tails at every beat,
+plus the full D-39 case set; E2E stubbed
+SpeechRecognition (headless, no mic claimed) Maya/Sam/
+callback as in §40, 390 px zero overflow, zero console
+errors. Regression: D-39 1468/1468 (clear 220/220), D-38
+independent 652/652 (clear 95/95), D-38 518/518, D-37
+676/676, D-36 738/738, D-35 487/487, D-34 740/740, D-33
+1012/1012, D-32 1411/1411, D-31 2265/2265, D-30 2956/2956,
+D-29 2154/2154, D-28 885/885, D-27 772/773, D-26 676/679,
+D-25 567/570 — only failures are the documented superseded
+safe-direction clarifies (slot first-thing, D-27 one case,
+D-26/D-25 two each; long-documented D-26/D-25 "book
+thursday afternoon please"). No rejected commits anywhere.
+Lint 0 errors (7 pre-existing warnings), build clean.
+File sizes: matcher-tail.tsx 90,136 B, matcher-lexicon.tsx
+86,021 B, matcher-correction.tsx 85,587 B, matcher.tsx
+84,196 B, demo.tsx 83,084 B — all under the 92,160 B cap.
+Preview deploy pending the Vercel upload rate limit;
+production unchanged (HTTPS GET, md5
+`f08c92a6c5621a08eeb24cdbcd836f8d`). Matcher frozen after
+one independent verification round (clear speech still
+matches + D-13–D-39 classes clarify; new exotic phrasings
+that clarify are PASS) — builder does not self-certify
+SHIP. Full builder report:
+`docs/QA-REPORT-PHASE8-DEFAULT-CLARIFY-FIXROUND.md`.
