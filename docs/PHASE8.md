@@ -1708,3 +1708,149 @@ Preview deploy pending the Vercel upload rate limit;
 production unchanged (HTTPS GET 200, 20,645 B, md5
 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
 required before any production merge.
+
+## 32. D-31 fix round (Dec 12, 2026)
+
+Independent D-30 re-QA (`docs/QA-REPORT-PHASE8-D30-INDEPENDENT.md`,
+NO-SHIP) found D-30 fixed but D-31: HIGH affirming-verb tail
+smuggling — a tail affirming this beat's verb but carrying a
+rejected modifier committed ("decided to book it on Monday",
+"decided booking the other slot", "decided without booking
+it", "decided to book it yesterday", "decided to keep it until
+Friday", "decided booking it for next month", "decided to keep
+the other appointment"; cancel-confirm "decided without
+cancelling it", "decided to scrap it next month"; move-confirm
+"decided to move it to the other clinic", "decided to shift it
+to Monday") for every participle head; HIGH soft affirmation
+heads outside the guard ("all set / pleased / certain / set /
+good / signed up / wrapped up / sealed / slotted in / inked in
+/ in the diary to move it", "sure for Friday", "sure at another
+clinic"; cancel-confirm "ready/glad/happy/certain/set/good/
+signed up to book it" cancelled); HIGH moved-on idioms one
+step beyond ("Thursday is dead to me", "that appointment is a
+dead duck", "I have let that one go", "that slot has passed
+me by") committing at every beat; HIGH instead-value finals
+("yes book it, Friday instead please", "yes move it, Friday
+instead"); MEDIUM deference ("your choice", "you pick", "pick
+for me", "any of them is fine") and same-as ("same person as
+last time", "same as usual", "like last time please") at
+handoff/negotiation, third-party "pass it to the next person";
+LOW benign-complement over-clarification (13/39 — "confirmed
+at reception", "booked in for Thursday", "sorted with the
+clinic", "agreed over the phone" clarified). Voice-confirmed
+at Maya confirm, Sam cancel-confirm and the callback scene.
+User approval on record Dec 11 ~1:08 p.m. EST ("Go ahead — fix
+it, and all later rounds too") covers fix/test/push/QA rounds;
+production untouched, Preview only. No Vercel calls this round
+— the upload API is rate-limited (429 `api-upload-free`);
+Preview deploy is pending the limit and will be re-run by the
+parent. Production was checked by plain HTTPS GET only.
+
+**Root cause.** The D-30 guard checked the affirming tail's
+verb class, not its value/negation: once a tail named this
+beat's action, any modifier after it (a different day, the
+other slot/clinic/appointment, next month, until <day>,
+yesterday, without + gerund) was exempted. Soft affirmation
+heads were not guard heads at all, so their wrong-action tails
+committed via the inner affirmation words. The moved-on
+grammar enumerated dead-loss/non-starter/ship-sailed but not
+dead-to-me/dead-duck/let-go/passed-me-by. Instead-value,
+deference and same-as finals had no value-aware final guard at
+handoff/negotiation (the keep-final scope excludes tagged
+beats). Benign place/channel complements were not in the
+benign-tail grammar, and several benign heads (planned/
+scheduled/reserved) had no inner affirmation rule.
+
+**Fix by structural class, not phrase list.** (1) The
+affirming-tail exemption is value-aware: a smuggled-modifier
+class voids it however phrased — other/another/different +
+any noun, a non-offered day as a time, next/last month/year
+(next week at a non-move beat), yesterday/tonight/evening
+(already + past participle + yesterday is a completed action
+and still affirms), until/till <anything>, a later date,
+somewhere else, a different person, or negation of the
+affirming verb (without/rather-than/instead-of + gerund,
+not/never + infinitive/gerund — negating the opposite action,
+"book it, do not cancel it", still affirms). After the
+affirming verb/object only a benign complement may follow
+(offered value, place/channel, for me/us, diary, particle);
+any other substantive remainder clarifies. The same smuggle
+check applies to a bare affirming action with no head ("book
+it on Monday", "move it to the other clinic"). Friday named
+as the existing appointment at a cancel/move beat is the
+object itself, not a smuggled time. (2) Soft affirmation
+heads — all set, ready, willing, prepared, keen, glad,
+pleased, content, happy, fine, okay, perfect, great, sure,
+certain, set, good, signed up/off, wrapped up, sealed,
+closed, logged, recorded, filed, processed, dealt with, seen
+to, slotted/inked/pencilled in, in the diary, evaluation
+adjectives and idiom heads (cool, lovely, brilliant, count me
+in, sign me up, lock it in, done deal, green light, thumbs
+up, put me down, book me in) — take the same tail guard; a
+complement tail must pass the value-aware check, bare soft
+affirmations ("all set", "sure", "sealed", "in the diary")
+still commit, and a soft head naming this beat's action
+("ready/glad to cancel/move/book it") is clear direct speech,
+normalised beat-aware in the inner matcher where the hedge
+class is beat-blind. The guard is scoped to value beats
+(yes/slot/callback/handoff chips) so intent/name fillers
+("count me in, change my appointment") still resolve. (3)
+Moved-on finals generalised: dead to me/us, dead duck/dodo,
+let (it/that one) go, passed me/us by, drawn a line under,
+off my radar, yesterday's news, come and gone, closed that
+chapter/book — clarifying at every beat, excepting a distinct
+stated alternative still resolves ("Thursday morning,
+afternoon is dead to me" picks Thursday morning) and a marker
++ clear final supersedes. (4) Instead-value finals are
+value-aware: a stated value marked instead after an
+affirmation, or with no chip on offer at this beat, clarifies;
+a counter-offer naming a distinct chip on offer still resolves
+("not Thursday morning, Thursday afternoon instead", "no,
+tomorrow morning instead"). Deference (your choice / you pick
+/ pick for me / any of them is fine / either one / no
+preference / whatever you prefer …), same-as (same
+person/doctor/slot as last time/usual/before, like last
+time/visit, as before/usual, the usual arrangement …) and
+third-party-pass (pass/give/hand it to the next person,
+someone else can use it …) finals clarify at every beat,
+handoff and negotiation included; a marker + clear final
+supersedes ("up to you, actually yes book it"). (5) Benign
+complements widened by class: place/channel complements
+(at/with/over/by/through/via/in/on + reception/clinic/front
+desk/desk/office/phone/text/email/online/person …,
+normalised so "over the phone" is not an over-final), for/on
+a stated offered value, in-for/down-for/up-for a value, and
+value + place in either order commit; inner affirmation rules
+cover benign participle/soft heads, bare soft affirmations,
+soft head + this beat's action, and a stated value that is
+perfect ("Thursday morning is perfect").
+
+Builder probe `scripts/verify-phase8-d31-fixround.mjs`
+2265/2265 (all D-31 QA examples at confirm/cancel/move +
+rotated beats, 12 participle heads × 40/21/20 smuggled-
+modifier tails at confirm/cancel/move plus wrong-action
+rotations, 50 soft heads × 13 wrong-action/different-value
+tails, 28 moved-on finals × 5 beats, instead/deference/
+same-as/third-party rotations, several hundred fresh unseen
+phrasings, clear speech 135/135 committed including benign
+complements 39/39 from the QA battery, corrections/
+alternatives, E2E Maya seven D-31 confirm phrases store/
+advance nothing and clear book-it completes, Sam
+decided-without-cancelling / scrap-next-month / cancelling-
+the-other / ready-to-book / let-that-one-go cancel nothing
+and clear cancel-it cancels, callback-scene same-as/
+deference/dead-to-me/without-booking/up-to-you stay Scheduled
+and count-me-in resolves, negotiation clear stores the
+callback, 390 px zero overflow, zero console errors); the
+independent D-30 QA probe itself now passes 2968/2968 (clear
+rate 64/64, benign complements 39/39). Regression on the same
+build: D-30 probe 2956/2956, D-29 2154/2154, D-28 885/885,
+D-27 773/773, D-26 679/679, D-25 570/570. Lint 0 errors (7
+pre-existing warnings), build clean. File sizes:
+matcher-correction.tsx 92,112 B, matcher-lexicon.tsx 84,913 B,
+demo.tsx 83,084 B, matcher.tsx 71,138 B — all under the
+92,160 B cap (matcher-correction.tsx has 48 B spare; the next
+round should split it before growing). Preview deploy pending
+the Vercel upload rate limit; production unchanged (HTTPS GET
+200, md5 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent
+re-QA required before any production merge.

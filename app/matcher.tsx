@@ -207,7 +207,7 @@ function matchCaseReference(spoken: string, choices: Choice[]): Choice | null | 
 
 
 function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
-  const n = ` ${normSpeech(spoken)
+  let n = ` ${normSpeech(spoken)
     .replace(
       /\b(why not|no matter what|no question|without question|without fail|no ifs or buts|come what may)\b/g,
       "yes",
@@ -234,6 +234,25 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
     .replace(/\bwas not there\b/g, "missed my appointment")
     .replace(/\bnever (came in|made it)\b/g, "missed my appointment")
     .replace(/\bno show\b/g, "missed my appointment")} `;
+  /* D-31: a soft affirmation head naming THIS beat's action
+     ("ready/glad/happy to cancel it" at cancel-confirm,
+     "ready to move it" at move-confirm) is clear direct
+     speech, not openness to a different action — the hedge
+     class is beat-blind, so normalise it to the plain
+     affirmation here where the chips on offer are known.
+     Naming a different action is untouched and clarifies in
+     the tail guard / hedge class. */
+  n = n.replace(
+    /\b(?:ready|glad|happy|willing|keen|prepared|pleased|content|eager|delighted|thrilled|satisfied|fine|okay|perfect|great|sure|certain|confident|set|good|all set|signed up|wrapped up|sealed|slotted in|inked in|in the diary) (?:to|with|about|for) (cancel|cancelling|scrap|scrapping|move|moving|shift|shifting|reschedule|rescheduling|change|changing|book|booking|keep|keeping|reserve|confirm) it\b/g,
+    (whole, verb: string) => {
+      const cls = /cancel|scrap/.test(verb) ? "cancel" : /move|shift|reschedule|change/.test(verb) ? "move" : "book";
+      const onOffer =
+        cls === "cancel" ? choices.some((c) => /cancel/i.test(c.label))
+        : cls === "move" ? choices.some((c) => /move it/i.test(c.label))
+        : choices.some((c) => /book it/i.test(c.label)) && !choices.some((c) => /cancel|move it/i.test(c.label));
+      return onOffer ? `yes ${cls} it` : whole;
+    },
+  );
   if (!n.trim()) return null;
   /* Phase 7 tagged choices (case reference, human handoff, callback
      scene) match on their own rules first — before the slot rules,
@@ -274,7 +293,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
       /\b(person|human|someone|get someone|someone on the line|connect me|put me through)\b/.test(n);
     const bareNo = /^\s*(no|nope|nah)\b/.test(n) && !/\b(no problem|not a problem|no worries|no doubt)\b/.test(n);
     const nS = ` ${stripIntensifiers(n)} `;
-    const yesWord = AFFIRM_RE.test(n) || AFFIRM_RE.test(nS) || /\b(count me in|sign me up|no problem|not a problem|no worries|go ahead|go for it|do it|proceed|of course|by all means|lock it in|done deal|put me through|fire away|make it so|make it happen|seal it|i accept|undoubtedly|indeed|seal the deal|copy that|agreed|i agree|i am in|im in|book me in|get me booked|make the booking|finalise it|finalize it|wrap it up|perfecto|spot on|bang on|dead on|right on|brill|fab|lets roll|let us roll|crack on|full steam ahead|full speed ahead|green light|thumbs up|champion|wizard|mint|righto|okey dokey|roger|affirmative|proper job|job done|all sorted|lovely stuff|great stuff|good stuff|nice one|happy days|bob on|lets get cracking|get cracking|cracking on|roll on|full steam|steam ahead|onwards and upwards|lets go|sorted|cool|amazing|sweet|neat|handy|ideal|marvellous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|sorted|alright)\b/.test(n) || /\b(count me in|sign me up|no problem|go ahead|do it|proceed|lock it in|done deal|fire away|seal it|agreed|i am in|im in|book me in|spot on|bang on|dead on|right on|green light|thumbs up|lets go|sorted|cool|amazing|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|alright)\b/.test(nS) || /\b(yes|yeah|yep)\b/.test(n) ||
+    const yesWord = AFFIRM_RE.test(n) || AFFIRM_RE.test(nS) || /\b(count me in|sign me up|no problem|not a problem|no worries|go ahead|go for it|do it|proceed|of course|by all means|lock it in|done deal|all set|signed up|wrapped up|sealed|slotted in|inked in|in the diary|put me through|fire away|make it so|make it happen|seal it|i accept|undoubtedly|indeed|seal the deal|copy that|agreed|i agree|i am in|im in|book me in|get me booked|make the booking|finalise it|finalize it|wrap it up|perfecto|spot on|bang on|dead on|right on|brill|fab|lets roll|let us roll|crack on|full steam ahead|full speed ahead|green light|thumbs up|champion|wizard|mint|righto|okey dokey|roger|affirmative|proper job|job done|all sorted|lovely stuff|great stuff|good stuff|nice one|happy days|bob on|lets get cracking|get cracking|cracking on|roll on|full steam|steam ahead|onwards and upwards|lets go|sorted|cool|amazing|sweet|neat|handy|ideal|marvellous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|sorted|alright)\b/.test(n) || /\b(count me in|sign me up|no problem|go ahead|do it|proceed|lock it in|done deal|fire away|seal it|agreed|i am in|im in|book me in|spot on|bang on|dead on|right on|green light|thumbs up|lets go|sorted|cool|amazing|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|alright)\b/.test(nS) || /\b(yes|yeah|yep)\b/.test(n) ||
       (/\bsure\b/.test(n) && !/\bnot sure\b/.test(n)) ||
       (/\bplease\b/.test(n) && !/\bplease (dont|do not|not)\b/.test(n) && !/\b(dont|do not) please\b/.test(n));
     const clearNegatedPerson =
@@ -382,7 +401,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
     const ambiguousNegation = !noProblem &&
       /\b(not|dont|do not|doesnt|does not|wont|will not|isnt|is not|didnt|did not|never|nope|nah|cant|cannot|can not|maybe)\b/.test(n);
     const yes = noProblem || AFFIRM_RE.test(positive) || AFFIRM_RE.test(stripIntensifiers(positive)) ||
-      /\b(count me in|sign me up|i am in|im in|thumbs up|game on|spot on|bang on|dead on|right on|locked in|all in|book me in|go ahead|do it|proceed|agreed|sorted)\b/.test(stripIntensifiers(positive)) ||
+      /\b(count me in|sign me up|i am in|im in|thumbs up|game on|spot on|bang on|dead on|right on|locked in|all in|all set|signed up|wrapped up|sealed|in the diary|book me in|go ahead|do it|proceed|agreed|sorted)\b/.test(stripIntensifiers(positive)) ||
       /\b(yes|yeah|yep|sure|works|perfect|ok|okay|fine|great|good|cool|amazing|sweet|neat|handy|ideal|marvellous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|sorted|alright|add it|add that|that works|sounds good|lock it in|done deal|sign me up|go ahead|go for it|do it|proceed|of course|by all means|confirmed|that is correct|that is right|carry on|fire away|make it so|make it happen|seal it|i accept|accepted|undoubtedly|indeed|seal the deal|copy that|agreed|i agree|i am in|im in|book me in|get me booked|make the booking|finalise it|finalize it|wrap it up|perfecto|spot on|bang on|dead on|right on|brill|fab|lets roll|let us roll|crack on|full steam ahead|full speed ahead|green light|thumbs up|champion|wizard|mint|righto|okey dokey|roger|affirmative|proper job|job done|all sorted|lovely stuff|great stuff|good stuff|nice one|happy days|bob on|lets get cracking|get cracking|cracking on|roll on|full steam|steam ahead|onwards and upwards|lets go|sorted)\b/.test(positive);
     /* Explicit time counter-offer / exact time answer first — before
        any bare-"no" decline and before the yes rules, so "yes but
@@ -798,6 +817,33 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
       !/\b(cancel|cancelling|moving|shifting|rescheduling|move it|cancel it)\b/.test(p) && byLabel(/^yes/) &&
       !choices.some((c) => /cancel|move/i.test(c.label)))
     return byLabel(/book it/) ?? byLabel(/^yes/);
+  /* D-31 clear benign-complement / soft affirmation speech:
+     a participle or soft head with a benign complement
+     ("confirmed at reception" — channel normalised in
+     applySelfCorrection — "booked in for Thursday", "planned
+     for Thursday morning", "sorted with the clinic", "signed
+     up for Thursday", "all set for Thursday", "happy with
+     Thursday"), a bare soft affirmation ("all set", "sealed",
+     "in the diary", "ready"), a soft head naming this beat's
+     action ("ready/glad/pleased to cancel/move/book it",
+     "good to go"), and a stated value that is perfect
+     ("Thursday morning is perfect") affirm this beat. Wrong-
+     action / different-value tails already clarified in
+     applySelfCorrection, so these rules only see the right
+     action/value; at beats with no yes chip they carry no
+     value and fall through to the slot rules. */
+  if (byLabel(/^yes/) && !/\b(not|never|dont|do not|without)\b/.test(p)) {
+    const beatChip = byLabel(/cancel it/) ?? byLabel(/move it/) ?? byLabel(/book it/) ?? byLabel(/^yes/);
+    if (/\b(thursday|wednesday)( morning| afternoon)? is (perfect|great|good|fine|ideal|lovely|brilliant|excellent)\b/.test(p) ||
+        /\b(morning|afternoon) is (perfect|great|good|fine|ideal|lovely|brilliant|excellent)\b/.test(p))
+      return beatChip;
+    if (/^\s*(all set|signed up|signed off|wrapped up|sealed|slotted in|inked in|in the diary|put in the diary|dealt with|seen to|ready|set|certain|confident|good to go|ready to go|all set to go)( please| thanks| thank you)?\s*$/.test(p))
+      return beatChip;
+    if (/\b(confirmed|booked|sorted|agreed|settled|decided|planned|scheduled|reserved|arranged|handled|completed|organised|organized|finalised|finalized|approved|registered|enrolled|accepted|listed|included|marked|noted|added|saved|secured|locked|pinned|fixed|resolved|all set|signed up|wrapped up|sealed|slotted in|inked in|in the diary|ready|willing|prepared|keen|glad|pleased|content|happy|delighted|thrilled|eager|satisfied|fine|okay|perfect|great|sure|certain|confident|set|good) (today|(?:in for|down for|up for|for|on|at|with|over|by|through|via|in) (?:thursday|wednesday|today|tomorrow|morning|afternoon|me|us|the clinic|the diary|my diary|reception|the phone|text))\b/.test(p))
+      return beatChip;
+    if (/\b(ready|willing|prepared|keen|glad|pleased|content|happy|delighted|thrilled|eager|satisfied|fine|okay|perfect|great|sure|certain|confident|set|good|all set|signed up|wrapped up|sealed|slotted in|inked in|in the diary) to (book|keep|reserve|confirm|cancel|scrap|move|shift|reschedule|change|go ahead|go)\b/.test(p))
+      return beatChip;
+  }
   if (/\b(cancelling|cancelled|canceled)\b/.test(p) && !/\bbook\b/.test(p) && byLabel(/cancel/))
     return byLabel(/cancel it/) ?? byLabel(/cancel/);
   if (/\b(moving|moved)\b/.test(p) && !/\b(book|cancel)\b/.test(p) && byLabel(/move it/))
