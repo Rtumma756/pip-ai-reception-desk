@@ -108,6 +108,12 @@ export type TicketPanelExtras = {
   afterHours?: boolean;
   promisedWindow?: string;
   identityState?: string;
+  /* Phase 10 */
+  lifecycleKind?: string;
+  appointmentLabel?: string;
+  lifecycleState?: string;
+  barrier?: string;
+  lateMinutes?: number;
 };
 
 /* Live ticket panel — shows the current call's ticket. Shared by the
@@ -201,6 +207,18 @@ export function TicketPanel({
           <div className="ticket-row">
             <dt>Identity (simulated)</dt>
             <dd>{rows.identityState === "verified" ? "Verified — two identifiers" : "Not verified — callback to number on file"}</dd>
+          </div>
+        ) : null}
+        {rows.lifecycleKind ? (
+          <div className="ticket-row">
+            <dt>Appointment lifecycle (simulated)</dt>
+            <dd>
+              {rows.lifecycleKind}
+              {rows.appointmentLabel ? ` · ${rows.appointmentLabel}` : ""}
+              {rows.lifecycleState ? ` · ${rows.lifecycleState}` : ""}
+              {rows.barrier ? ` · Barrier: ${rows.barrier}` : ""}
+              {rows.lateMinutes !== undefined ? ` · ${rows.lateMinutes} minutes late` : ""}
+            </dd>
           </div>
         ) : null}
         <div className="ticket-row">

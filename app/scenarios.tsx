@@ -494,3 +494,25 @@ export function negotiationChoices(n: Negotiation): Choice[] {
   ];
 }
 
+
+/* Outcome panel copy for the finished call (moved from demo.tsx in
+   Phase 10 for the deploy cap; wording unchanged). */
+export function outcomeCopy(
+  scenarioId: ScenarioId, action: Action, slot: Slot,
+  agreedCallback: { label: string } | null, ticketId: string,
+  torontoTime: (label: string) => string,
+): { heading: string; body: string } {
+  return {
+    heading:
+      scenarioId === "reschedule" && action === "cancel"
+        ? "All done — your Friday appointment is cancelled."
+        : `You’re all set — see you ${slot.day}!`,
+    body: agreedCallback
+      ? `Confirmation sent · Callback agreed on the call for ${torontoTime(agreedCallback.label)} · Ticket ${ticketId} is Scheduled — staff review, then PIP calls back (simulated). Every step is filed on the same ticket.`
+      : scenarioId === "reschedule" && action === "cancel"
+        ? `Cancellation confirmed · Confirmation sent · Ticket ${ticketId} cancelled. Every step of this call is filed on the same ticket.`
+        : scenarioId === "new-patient"
+          ? `Confirmation sent · Reminder scheduled for the day before · New-patient forms ready on arrival · Ticket ${ticketId} resolved. Every step of this call is filed on the same ticket.`
+          : `Confirmation sent · Reminder scheduled for the day before · Ticket ${ticketId} resolved. Every step of this call is filed on the same ticket.`,
+  };
+}

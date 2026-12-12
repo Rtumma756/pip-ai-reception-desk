@@ -1119,3 +1119,20 @@ button { font: inherit; cursor: pointer; }
 @media (max-width: 560px) {
   .red-flag-list { columns: 1; }
 }
+
+/* ---------- Phase 10: appointment lifecycle ---------- */
+.lifecycle-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start;
+}
+.lifecycle-grid .cc-panel { min-width: 0; }
+.lifecycle-row {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 0; border-bottom: 1px solid var(--line); min-width: 0;
+}
+.lifecycle-row:last-child { border-bottom: none; }
+.lifecycle-row .live-conv-main small { overflow-wrap: anywhere; }
+.lifecycle-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lifecycle-actions .chip, .lifecycle-actions .ctl { min-height: 40px; }
+@media (max-width: 900px) {
+  .lifecycle-grid { grid-template-columns: 1fr; }
+}

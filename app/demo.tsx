@@ -21,6 +21,7 @@ import {
   ticketsToJson,
   torontoTime,
   type BusinessProfile,
+  type LifecycleSummary,
   type SavedTicket,
   type TicketEvent,
 } from "./business";
@@ -57,6 +58,7 @@ import {
   lineIdFor,
   negotiationChoices,
   negotiationFor,
+  outcomeCopy,
   ticketRowsFor,
   type Action,
   type Choice,
@@ -75,6 +77,10 @@ import {
   safetyLine, simulatedAfterHours, verifyIdentity,
   type SafetyState, type UrgentBranchId,
 } from "./safety";
+import {
+  LifecycleSection, clearLifecycleStore, overlayChoices, overlayLine,
+  useLifecycleOverlay,
+} from "./lifecycle";
 import { useSpeech } from "./speech";
 import { ReviewPanel, ReviewQueue, reviewStateFor, routeFor, useTicketActions } from "./review";
 import { ShareDemoButton } from "./share";
@@ -179,6 +185,11 @@ export default function DemoCall({
   const [afterHoursToggle, setAfterHoursToggle] = useState(false);
   const [privacySeen, setPrivacySeen] = useState(true);
   const [phoneNumber, setPhoneNumber] = useState<string | null>(null);
+  /* Phase 10: confirm/late overlay + lifecycle board sync. */
+  const [lifecycleTick, setLifecycleTick] = useState(0);
+  const lc = useLifecycleOverlay();
+  const overlay = lc.overlay;
+  const [lifecycleSummary, setLifecycleSummary] = useState<LifecycleSummary | null>(null);
   useEffect(() => {
     queueMicrotask(() => {
       try { setPrivacySeen(localStorage.getItem(PRIVACY_SEEN_KEY) === "1"); }
@@ -205,7 +216,7 @@ export default function DemoCall({
   const voice = useVoiceCapture({
     onFinal: (f) => handleVoiceFinal(f),
     canRestart: () =>
-      started && handoff !== "done" && (safety !== null || handoff === "offer" || negotiation !== null || beat < scenario.beats.length - 1),
+      started && handoff !== "done" && (overlay !== null || safety !== null || handoff === "offer" || negotiation !== null || beat < scenario.beats.length - 1),
     lang: voiceId === "warm-uk" ? "en-GB" : "en-US",
   });
   /* ---------- Phase 3: callback scheduling state ---------- */
@@ -263,6 +274,8 @@ export default function DemoCall({
           : (scenario.beats[beat].mood ?? beat);
   const pipLine = !started
     ? ""
+    : overlay !== null
+      ? overlayLine(overlay, profile).text
     : safety !== null
       ? safetyLine(safety, profile, afterHoursNow).text
       : handoff === "offer"
@@ -298,6 +311,8 @@ export default function DemoCall({
     queueMicrotask(() => {
       if (fresh) {
         clearTicketStore();
+        clearLifecycleStore();
+        setLifecycleTick((n) => n + 1);
         setTickets([]);
       } else {
         setTickets(loadTickets());
@@ -342,7 +357,9 @@ export default function DemoCall({
     window.__pipMatchSpeech = (spoken: string) => {
       const m = matchSpeechToChoice(
         spoken,
-        safety
+        overlay
+          ? overlayChoices(overlay)
+          : safety
           ? safetyChoices(safety)
           : handoff === "offer"
           ? HANDOFF_CHOICES
@@ -352,7 +369,7 @@ export default function DemoCall({
       );
       return m ? m.label : null;
     };
-  }, [scenario, beat, ctx, handoff, negotiation, safety]);
+  }, [scenario, beat, ctx, handoff, negotiation, safety, overlay]);
 
   /* ---------- Phase 4: export test hooks ----------
      Read-only views of the ticket list for headless probing: the same
@@ -442,6 +459,7 @@ export default function DemoCall({
       appendCallerUtterance(f.text, f.talkSecs, true);
       return;
     }
+    if (overlay && !safety && lc.handleVoice(f)) return;
     /* Phase 9: safety keywords interrupt any beat (explicit lists,
        never a guess); inside a safety scene they pick its chips. */
     if (safety) {
@@ -553,6 +571,12 @@ export default function DemoCall({
       phoneNumber?: string;
       identityState?: "verified" | "failed";
       urgentBranch?: string;
+      /* Phase 10 */
+      lifecycleKind?: SavedTicket["lifecycleKind"];
+      appointmentLabel?: string;
+      lifecycleState?: string;
+      lateMinutes?: number;
+      staffStatus?: string;
       routeTo?: { routedTo: string; reason: string; rule: string };
     },
   ) => {
@@ -638,6 +662,11 @@ export default function DemoCall({
       ...(extra?.phoneNumber ? { phoneNumber: extra.phoneNumber } : {}),
       ...(extra?.identityState ? { identityState: extra.identityState } : {}),
       ...(extra?.urgentBranch ? { urgentBranch: extra.urgentBranch } : {}),
+      ...(extra?.lifecycleKind ? { lifecycleKind: extra.lifecycleKind } : {}),
+      ...(extra?.appointmentLabel ? { appointmentLabel: extra.appointmentLabel } : {}),
+      ...(extra?.lifecycleState ? { lifecycleState: extra.lifecycleState } : {}),
+      ...(extra?.lateMinutes !== undefined ? { lateMinutes: extra.lateMinutes } : {}),
+      ...(extra?.staffStatus ? { staffStatus: extra.staffStatus } : {}),
       ...(afterHoursNow
         ? { afterHours: true, promisedWindow: PROMISED_WINDOW }
         : {}),
@@ -706,10 +735,11 @@ export default function DemoCall({
            the live call wins over the re-file; only a final cancel
            branch overrides it. Transcript/rows still file. */
         status:
-          prev.staffStatus && rows.status !== "Cancelled"
+          record.staffStatus ??
+          (prev.staffStatus && rows.status !== "Cancelled"
             ? prev.staffStatus
-            : rows.status,
-        staffStatus: prev.staffStatus,
+            : rows.status),
+        staffStatus: record.staffStatus ?? prev.staffStatus,
         notes: prev.notes,
         createdAt: prev.createdAt ?? now,
         callbackAt: record.callbackAt ?? prev.callbackAt,
@@ -729,6 +759,11 @@ export default function DemoCall({
         promisedWindow: record.promisedWindow ?? prev.promisedWindow,
         identityState: record.identityState ?? prev.identityState,
         urgentBranch: record.urgentBranch ?? prev.urgentBranch,
+        lifecycleKind: record.lifecycleKind ?? prev.lifecycleKind,
+        appointmentLabel: record.appointmentLabel ?? prev.appointmentLabel,
+        lifecycleState: record.lifecycleState ?? prev.lifecycleState,
+        barrier: prev.barrier,
+        lateMinutes: record.lateMinutes ?? prev.lateMinutes,
         timeline: appendTimeline(prev.timeline, events),
       };
     } else {
@@ -1011,6 +1046,7 @@ export default function DemoCall({
     setPreferred(null);
     setCaseReference(null);
     setSafety(ahState);
+    lc.reset();
     setPhoneNumber(null);
     setHandoff(null);
     setNegotiation(null);
@@ -1300,7 +1336,9 @@ export default function DemoCall({
   };
 
   const currentLineId =
-    safety !== null
+    overlay !== null
+      ? overlayLine(overlay, profile).lineId
+      : safety !== null
       ? safetyLine(safety, profile, afterHoursNow).lineId
       : handoff === "offer"
       ? "handoff-offer"
@@ -1354,6 +1392,7 @@ export default function DemoCall({
     setStarted(false);
     setDeclined(false);
     setSafety(null);
+    lc.reset();
     setPhoneNumber(null);
     setHandoff(null);
     setNegotiation(null);
@@ -1378,6 +1417,8 @@ export default function DemoCall({
 
   const clearTickets = () => {
     clearTicketStore();
+    clearLifecycleStore();
+    setLifecycleTick((n) => n + 1);
     setTickets([]);
     setSelectedTicketId(null);
     /* Phase 5: clearing also clears the search boxes (inbox + dashboard
@@ -1458,6 +1499,11 @@ export default function DemoCall({
     afterHours: liveTicketRecord?.afterHours ?? (afterHoursNow || undefined),
     promisedWindow: liveTicketRecord?.promisedWindow,
     identityState: liveTicketRecord?.identityState,
+    lifecycleKind: liveTicketRecord?.lifecycleKind,
+    appointmentLabel: liveTicketRecord?.appointmentLabel,
+    lifecycleState: liveTicketRecord?.lifecycleState,
+    barrier: liveTicketRecord?.barrier,
+    lateMinutes: liveTicketRecord?.lateMinutes,
   };
   const ticket = liveTicketRecord
     ? {
@@ -1508,18 +1554,8 @@ export default function DemoCall({
      undefined when nothing was captured, so no "0:00" noise. */
   const liveTalkSecs = hasVoiceTurns(transcript) ? talkTimeSecs(transcript) : undefined;
 
-  /* Outcome panel copy for the finished call. */
-  const outcomeHeading =
-    scenario.id === "reschedule" && action === "cancel"
-      ? "All done — your Friday appointment is cancelled."
-      : `You’re all set — see you ${slot.day}!`;
-  const outcomeBody = agreedCallback
-    ? `Confirmation sent · Callback agreed on the call for ${torontoTime(agreedCallback.label)} · Ticket ${ticketId} is Scheduled — staff review, then PIP calls back (simulated). Every step is filed on the same ticket.`
-    : scenario.id === "reschedule" && action === "cancel"
-      ? `Cancellation confirmed · Confirmation sent · Ticket ${ticketId} cancelled. Every step of this call is filed on the same ticket.`
-      : scenario.id === "new-patient"
-        ? `Confirmation sent · Reminder scheduled for the day before · New-patient forms ready on arrival · Ticket ${ticketId} resolved. Every step of this call is filed on the same ticket.`
-        : `Confirmation sent · Reminder scheduled for the day before · Ticket ${ticketId} resolved. Every step of this call is filed on the same ticket.`;
+  const { heading: outcomeHeading, body: outcomeBody } =
+    outcomeCopy(scenario.id, action, slot, agreedCallback, ticketId, torontoTime);
 
   /* Phase 4: the status filter and the search query combine — the
      search matches caller, ticket number, need, and keywords. */
@@ -1554,6 +1590,36 @@ export default function DemoCall({
         Simulate callback call
       </button>
     ) : null;
+
+  /* Phase 10: overlay deps, refreshed every render by design. */
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    lc.bind({
+      scenario, beat, slot, action, preferred, profile, transcript,
+      setTranscript, voiceOn, paused, speakLine,
+      stopListening: voice.stopListening, clearHeard: voice.clearHeard,
+      setVoiceError: voice.setVoiceError,
+      appendUtterance: (text, secs) => appendCallerUtterance(text, secs, false),
+      isIOS: isIOSDevice,
+      persist: (rows, turns, extra) =>
+        persistTicket(scenario, beat, slot, action, preferred, turns, rows,
+          { caseReference: caseReference ?? undefined,
+            phoneNumber: phoneNumber ?? undefined, ...extra } as never),
+      requestHandoff,
+      onUrgent: (branch, turns) =>
+        branch ? fileUrgent(branch as UrgentBranchId, turns) : openSafety({ view: "urgent" }, turns),
+      bumpTick: () => setLifecycleTick((n) => n + 1),
+    });
+  });
+
+  /* Opening a ticket from any queue clears any excluding filter /
+     search first (Phase 7 detail-close fold). */
+  const selectTicket = (id: string) => {
+    setFilter("All");
+    setTicketQuery("");
+    setSelectedTicketId(id);
+    document.getElementById("tickets")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   return (
     <>
@@ -1800,9 +1866,13 @@ export default function DemoCall({
 
                   <div className="choices" role="group" aria-label={`Choose ${scenario.caller.split(" ")[0]}'s reply`}>
                     <p className="choices-label">
-                      {scenario.caller.split(" ")[0]} replies — tap one to continue the call:
+                      {overlay?.view === "late" && overlay.stage === "ask"
+                        ? `Grace period: ${profile.lateGraceMinutes} minutes — later than that, the front desk decides (simulated).`
+                        : `${scenario.caller.split(" ")[0]} replies — tap one to continue the call:`}
                     </p>
-                    {(safety
+                    {(overlay
+                      ? overlayChoices(overlay)
+                      : safety
                       ? safetyChoices(safety)
                       : handoff === "offer"
                         ? HANDOFF_CHOICES
@@ -1814,14 +1884,14 @@ export default function DemoCall({
                         key={c.label}
                         type="button"
                         className="chip"
-                        onClick={() => (safety ? chooseSafety(c) : choose(c))}
+                        onClick={() => (overlay ? lc.choose(c) : safety ? chooseSafety(c) : choose(c))}
                       >
                         {c.label}
                       </button>
                     ))}
                   </div>
                   {/* Phase 9: safety front door, from call start. */}
-                  {safety === null && handoff === null && negotiation === null ? (
+                  {safety === null && overlay === null && handoff === null && negotiation === null ? (
                     <div className="safety-chips" role="group" aria-label="Safety and clinic help — simulated">
                       <button type="button" className="chip urgent-chip" onClick={() => openSafety({ view: "urgent" })}>
                         This is urgent
@@ -1832,15 +1902,21 @@ export default function DemoCall({
                       <button type="button" className="chip" onClick={() => openSafety({ view: "identity" })}>
                         My appointment details
                       </button>
+                      <button type="button" className="chip" onClick={() => lc.open("confirm")}>
+                        Confirm my appointment
+                      </button>
+                      <button type="button" className="chip" onClick={() => lc.open("late")}>
+                        I&rsquo;m running late
+                      </button>
                     </div>
                   ) : null}
                   {/* Phase 7: human handoff, available during intake. */}
-                  {safety === null && handoff === null && negotiation === null ? (
+                  {safety === null && overlay === null && handoff === null && negotiation === null ? (
                     <button type="button" className="ctl handoff-btn" onClick={requestHandoff}>
                       Speak to a person
                     </button>
                   ) : null}
-                  {safety === null && beat >= 1 ? (
+                  {safety === null && overlay === null && beat >= 1 ? (
                     <PhoneCapture
                       current={liveTicketRecord?.phoneNumber ?? phoneNumber}
                       onSave={savePhone}
@@ -2044,6 +2120,11 @@ export default function DemoCall({
                     {t.needsHuman ? (
                       <small className="row-callback">Needs human</small>
                     ) : null}
+                    {t.lifecycleKind ? (
+                      <small className="row-callback">
+                        Lifecycle ({t.lifecycleKind}): {t.lifecycleState ?? t.appointmentLabel ?? ""}
+                      </small>
+                    ) : null}
                     {t.priority === "Urgent" || t.afterHours || t.phoneNumber ? (
                       <small className="row-callback">
                         {t.priority === "Urgent" ? "Priority: Urgent" : ""}
@@ -2144,16 +2225,16 @@ export default function DemoCall({
       </section>
 
       {/* ---------- Phase 8: staff review queue ---------- */}
-      <ReviewQueue
+      <ReviewQueue tickets={tickets} onSelectTicket={selectTicket} />
+
+      {/* ---------- Phase 10: appointment lifecycle ---------- */}
+      <LifecycleSection
         tickets={tickets}
-        onSelectTicket={(id) => {
-          setFilter("All");
-          setTicketQuery("");
-          setSelectedTicketId(id);
-          document
-            .getElementById("tickets")
-            ?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }}
+        setTickets={setTickets}
+        profile={profile}
+        tick={lifecycleTick}
+        onSummary={setLifecycleSummary}
+        onSelectTicket={selectTicket}
       />
 
       {/* ---------- Phase 4: business dashboard ----------
@@ -2175,16 +2256,8 @@ export default function DemoCall({
         onProfileSave={handleProfileSave}
         searchResetKey={clearCount}
         onSimulateCallback={launchCallback}
-        onSelectTicket={(id) => {
-          /* Opening from the dashboard clears any excluding filter /
-             search first (Phase 7 detail-close fold). */
-          setFilter("All");
-          setTicketQuery("");
-          setSelectedTicketId(id);
-          document
-            .getElementById("tickets")
-            ?.scrollIntoView({ behavior: "smooth", block: "start" });
-        }}
+        lifecycleSummary={lifecycleSummary}
+        onSelectTicket={selectTicket}
       />
     </>
   );

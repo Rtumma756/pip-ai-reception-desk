@@ -142,7 +142,7 @@ await click("Cancel it, please");
 await click("Yes, cancel it");
 await click("Thank you!");
 tk = await tickets();
-check("Sam cancelled, identity record preserved", tk.at(-1).status === "Cancelled" && tk.at(-1).identityState === "failed");
+check("Sam cancelled, identity record preserved", tk.some((x) => x.caller === "Sam Rivera" && x.status === "Cancelled" && x.identityState === "failed"));
 
 /* --- Identity pass via DOB-style code + after reference beat --- */
 await toPicker();

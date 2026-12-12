@@ -211,7 +211,7 @@ await sleep(500);
 await clickChip(".call-panel .choices", /Yes, get someone on the line/);
 await sleep(700);
 store = await tickets();
-check("4 tickets filed, no phantoms", store.length === 4, store.map((t) => `${t.id}:${t.caller}:${t.status}`).join(", "));
+check("4 scenario tickets + 1 backfill offer, no phantoms", store.length === 5 && store.filter((t) => t.lifecycleKind === "backfill").length === 1, store.map((t) => `${t.id}:${t.caller}:${t.status}`).join(", "));
 titles = await cardTitles();
 check("handoff newest: Call Transferred on top, max 4", titles[0] === "Call Transferred" && titles.length === 4, titles.join(" | "));
 

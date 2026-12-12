@@ -76,7 +76,7 @@ await page.getByRole("button", { name: /Answer/ }).first().click();
 await sleep(800);
 let guard = 0;
 while (guard++ < 14) {
-  const chips = page.locator(".call-panel .chip");
+  const chips = page.locator(".call-panel .choices .chip");
   const n = await chips.count();
   const text = await page.locator(".call-panel").innerText().catch(() => "");
   if (/Call ended|all set|booked/i.test(text) && n === 0) break;

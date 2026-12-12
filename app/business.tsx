@@ -155,6 +155,12 @@ export type SavedTicket = TicketRows & {
   promisedWindow?: string;
   identityState?: "verified" | "failed";
   urgentBranch?: string;
+  /* Phase 10: appointment lifecycle. Absent on older tickets. */
+  lifecycleKind?: "confirm" | "reminder" | "waitlist" | "backfill" | "late" | "no-show";
+  appointmentLabel?: string;
+  lifecycleState?: string;
+  barrier?: string;
+  lateMinutes?: number;
 };
 
 /* Phase 7: callback times are Toronto time, and say so wherever they
@@ -249,6 +255,22 @@ const TIMELINE_ORDER = [
   "callback-scheduled",
   "callback-completed",
   "callback-attempted",
+  "appointment-confirmed",
+  "change-requested",
+  "reminder-confirmed",
+  "reminder-rescheduled",
+  "reminder-cancelled",
+  "waitlist-joined",
+  "waitlist-left",
+  "backfill-offered",
+  "backfill-accepted",
+  "backfill-declined",
+  "backfill-expired",
+  "late-within-grace",
+  "late-staff-decision",
+  "late-decision",
+  "no-show",
+  "no-show-followup",
   "human-handoff",
   "needs-human",
   "outcome",
@@ -398,6 +420,8 @@ export type BusinessProfile = {
   whatToBring: string;
   openTime: string; // "09:00" 24h
   closeTime: string; // "17:00" 24h
+  /* Phase 10: stated late-arrival grace rule (minutes). */
+  lateGraceMinutes: number;
 };
 
 export const PROFILE_STORE_KEY = "pip-profile-v1";
@@ -413,6 +437,7 @@ export const DEFAULT_PROFILE: BusinessProfile = {
     "Your appointment confirmation and a list of your current medications. Please don't bring or share a real health-card number in this demo.",
   openTime: "09:00",
   closeTime: "17:00",
+  lateGraceMinutes: 10,
 };
 
 export function loadProfile(): BusinessProfile {
@@ -445,6 +470,11 @@ export function loadProfile(): BusinessProfile {
         typeof p.closeTime === "string" && /^\d{2}:\d{2}$/.test(p.closeTime)
           ? p.closeTime
           : DEFAULT_PROFILE.closeTime,
+      lateGraceMinutes:
+        typeof p.lateGraceMinutes === "number" &&
+        p.lateGraceMinutes >= 0 && p.lateGraceMinutes <= 60
+          ? Math.round(p.lateGraceMinutes)
+          : DEFAULT_PROFILE.lateGraceMinutes,
     };
   } catch {
     return DEFAULT_PROFILE;
@@ -501,6 +531,13 @@ export function ticketMatches(t: SavedTicket, query: string): boolean {
     t.promisedWindow ?? "",
     t.identityState ? `identity ${t.identityState}` : "",
     t.urgentBranch ?? "",
+    /* Phase 10: lifecycle kind/state, appointment, barrier. */
+    t.lifecycleKind ?? "",
+    t.lifecycleKind ? `lifecycle ${t.lifecycleKind}` : "",
+    t.appointmentLabel ?? "",
+    t.lifecycleState ?? "",
+    t.barrier ?? "",
+    t.lateMinutes !== undefined ? `late ${t.lateMinutes} minutes` : "",
     t.createdAt ?? "",
     t.preferred,
     ...(t.notes ?? []).map((n) => n.text),
@@ -569,6 +606,12 @@ const EXPORT_COLUMNS = [
   "After hours",
   "Promised window",
   "Identity",
+  /* Phase 10 */
+  "Lifecycle",
+  "Appointment",
+  "Lifecycle state",
+  "Barrier",
+  "Late minutes",
 ] as const;
 
 /* Phase 6: one captured utterance as an export cell — the raw heard
@@ -627,6 +670,11 @@ export function ticketsToCsv(list: SavedTicket[]): string {
       t.afterHours ? "Yes" : "",
       t.promisedWindow ?? "",
       t.identityState ?? "",
+      t.lifecycleKind ?? "",
+      t.appointmentLabel ?? "",
+      t.lifecycleState ?? "",
+      t.barrier ?? "",
+      t.lateMinutes !== undefined ? String(t.lateMinutes) : "",
     ]
       .map(esc)
       .join(","),
@@ -696,6 +744,12 @@ export function ticketsToJson(list: SavedTicket[]): string {
     promisedWindow: t.promisedWindow ?? null,
     identityState: t.identityState ?? null,
     urgentBranch: t.urgentBranch ?? null,
+    /* Phase 10 */
+    lifecycleKind: t.lifecycleKind ?? null,
+    appointmentLabel: t.appointmentLabel ?? null,
+    lifecycleState: t.lifecycleState ?? null,
+    barrier: t.barrier ?? null,
+    lateMinutes: t.lateMinutes ?? null,
   }));
   return JSON.stringify(rows, null, 2);
 }
@@ -850,6 +904,7 @@ export function ProfileSettings({
   const [whatToBring, setWhatToBring] = useState(profile.whatToBring);
   const [openTime, setOpenTime] = useState(profile.openTime);
   const [closeTime, setCloseTime] = useState(profile.closeTime);
+  const [lateGrace, setLateGrace] = useState(String(profile.lateGraceMinutes));
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -868,6 +923,7 @@ export function ProfileSettings({
       setWhatToBring(profile.whatToBring);
       setOpenTime(profile.openTime);
       setCloseTime(profile.closeTime);
+      setLateGrace(String(profile.lateGraceMinutes));
     });
   }, [profile]);
 
@@ -894,6 +950,7 @@ export function ProfileSettings({
       whatToBring: whatToBring.trim(),
       openTime: openTime || DEFAULT_PROFILE.openTime,
       closeTime: closeTime || DEFAULT_PROFILE.closeTime,
+      lateGraceMinutes: Math.min(60, Math.max(0, parseInt(lateGrace, 10) || 0)),
     });
     setSaved(true);
     window.setTimeout(() => setSaved(false), 4000);
@@ -934,6 +991,10 @@ export function ProfileSettings({
         <label className="field">
           <span>Closes (for after-hours clock)</span>
           <input type="time" value={closeTime} onChange={(e) => setCloseTime(e.target.value)} aria-label="Closing time" />
+        </label>
+        <label className="field">
+          <span>Late-arrival grace (minutes)</span>
+          <input type="number" min={0} max={60} value={lateGrace} onChange={(e) => setLateGrace(e.target.value)} aria-label="Late-arrival grace period in minutes" />
         </label>
         <label className="field field-wide">
           <span>Address / directions</span>
@@ -983,6 +1044,11 @@ export function ProfileSettings({
    profile settings. Every figure derives from the same ticket list as
    the inbox — no second ledger. Empty state first: with no calls the
    stats read 0 and the history says where calls come from. */
+export type LifecycleSummary = {
+  booked: number; open: number; waitlist: number; offers: number;
+  reminders: number; noShows: number; lateDecisions: number;
+};
+
 export type LiveCallInfo = {
   caller: string;
   need: string;
@@ -998,6 +1064,7 @@ export function Dashboard({
   onSimulateCallback,
   searchResetKey,
   liveCall,
+  lifecycleSummary,
 }: {
   tickets: SavedTicket[];
   profile: BusinessProfile;
@@ -1012,6 +1079,8 @@ export function Dashboard({
   searchResetKey?: number;
   /* Rebrand §5: the in-progress simulated call, for Live Conversations. */
   liveCall?: LiveCallInfo | null;
+  /* Phase 10: appointment-lifecycle counts, from the lifecycle store. */
+  lifecycleSummary?: LifecycleSummary | null;
 }) {
   const [query, setQuery] = useState("");
   /* Phase 5: "Clear saved tickets" clears the dashboard search too.
@@ -1327,6 +1396,26 @@ export function Dashboard({
           </ul>
         )}
       </div>
+
+      {lifecycleSummary ? (
+        <div className="morning-queue" aria-label="Appointment lifecycle summary (simulated)">
+          <h4>Appointment lifecycle (simulated)</h4>
+          <p className="cc-sub">
+            Shared schedule board: {lifecycleSummary.booked} booked ·{" "}
+            {lifecycleSummary.open} open · {lifecycleSummary.waitlist} on
+            the waitlist · {lifecycleSummary.offers} backfill offer
+            {lifecycleSummary.offers === 1 ? "" : "s"} pending ·{" "}
+            {lifecycleSummary.reminders} simulated reminder
+            {lifecycleSummary.reminders === 1 ? "" : "s"} awaiting a
+            response · {lifecycleSummary.noShows} no-show
+            {lifecycleSummary.noShows === 1 ? "" : "s"} awaiting
+            follow-up · {lifecycleSummary.lateDecisions} late-arrival
+            decision{lifecycleSummary.lateDecisions === 1 ? "" : "s"}{" "}
+            pending. No real SMS, email or calls are sent.{" "}
+            <a href="#lifecycle">Open the lifecycle board</a>
+          </p>
+        </div>
+      ) : null}
 
       <div className="practice-line" aria-label="Practice services">
         <span className="practice-label">Services</span>
