@@ -35,10 +35,10 @@ VOICE_PACKS = [
 
 LINES = {
     "privacy-notice": "Before we start: this simulated call may be recorded for the demo. Please don't share real health information.",
-    "urgent-menu": "If this could be an emergency, hang up and call 911 now. This demo cannot call for help.",
+    "urgent-menu": "If this could be an emergency, please hang up and call 911 now. I can't assess symptoms, and this demo cannot call for help.",
     "urgent-911": "Hang up and call 911 now, or ask someone near you to call. This demo cannot call for help.",
-    "urgent-988": "Call or text 988 — Suicide Crisis Helpline. If you might act, call 911.",
-    "urgent-poison": "Call the Ontario Poison Centre: 1-800-268-9017.",
+    "urgent-988": "Call or text 988 — Suicide Crisis Helpline. If you might act, call 911. This demo cannot call.",
+    "urgent-poison": "Call the Ontario Poison Centre: 1-800-268-9017. This demo cannot call.",
     "urgent-811": "For nurse advice in Ontario, call Health811: dial 8-1-1. If it becomes an emergency, call 911.",
     "faq-intro": "I can answer general clinic questions \u2014 no identity check needed. What would you like to know?",
     "identity-ask": "To share appointment details, please state your full name and your case reference. Please don't share a health-card number.",
@@ -73,12 +73,14 @@ def main() -> int:
         for line_id, text in LINES.items():
             if only and line_id not in only:
                 continue
-            # The Calm pack reads slowly; its two longest lines would
+            # The Calm pack reads slowly; its longest lines would
             # pass the 90 KB cap at speed 1.0, so they run slightly
             # faster (words unchanged — speak text stays identical).
+            # Fix round D2/D3: urgent-poison is short but number-heavy,
+            # so its Calm speed applies regardless of text length.
             speed = (
-                {"urgent-poison": 1.75, "urgent-988": 1.5, "urgent-811": 1.5, "phone-ask": 1.5}.get(line_id, 1.3)
-                if pack == "calm" and len(text) > 85
+                {"urgent-poison": 1.4, "urgent-988": 1.5, "urgent-811": 1.5, "phone-ask": 1.5}.get(line_id, 1.3)
+                if pack == "calm" and (len(text) > 85 or line_id == "urgent-poison")
                 else 1.12 if len(text) > 110 else 1.0
             )
             samples, sr = kokoro.create(text, voice=voice, speed=speed, lang=lang)

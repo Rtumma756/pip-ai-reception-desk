@@ -18,6 +18,9 @@ const VERCEL_CLI = "/opt/hatch/bin/vercel";
 
 const EXCLUDE_DIRS = new Set(["node_modules", ".git", ".next", "scripts"]);
 const EXCLUDE_FILES = new Set([
+  // D-23: in a git worktree .git is a file, not a directory, so the
+  // dir exclusion misses it and its unstaged sha breaks the deploy.
+  ".git",
   ".vercel-project.json",
   "package-lock.json",
   // Over the ~90 KB upload cap; served from GitHub raw URLs (see page.tsx).
@@ -68,8 +71,14 @@ function callToolOnce(name, args) {
         if (err) return reject(new Error(`${name} failed: ${stderr || err.message}`));
         try {
           const outer = JSON.parse(stdout);
+          /* D-23: connector errors arrive as isError JSON with exit 0;
+             treating them as success staged missing files and
+             create_deployment failed missing_files three times. */
+          if (outer?.isError) throw new Error(`${name} connector error: ${JSON.stringify(outer.structuredContent?.error ?? outer).slice(0, 300)}`);
           const text = outer?.content?.[0]?.text;
-          resolve(text ? JSON.parse(text) : outer);
+          const parsed = text ? JSON.parse(text) : outer;
+          if (parsed?.error) throw new Error(`${name} error: ${JSON.stringify(parsed.error).slice(0, 300)}`);
+          resolve(parsed);
         } catch (e) {
           reject(new Error(`${name} unparsable output: ${stdout.slice(0, 500)}`));
         }
@@ -121,6 +130,9 @@ for (const rel of files) {
     progress[sha] = { file: rel, size: buf.length, at: new Date().toISOString() };
     saveProgress();
     uploaded++;
+    /* D-23: pace uploads — unpaced runs hit connector rate limits
+       whose errors were silently swallowed (see callToolOnce). */
+    await sleep(1500);
   }
   deploymentFiles.push({ file: rel, sha, size: buf.length });
   if (deploymentFiles.length % 20 === 0) {
@@ -156,4 +168,4 @@ console.log("url:", url ? `https://${url}` : "(see above)");
 /* Deployment created — the staged shas are now referenced by it, so the
    resume file is stale for the next deploy (changed files get new
    shas). Remove it so the next run stages everything fresh. */
-try { fs.unlinkSync(PROGRESS_PATH); } catch { /* already gone */ }
+if (depId) { try { fs.unlinkSync(PROGRESS_PATH); } catch { /* already gone */ } }

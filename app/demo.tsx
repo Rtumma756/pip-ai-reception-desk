@@ -2113,10 +2113,10 @@ export default function DemoCall({
                   inboxScheduled[selectedTicket.id] ?? selectedTicket.callbackAt ?? null
                 }
                 scheduledPurpose={selectedTicket.callbackPurpose ?? null}
-                defaultPurpose={defaultPurposeFor(
-                  selectedTicket.scenario,
-                  selectedTicket.outcome,
-                )}
+                defaultPurpose={
+                  selectedTicket.callbackPurpose ??
+                  defaultPurposeFor(selectedTicket.scenario, selectedTicket.outcome)
+                }
               />
             )}
             {simulateBtn(selectedTicket)}

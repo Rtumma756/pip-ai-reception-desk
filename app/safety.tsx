@@ -19,7 +19,7 @@ import type { Choice } from "./scenarios";
 export const PRIVACY_LINE =
   "Before we start: this simulated call may be recorded for the demo. Please don't share real health information.";
 export const URGENT_MENU_LINE =
-  "If this could be an emergency, hang up and call 911 now. This demo cannot call for help.";
+  "If this could be an emergency, please hang up and call 911 now. I can't assess symptoms, and this demo cannot call for help.";
 export const FAQ_INTRO_LINE =
   "I can answer general clinic questions — no identity check needed. What would you like to know?";
 export const IDENTITY_ASK_LINE =
@@ -67,14 +67,14 @@ export const URGENT_BRANCHES: Record<
   "crisis-988": {
     label: "Thoughts of harming myself",
     reply: "I'm having thoughts of harming myself.",
-    line: "Call or text 988 — Suicide Crisis Helpline. If you might act, call 911.",
+    line: "Call or text 988 — Suicide Crisis Helpline. If you might act, call 911. This demo cannot call.",
     lineId: "urgent-988",
     guidance: "Call or text 988; call 911 if you might act (demo cannot call)",
   },
   poison: {
     label: "Poisoning or overdose",
     reply: "Someone may have been poisoned.",
-    line: "Call the Ontario Poison Centre: 1-800-268-9017.",
+    line: "Call the Ontario Poison Centre: 1-800-268-9017. This demo cannot call.",
     lineId: "urgent-poison",
     guidance: "Ontario Poison Centre 1-800-268-9017; 911 if very unwell (demo cannot call)",
   },

@@ -1,5 +1,7 @@
 "use client";
 
+import { torontoParts, torontoSlotLabel } from "./business";
+
 /* Scenario scripts + live ticket rows, split out of app/demo.tsx in
    Phase 8 (demo.tsx had 2,781 bytes under the single-file deploy upload
    cap; see docs/PHASE8.md §0). Behaviour is the Phase 1-7 code moved,
@@ -26,6 +28,9 @@ export type Choice = {
   label: string;
   reply: string;
   slotId?: Slot["id"];
+  /* D-32: the value a confirm beat offers (matcher-only; no
+     ticket side effects, unlike slotId). */
+  offeredSlotId?: Slot["id"];
   action?: Exclude<Action, null>;
   /* Phase 7: Maya's confirmed case reference, on the reference chips. */
   caseRef?: string;
@@ -90,9 +95,9 @@ const MAYA_BEATS: Beat[] = [
     flow: 3,
     mood: 3,
     pip: (ctx) => `Let me confirm that for you — ${ctx.slot.label} — does that work?`,
-    maya: () => [
-      { label: "Yes, that's perfect", reply: "Yes, that's perfect." },
-      { label: "Yes — please book it", reply: "Yes — please book it." },
+    maya: (ctx) => [
+      { label: "Yes, that's perfect", reply: "Yes, that's perfect.", offeredSlotId: ctx.slot.id },
+      { label: "Yes — please book it", reply: "Yes — please book it.", offeredSlotId: ctx.slot.id },
     ],
   },
   {
@@ -146,9 +151,9 @@ const NEW_PATIENT_BEATS: Beat[] = [
     flow: 3,
     pip: (ctx) =>
       `Let me confirm that for you — ${ctx.slot.label} — for your first visit. Does that work?`,
-    maya: () => [
-      { label: "Yes, that's perfect", reply: "Yes, that's perfect." },
-      { label: "Yes — please book it", reply: "Yes — please book it." },
+    maya: (ctx) => [
+      { label: "Yes, that's perfect", reply: "Yes, that's perfect.", offeredSlotId: ctx.slot.id },
+      { label: "Yes — please book it", reply: "Yes — please book it.", offeredSlotId: ctx.slot.id },
     ],
   },
   {
@@ -214,8 +219,8 @@ const RESCHEDULE_BEATS: Beat[] = [
             { label: "Yes, that's right", reply: "Yes, that's right." },
           ]
         : [
-            { label: "Yes, that's perfect", reply: "Yes, that's perfect." },
-            { label: "Yes — please move it", reply: "Yes — please move it." },
+            { label: "Yes, that's perfect", reply: "Yes, that's perfect.", offeredSlotId: ctx.slot.id },
+            { label: "Yes — please move it", reply: "Yes — please move it.", offeredSlotId: ctx.slot.id },
           ],
   },
   {
@@ -464,27 +469,20 @@ export type Negotiation = {
 };
 
 export function negotiationFor(now = new Date()): Negotiation {
-  const dayFmt = new Intl.DateTimeFormat("en-US", {
-    weekday: "short", month: "short", day: "numeric",
-  });
-  const label = (offset: number, h: number, part: string) => {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, h, 0);
-    const time = new Intl.DateTimeFormat("en-US", {
-      hour: "numeric", minute: "2-digit",
-    }).format(d);
-    return `${offset === 0 ? "Today" : "Tomorrow"} · ${dayFmt.format(d)} · ${time} (${part})`;
-  };
-  const today3 = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 15, 0);
-  if (now.getTime() < today3.getTime() - 30 * 60 * 1000)
+  /* D-2: the today/tomorrow decision and the stored label dates are
+     Toronto wall-clock (America/Toronto), not device-local. Today
+     3 p.m. is offered while Toronto time is before 2:30 p.m. */
+  const p = torontoParts(now);
+  if (p.hour * 60 + p.minute < 14 * 60 + 30)
     return {
       line: NEG_OFFER_TODAY, lineId: "neg-offer-today",
-      offerLabel: label(0, 15, "afternoon"), offerShort: "today at 3:00 p.m.",
-      altLabel: label(1, 10, "morning"), altShort: "tomorrow at 10:00 a.m.",
+      offerLabel: torontoSlotLabel(now, 0, 15, "afternoon"), offerShort: "today at 3:00 p.m.",
+      altLabel: torontoSlotLabel(now, 1, 10, "morning"), altShort: "tomorrow at 10:00 a.m.",
     };
   return {
     line: NEG_OFFER_TOMORROW, lineId: "neg-offer-tomorrow",
-    offerLabel: label(1, 15, "afternoon"), offerShort: "tomorrow at 3:00 p.m.",
-    altLabel: label(1, 16, "afternoon"), altShort: "tomorrow at 4:00 p.m.",
+    offerLabel: torontoSlotLabel(now, 1, 15, "afternoon"), offerShort: "tomorrow at 3:00 p.m.",
+    altLabel: torontoSlotLabel(now, 1, 16, "afternoon"), altShort: "tomorrow at 4:00 p.m.",
   };
 }
 

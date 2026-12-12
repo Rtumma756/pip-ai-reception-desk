@@ -247,6 +247,10 @@ export function ReviewPanel({
         <div className="ticket-row"><dt>Preferred</dt><dd>{ticket.preferred}</dd></div>
         <div className="ticket-row"><dt>Slot proposed</dt><dd>{ticket.slot}</dd></div>
         <div className="ticket-row">
+          <dt>Case reference</dt>
+          <dd>{ticket.caseReference ?? "None on this ticket"}</dd>
+        </div>
+        <div className="ticket-row">
           <dt>Callback</dt>
           <dd>
             {ticket.callbackAt
@@ -507,7 +511,10 @@ export function useTicketActions(deps: {
       callbackPurpose:
         t.callbackPurpose ?? defaultPurposeFor(t.scenario, t.outcome),
       callbackSource: "staff-adjusted" as const,
-      callbackAgreedInCall: false,
+      /* D-7: agreed-in-call is history, not current source — a staff
+         adjustment changes callbackSource but never erases the fact
+         the callback was agreed on the call (exports keep saying so). */
+      callbackAgreedInCall: t.callbackAgreedInCall ?? false,
       reviewState:
         reviewStateFor(t) === "Approved" ? ("Reviewed" as const) : t.reviewState,
       timeline: appendTimeline(t.timeline, [

@@ -1,0 +1,433 @@
+// Phase 8 D-8 fix-round builder probe: negotiation negation /
+// counter-offer matrix (both offers) + audit of the other yes/no
+// voice beats (slot confirmation/pick, callback scene, handoff,
+// case reference). Headless, stubbed clock + stubbed
+// SpeechRecognition/getUserMedia — no mic, real audio never claimed.
+// Run: node scripts/verify-phase8-d8-fixround.mjs [baseUrl]
+import { createRequire } from "node:module";
+const require = createRequire("/home/hatch/workspace/.pwtest/package.json");
+const { chromium } = require("playwright");
+const BASE = process.argv[2] || "http://localhost:3109";
+const results = [];
+const consoleErrors = [];
+function check(name, ok, detail = "") {
+  results.push({ name, ok });
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? " — " + detail : ""}`);
+}
+const browser = await chromium.launch();
+
+async function newPage({ fixed = "2026-12-11T15:08:00Z", seed = null, width = 1280 } = {}) {
+  const ctx = await browser.newContext({ timezoneId: "America/Toronto", viewport: { width, height: 900 } });
+  const page = await ctx.newPage();
+  page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+  page.on("pageerror", (e) => consoleErrors.push("pageerror: " + e.message));
+  await page.clock.install({ time: new Date(fixed) });
+  await page.addInitScript((s) => {
+    localStorage.setItem("pip-tour-seen-v1", "1");
+    if (s) localStorage.setItem("pip-tickets-v1", JSON.stringify(s));
+    // Stubbed recognition: each start() emits window.__nextPhrase once.
+    window.__nextPhrase = "";
+    class StubSR {
+      start() {
+        const phrase = window.__nextPhrase;
+        setTimeout(() => {
+          if (this.onresult && phrase)
+            this.onresult({ results: [{ 0: { transcript: phrase }, isFinal: true }] });
+        }, 30);
+      }
+      stop() {}
+      abort() {}
+    }
+    window.SpeechRecognition = StubSR;
+    window.webkitSpeechRecognition = StubSR;
+    if (navigator.mediaDevices)
+      navigator.mediaDevices.getUserMedia = async () => ({ getTracks: () => [{ stop() {} }] });
+  }, seed);
+  await page.goto(BASE + "/", { waitUntil: "networkidle" });
+  return { ctx, page };
+}
+const tickets = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("pip-tickets-v1") || "[]"));
+const match = (page, spoken) => page.evaluate((s) => window.__pipMatchSpeech(s), spoken);
+async function matrix(page, label, cases, classify) {
+  for (const [spoken, want] of cases) {
+    const got = await match(page, spoken);
+    const kind = classify(got);
+    check(`${label} "${spoken}" -> ${want}`, kind === want, `got ${JSON.stringify(got)}`);
+  }
+}
+const negKind = (got) =>
+  got === null ? null : got.startsWith("Yes") ? "agree" : got.startsWith("No callback") ? "decline" : "alt";
+async function speak(page, phrase) {
+  await page.evaluate((p) => { window.__nextPhrase = p; }, phrase);
+  const mic = page.locator(".mic-btn").last();
+  const label = await mic.innerText();
+  if (/Listening/.test(label)) { await mic.click(); await page.waitForTimeout(150); }
+  await mic.click();
+  await page.waitForTimeout(450);
+}
+async function mayaToNegotiation(page) {
+  await page.getByRole("button", { name: "Answer the call" }).click();
+  for (const name of ["I missed my appointment", "Maya Patel", "It ends in 2 — 1042", "Thursday morning works", "Yes, that's perfect"])
+    await page.getByRole("button", { name, exact: true }).click();
+  await page.waitForTimeout(300);
+}
+
+/* ---- A: Maya journey — other-beat audit matrices en route ---- */
+{
+  const { ctx, page } = await newPage({});
+  await page.getByRole("button", { name: "Answer the call" }).click();
+  await page.waitForTimeout(250);
+  const labelKind = (got) => got;
+  await matrix(page, "intent", [
+    ["I missed my appointment", "I missed my appointment"],
+    ["I need to rebook", "I need to rebook"],
+    ["I didn't miss my appointment, I need to rebook", "I need to rebook"],
+    ["don't rebook", null],
+    ["not missed", null],
+  ], labelKind);
+  await page.getByRole("button", { name: "I missed my appointment", exact: true }).click();
+  await matrix(page, "name", [
+    ["Maya Patel", "Maya Patel"],
+    ["It's Maya Patel", "It's Maya Patel"],
+    ["not Maya Patel", null],
+    ["I'm not Maya", null],
+  ], labelKind);
+  await page.getByRole("button", { name: "Maya Patel", exact: true }).click();
+  await matrix(page, "case-ref", [
+    ["two", "It ends in 2 — 1042"],
+    ["1043", "It ends in 3 — 1043"],
+    ["it ends in three", "It ends in 3 — 1043"],
+    ["not 1042", null],
+    ["don't pick 1042", null],
+    ["not two", null],
+    ["not 1042, it ends in three", "It ends in 3 — 1043"],
+    ["it ends in two, not three", "It ends in 2 — 1042"],
+    ["1042 or 1043", null],
+  ], labelKind);
+  await page.getByRole("button", { name: "It ends in 2 — 1042", exact: true }).click();
+  await matrix(page, "slot", [
+    ["Thursday morning", "Thursday morning works"],
+    ["Thursday afternoon", "Thursday afternoon"],
+    ["something sooner", "I need something sooner"],
+    ["not Thursday morning", null],
+    ["don't do Thursday morning", null],
+    ["not Wednesday", null],
+    ["not sooner", null],
+    ["not Thursday morning, Thursday afternoon instead", "Thursday afternoon"],
+    ["no, Thursday morning instead", "Thursday morning works"],
+    ["Thursday morning or afternoon", null],
+    ["not two, ten thirty", "Thursday morning works"],
+  ], labelKind);
+  await page.getByRole("button", { name: "Thursday morning works", exact: true }).click();
+  await matrix(page, "confirm", [
+    ["yes, that's perfect", "Yes, that's perfect"],
+    ["yes, please book it", "Yes — please book it"],
+    ["don't book it", null],
+    ["please don't book it", null],
+    ["not perfect", null],
+    ["that's not perfect", null],
+    ["not sure", null],
+  ], labelKind);
+  await page.getByRole("button", { name: "Yes, that's perfect", exact: true }).click();
+  await page.waitForTimeout(300);
+
+  /* ---- B: negotiation today-3pm offer matrix (D-8 + D-1) ---- */
+  await matrix(page, "neg-today", [
+    // D-8 defect phrases
+    ["don't add it", "decline"],
+    ["not perfect", null],
+    ["no, tomorrow morning instead", "alt"],
+    // clear declines
+    ["do not add it", "decline"],
+    ["no callback", "decline"],
+    ["no callback needed, thanks", "decline"],
+    ["don't call me", "decline"],
+    ["no thanks", "decline"],
+    ["no thank you", "decline"],
+    ["I don't need a callback", "decline"],
+    ["not needed", "decline"],
+    ["skip it", "decline"],
+    ["no", "decline"],
+    // ambiguous negations clarify
+    ["not really", null],
+    ["not good", null],
+    ["not today", null],
+    ["not tomorrow", null],
+    ["that doesn't work", null],
+    ["not sure", null],
+    ["don't know", null],
+    ["no, not today", null],
+    ["no, tomorrow", null],
+    ["never", null],
+    // explicit counter-offers pick the exact alternative
+    ["tomorrow morning instead", "alt"],
+    ["make it tomorrow at 10", "alt"],
+    ["tomorrow 10 a.m.", "alt"],
+    ["yes but tomorrow morning", "alt"],
+    ["not today, tomorrow morning", "alt"],
+    ["tomorrow at ten", "alt"],
+    ["ten", "alt"],
+    ["morning", "alt"],
+    // contradictory / ambiguous combos clarify
+    ["don't add it tomorrow morning", null],
+    ["no callback, tomorrow morning instead", null],
+    ["not tomorrow, tomorrow morning", null],
+    ["tomorrow morning at three", null],
+    ["today at ten", null],
+    ["tomorrow afternoon", null],
+    ["tomorrow at three", null],
+    ["today or tomorrow", null],
+    // D-1 preservation + exact answers
+    ["tomorrow", null],
+    ["today", null],
+    ["yes tomorrow", null],
+    ["today at four", null],
+    ["yes", "agree"],
+    ["yes, today at 3:00 p.m. works for me", "agree"],
+    ["could we do tomorrow at 10:00 a.m. instead", "alt"],
+    ["today at three", "agree"],
+    ["three", "agree"],
+    ["afternoon", "agree"],
+    ["that's perfect", "agree"],
+    ["please add it", "agree"],
+    ["no problem", "agree"],
+  ], negKind);
+
+  /* ---- C: voice integration — ambiguous stays, counter-offer lands ---- */
+  const before = await tickets(page);
+  await speak(page, "not perfect");
+  let body = await page.locator("body").innerText();
+  check("voice 'not perfect' beat stays + clarify", body.includes("Would a callback today at 3:00 p.m.") && /didn't match/.test(body));
+  let ts = await tickets(page);
+  check("voice 'not perfect' no callback/status change",
+    JSON.stringify(ts.map(t => [t.status, t.callbackAt ?? null])) === JSON.stringify(before.map(t => [t.status, t.callbackAt ?? null])),
+    JSON.stringify(ts.map(t => [t.status, t.callbackAt])));
+  await speak(page, "no, tomorrow morning instead");
+  body = await page.locator("body").innerText();
+  check("voice counter-offer agreed line", body.includes("I've added that callback"));
+  await page.getByRole("button", { name: "Thank you!", exact: true }).click();
+  await page.waitForTimeout(400);
+  ts = await tickets(page);
+  check("voice counter-offer stores tomorrow 10am in-call Scheduled",
+    ts.length === 1 && ts[0].callbackAt === "Tomorrow · Sat, Dec 12 · 10:00 AM (morning)" &&
+    ts[0].callbackSource === "in-call" && ts[0].status === "Scheduled",
+    JSON.stringify(ts.map(t => [t.status, t.callbackAt, t.callbackSource])));
+  await ctx.close();
+}
+
+/* ---- D: negotiation tomorrow-3pm offer matrix ---- */
+{
+  const { ctx, page } = await newPage({ fixed: "2026-12-11T21:00:00Z" }); // 16:00 EST
+  await mayaToNegotiation(page);
+  const body = await page.locator("body").innerText();
+  check("tomorrow offer shown", body.includes("callback tomorrow at 3:00 p.m. Toronto time"));
+  await matrix(page, "neg-tomorrow", [
+    ["don't add it", "decline"],
+    ["not perfect", null],
+    ["no, tomorrow at four instead", "alt"],
+    ["yes but tomorrow at four", "alt"],
+    ["make it tomorrow at 4", "alt"],
+    ["not tomorrow", null],
+    ["not today", null],
+    ["today", null],
+    ["tomorrow", null],
+    ["yes today", null],
+    ["afternoon", null],
+    ["tomorrow afternoon", null],
+    ["morning", null],
+    ["ten", null],
+    ["today at three", null],
+    ["three", "agree"],
+    ["four", "alt"],
+    ["tomorrow at three", "agree"],
+    ["tomorrow at four", "alt"],
+    ["yes", "agree"],
+    ["no thanks", "decline"],
+    ["don't call me", "decline"],
+  ], negKind);
+  // decline tap regression
+  await page.getByRole("button", { name: "No callback needed" }).click();
+  await page.getByRole("button", { name: "Thank you!", exact: true }).click();
+  await page.waitForTimeout(400);
+  const ts = await tickets(page);
+  check("decline tap: Resolved, no callback", ts.length === 1 && !ts[0].callbackAt && ts[0].status === "Resolved", JSON.stringify(ts.map(t => t.status)));
+  await ctx.close();
+}
+
+/* ---- E: clear-decline voice + agree tap ---- */
+{
+  const { ctx, page } = await newPage({});
+  await mayaToNegotiation(page);
+  await speak(page, "don't add it");
+  const body = await page.locator("body").innerText();
+  check("voice \"don't add it\" declined line", body.includes("I won't add a callback"));
+  await page.getByRole("button", { name: "Thank you!", exact: true }).click();
+  await page.waitForTimeout(400);
+  let ts = await tickets(page);
+  check("voice decline: Resolved, no callback invented", ts.length === 1 && !ts[0].callbackAt && ts[0].status === "Resolved");
+  await ctx.close();
+}
+{
+  const { ctx, page } = await newPage({});
+  await mayaToNegotiation(page);
+  await page.getByRole("button", { name: /Yes — today at 3:00/ }).click();
+  await page.getByRole("button", { name: "Thank you!", exact: true }).click();
+  await page.waitForTimeout(400);
+  const ts = await tickets(page);
+  check("agree tap: today 3pm in-call Scheduled",
+    ts.length === 1 && ts[0].callbackAt === "Today · Fri, Dec 11 · 3:00 PM (afternoon)" && ts[0].status === "Scheduled",
+    JSON.stringify(ts.map(t => [t.status, t.callbackAt])));
+  await ctx.close();
+}
+
+/* ---- F: handoff audit ---- */
+{
+  const { ctx, page } = await newPage({});
+  await page.getByRole("button", { name: "Answer the call" }).click();
+  await page.getByRole("button", { name: "Speak to a person" }).click();
+  await page.waitForTimeout(300);
+  await matrix(page, "handoff", [
+    ["yes, please get someone on the line", "Yes, get someone on the line"],
+    ["no, let's keep going", "No, let's keep going"],
+    ["don't get someone", "No, let's keep going"],
+    ["not a person", "No, let's keep going"],
+    ["I don't need a human", "No, let's keep going"],
+    ["not sure", null],
+    ["please don't", null],
+    ["no, get someone", null],
+    ["keep going", "No, let's keep going"],
+    ["yes", "Yes, get someone on the line"],
+  ], (g) => g);
+  await page.getByRole("button", { name: /No, let's keep going/ }).click();
+  await page.waitForTimeout(300);
+  const body = await page.locator("body").innerText();
+  check("handoff decline continues intake", body.includes("How can I help today"));
+  await ctx.close();
+}
+
+/* ---- G: Sam move/cancel audit ---- */
+{
+  const { ctx, page } = await newPage({});
+  await page.locator(".scenario-card").nth(2).click();
+  await page.getByRole("button", { name: "Answer the call" }).click();
+  await page.getByRole("button", { name: "I need to change my appointment", exact: true }).click();
+  await page.getByRole("button", { name: "Sam Rivera", exact: true }).click();
+  await page.waitForTimeout(250);
+  await matrix(page, "sam-branch", [
+    ["move it to Thursday morning", "Move it to Thursday morning"],
+    ["cancel it, please", "Cancel it, please"],
+    ["don't cancel it", null],
+    ["not cancel", null],
+    ["don't cancel, Thursday morning", "Move it to Thursday morning"],
+    ["not Thursday morning, Thursday afternoon", "Move it to Thursday afternoon"],
+  ], (g) => g);
+  await page.getByRole("button", { name: "Cancel it, please", exact: true }).click();
+  await page.waitForTimeout(250);
+  await matrix(page, "sam-cancel-confirm", [
+    ["yes, cancel it", "Yes, cancel it"],
+    ["yes, that's right", "Yes, that's right"],
+    ["that's not right", null],
+    ["don't cancel it", null],
+  ], (g) => g);
+  await ctx.close();
+}
+
+/* ---- H: callback scene audit (stubbed voice, seeded tickets) ---- */
+const seedTicket = (over) => ({
+  id: "PIP-1001", caller: "Maya Patel", scenario: "Missed appointment",
+  need: "Rebook missed appointment", preferred: "Thursday morning",
+  slot: "Thursday at 10:30 a.m.", callback: "—", outcome: "Rebooked",
+  status: "Scheduled", transcript: [], createdAt: "2026-12-11T14:00:00.000Z",
+  callbackAt: "Today · Fri, Dec 11 · 3:00 PM (afternoon)",
+  callbackPurpose: "Confirm the rebooked appointment", callbackSource: "in-call",
+  callbackAgreedInCall: true, ...over,
+});
+async function openCallback(page) {
+  await page.locator(".ticket-item").first().click();
+  await page.waitForTimeout(300);
+  await page.getByRole("button", { name: /Simulate callback call/ }).first().click();
+  await page.waitForTimeout(400);
+}
+{
+  const { ctx, page } = await newPage({ seed: [seedTicket({})] });
+  await openCallback(page);
+  await speak(page, "not perfect");
+  let body = await page.locator(".callback-scene").innerText();
+  check("callback booked 'not perfect' stays, no confirm", /CONNECTED|Connected/.test(body) && /didn't match/.test(body));
+  await speak(page, "don't confirm");
+  body = await page.locator(".callback-scene").innerText();
+  check("callback booked \"don't confirm\" stays", /CONNECTED|Connected/.test(body));
+  let ts = await tickets(page);
+  check("callback booked negations: still Scheduled, not completed", ts[0].status === "Scheduled" && !ts[0].callbackCompletedAt);
+  await speak(page, "don't change it");
+  await page.waitForTimeout(400);
+  ts = await tickets(page);
+  check("callback booked \"don't change it\" confirms -> Resolved", ts[0].status === "Resolved" && !!ts[0].callbackCompletedAt, ts[0].status);
+  await ctx.close();
+}
+{
+  const { ctx, page } = await newPage({ seed: [seedTicket({})] });
+  await openCallback(page);
+  await speak(page, "that doesn't work");
+  await page.waitForTimeout(400);
+  const ts = await tickets(page);
+  check("callback booked \"that doesn't work\" -> different time, stays Scheduled",
+    ts[0].status === "Scheduled" && /different time/.test(ts[0].outcome || ""), JSON.stringify([ts[0].status, ts[0].outcome]));
+  await ctx.close();
+}
+{
+  const { ctx, page } = await newPage({ seed: [seedTicket({})] });
+  await openCallback(page);
+  await speak(page, "no, I need a different time, please");
+  await page.waitForTimeout(400);
+  const ts = await tickets(page);
+  check("callback booked chip reply -> different time, stays Scheduled", ts[0].status === "Scheduled");
+  await ctx.close();
+}
+{
+  const { ctx, page } = await newPage({ seed: [seedTicket({ slot: "—", preferred: "—", outcome: "Message taken" })] });
+  await openCallback(page);
+  await speak(page, "don't book Thursday");
+  let body = await page.locator(".callback-scene").innerText();
+  check("callback message \"don't book Thursday\" stays", /CONNECTED|Connected/.test(body));
+  await speak(page, "no help needed");
+  body = await page.locator(".callback-scene").innerText();
+  check("callback message 'no help needed' stays (not help)", /CONNECTED|Connected/.test(body));
+  await speak(page, "no");
+  body = await page.locator(".callback-scene").innerText();
+  check("callback message bare 'no' stays (not help guess)", /CONNECTED|Connected/.test(body));
+  let ts = await tickets(page);
+  check("callback message negations: still Scheduled", ts[0].status === "Scheduled" && !ts[0].callbackCompletedAt);
+  await speak(page, "I need help with something else");
+  await page.waitForTimeout(400);
+  ts = await tickets(page);
+  check("callback message help stays Scheduled, team follow-up",
+    ts[0].status === "Scheduled" && /team follow-up/.test(JSON.stringify(ts[0])),
+    JSON.stringify([ts[0].status, ts[0].outcome]));
+  await ctx.close();
+}
+{
+  const { ctx, page } = await newPage({ seed: [seedTicket({ slot: "—", preferred: "—", outcome: "Message taken" })] });
+  await openCallback(page);
+  await speak(page, "yes, please book me in for Thursday at 10:30 a.m.");
+  await page.waitForTimeout(400);
+  const ts = await tickets(page);
+  check("callback message book reply -> Resolved", ts[0].status === "Resolved", ts[0].status);
+  await ctx.close();
+}
+
+/* ---- I: 390px + console ---- */
+{
+  const { ctx, page } = await newPage({ width: 390 });
+  await mayaToNegotiation(page);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check("390px zero overflow at negotiation", overflow <= 0, String(overflow));
+  await ctx.close();
+}
+const realErrors = consoleErrors.filter((e) => !/pip-demo\.gif|pip-mascot\.gif|Failed to load resource/.test(e));
+check("zero in-app console/page errors", realErrors.length === 0, realErrors.join(" ; ").slice(0, 300));
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} passed`);
+await browser.close();
+process.exit(failed.length ? 1 : 0);
