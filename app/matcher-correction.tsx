@@ -155,7 +155,7 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
      to run, running late, in a rush, that-is-a-wrap / bare wrap,
      wrap-it-all-up) is the same scale, not a phrase list. */
   const DONE_FINAL_SRC =
-    "(?:(?:my|our|the|your) (?:next|other|following) \\w+ (?:is here|has arrived|is waiting|is ready|just arrived)|(?:next|other) (?:patient|person|caller|visitor|client|customer) (?:is here|has arrived|is waiting)|(?:the|my|our|your) \\w+ (?:is|are) (?:calling|ringing|phoning) (?:me|us)|\\w+ is calling me|no time to (?:talk|chat|stay)|(?:that one|this one|that slot|this slot|thursday|wednesday|today|tomorrow|morning|afternoon|it|that|this) (?:is )?(?:beyond (?!doubt\\b|a doubt\\b|question\\b)\\w+|(?:well and truly|well|truly|really|properly|thoroughly|utterly) (?:done|finished|gone|over|through)|(?:done|finished|gone) (?:for good|for ever|forever|once and for all)|(?:is |are )?(?:over|through|past|done|finished|gone)(?: already)?)|beyond (?!doubt\\b|a doubt\\b|question\\b)\\w+|(?:over|past|through) (?:that|this|the|my|your|our) (?:one|slot|option|appointment|booking|visit|time|day)(?: already)?|(?:i |we )?(?:had better|better) (?:go|leave|run|dash|head (?:off|out|home)|get (?:going|moving))|(?:i am|im|we are) (?:so |really |very )?late(?: for \\w+(?: \\w+)?)?|(?:i have|ive got|i got|got|there is)? ?another call(?: coming in| coming| on the line| waiting)?|(?:i am|im|we are)? ?being called away|called away|(?:they|someone|somebody) (?:are|is) calling me|calling me away|(?:my )?(?:other )?(?:line|phone) is ringing|other line ringing|(?:have|need|must|got|have got) to get (?:going|moving|off|away|home)|get (?:going|moving)|(?:i am|im|we are|i|we) (?:so |totally |completely |really )?(?:through|over|past)(?: with)?(?: (?:that one|this one|it|that|this|thursday|wednesday|today|tomorrow))?|through with (?:that one|this one|it|that|this|thursday|wednesday|today|tomorrow)|(?:over|past) (?:that one|this one|thursday|wednesday)|(?:i am|im|we are)? ?(?:done|finished|gone) (?:completely|entirely|totally|fully|altogether)|(?:completely|entirely|totally|fully|altogether) (?:done|finished|gone)|(?:i |we )?(?:have|need|must|got|have got) to (?:go|run|leave|dash|fly|shoot|head (?:off|out|home)|be (?:off|going))|(?:i am |im |we are )?done (?:with|for)(?: (?:it|that|this|that one))?|i have got to go|got to go|gotta (?:go|run|dash)|must (?:dash|run|fly)|time to go|time for me to (?:go|leave)|home time|that is all|thats all|that will be all|that is everything|thats everything|nothing else|nothing more|nothing further|no more|i am done|im done|we are done|all done|done here|done now|i am finished|all finished|finished here|wrap it up|wrap this up|wrap that up|wrap things up|wrap up|wrapping (?:things |it |this |that )?up|all wrapped up|wrapped up|closing up|shutting up shop|calling it (?:a day|quits)|call it a day|end of story|end of (?:discussion|conversation|the line|the road)|(?:our |my )?time is up|times up|out of time|we are out of time|enough for (?:today|now)|that is enough|thats enough|enough already|enough|that is plenty|plenty for (?:today|now)|that suffices|enough said|say no more|that covers it|that settles it|(?:i will|ill|let me|i should|i must|i have to|need to|have to)? ?let you go|leave you to it|i will leave you to it|i am off|im off|i am away|i am gone|i am out of here|heading (?:off|out|away|home|back)|signing (?:off|out)|logging (?:off|out)|checking out|away i go|off i go|out i go|home i go|back to (?:work|it|business|school|class)|back to the (?:grind|office|desk)|show over|the show is over|show is over|over to (?:you|him|her|them)|over and (?:done|out)|done and (?:dusted|done)|that is (?:the|your|my) lot|that is a lot|full stop|period|final answer|final word|last word|already settled|settled already|it is settled|all settled|that is settled|settled then|settled|toss up|a toss up|see you(?: later| soon| then| next time| anon| around| in a bit| tomorrow| next week)?|be seeing you|catch you later|until next time|take care|all the best|best wishes|peace out|curtains|lights out|mission complete|all complete|got to (?:go|run|dash|leave|fly)|have got to (?:go|run|dash|leave)|need to (?:run|dash|fly|head (?:off|out|home))|running (?:late|behind)|i am running (?:late|behind)|im running (?:late|behind)|in a (?:rush|hurry)|hurrying|rushing off|dashing off|must be off|better be (?:going|off)|time i was going|i should (?:go|be going|head off)|(?:talk|speak|chat) (?:to you )?(?:soon|later|again|then)|(?:talk|speak|chat) again soon|catch you soon|catch up (?:soon|later)|see you around|bye for now|bye then|later then|that is a wrap|thats a wrap|a wrap|wrap (?:it|that|this|things|everything) all up|wrap all up|wrapping (?:it|that|this|things) all up|wrap|that is it|thats it|that is me done|done for (?:today|now)|finished for today|all over|bedtime|(?:running |i am running |im running )?behind schedule|running behind schedule|late already|already late|see you next time|see you anon|whatever|things as they are|as things are|same again|the usual|adios|ciao|cheerio|so long|farewell|au revoir|clock is ticking|my (?:ride|taxi|cab|car|train|bus) is here|overdue|expected elsewhere|due elsewhere)";
+    "(?:(?:my|our|the|your) (?:next|other|following) \\w+ (?:is here|has arrived|is waiting|is ready|just arrived)|(?:next|other) (?:patient|person|caller|visitor|client|customer) (?:is here|has arrived|is waiting)|(?:the|my|our|your) \\w+ (?:is|are) (?:calling|ringing|phoning) (?:me|us)|\\w+ is calling me|no time to (?:talk|chat|stay)|(?:that one|this one|that slot|this slot|thursday|wednesday|today|tomorrow|morning|afternoon|it|that|this) (?:is )?(?:beyond (?!doubt\\b|a doubt\\b|question\\b)\\w+|(?:well and truly|well|truly|really|properly|thoroughly|utterly) (?:done|finished|gone|over|through)|(?:done|finished|gone) (?:for good|for ever|forever|once and for all)|(?:is |are )?(?:over|through|past|done|finished|gone)(?: already)?)|beyond (?!doubt\\b|a doubt\\b|question\\b)\\w+|(?:over|past|through) (?:that|this|the|my|your|our) (?:one|slot|option|appointment|booking|visit|time|day)(?: already)?|(?:i |we )?(?:had better|better) (?:go|leave|run|dash|head (?:off|out|home)|get (?:going|moving))|(?:i am|im|we are) (?:so |really |very )?late(?: for \\w+(?: \\w+)?)?|(?:i have|ive got|i got|got|there is)? ?another call(?: coming in| coming| on the line| waiting)?|(?:i am|im|we are)? ?being called away|called away|(?:they|someone|somebody) (?:are|is) calling me|calling me away|(?:my )?(?:other )?(?:line|phone) is ringing|other line ringing|(?:have|need|must|got|have got) to get (?:going|moving|off|away|home)|get (?:going|moving)|(?:i am|im|we are|i|we) (?:so |totally |completely |really )?(?:through|over|past)(?: with)?(?: (?:that one|this one|it|that|this|thursday|wednesday|today|tomorrow))?|through with (?:that one|this one|it|that|this|thursday|wednesday|today|tomorrow)|(?:over|past) (?:that one|this one|thursday|wednesday)|(?:i am|im|we are)? ?(?:done|finished|gone) (?:completely|entirely|totally|fully|altogether)|(?:completely|entirely|totally|fully|altogether) (?:done|finished|gone)|(?:i |we )?(?:have|need|must|got|have got) to (?:go|run|leave|dash|fly|shoot|head (?:off|out|home)|be (?:off|going))|(?:i am |im |we are )?done (?:with|for)(?: (?:it|that|this|that one))?|i have got to go|got to go|gotta (?:go|run|dash)|must (?:dash|run|fly)|time to go|time for me to (?:go|leave)|home time|that is all|thats all|that will be all|that is everything|thats everything|nothing else|nothing more|nothing further|no more|i am done|im done|we are done|all done|done here|done now|i am finished|all finished|finished here|wrap it up|wrap this up|wrap that up|wrap things up|wrap up|wrapping (?:things |it |this |that )?up|all wrapped up|wrapped up|closing up|shutting up shop|calling it (?:a day|quits)|call it a day|end of story|end of (?:discussion|conversation|the line|the road)|(?:our |my )?time is up|times up|out of time|we are out of time|enough for (?:today|now)|that is enough|thats enough|enough already|enough|that is plenty|plenty for (?:today|now)|that suffices|enough said|say no more|that covers it|that settles it|(?:i will|ill|let me|i should|i must|i have to|need to|have to)? ?let you go|leave you to it|i will leave you to it|i am off|im off|i am away|i am gone|i am out of here|heading (?:off|out|away|home|back)|signing (?:off|out)|logging (?:off|out)|checking out|away i go|off i go|out i go|home i go|back to (?:work|it|business|school|class)|back to the (?:grind|office|desk)|show over|the show is over|show is over|over to (?:you|him|her|them)|over and (?:done|out)|done and (?:dusted|done)|that is (?:the|your|my) lot|that is a lot|full stop|period|final answer|final word|last word|already settled|settled already|it is settled|all settled|that is settled|settled then|settled|toss up|a toss up|see you(?: later| soon| then| next time| anon| around| in a bit| tomorrow| next week)?|be seeing you|catch you later|until next time|take care|all the best|best wishes|peace out|curtains|lights out|mission complete|all complete|got to (?:go|run|dash|leave|fly)|have got to (?:go|run|dash|leave)|need to (?:run|dash|fly|head (?:off|out|home))|running (?:late|behind)|i am running (?:late|behind)|im running (?:late|behind)|in a (?:rush|hurry)|hurrying|rushing off|dashing off|must be off|better be (?:going|off)|time i was going|i should (?:go|be going|head off)|(?:talk|speak|chat) (?:to you )?(?:soon|later|again|then)|(?:talk|speak|chat) again soon|catch you soon|catch up (?:soon|later)|see you around|bye for now|bye then|later then|that is a wrap|thats a wrap|a wrap|wrap (?:it|that|this|things|everything) all up|wrap all up|wrapping (?:it|that|this|things) all up|wrap|that is it|thats it|that is me done|done for (?:today|now)|finished for today|all over|bedtime|(?:running |i am running |im running )?behind schedule|running behind schedule|late already|already late|see you next time|see you anon|whatever|things as they are|as things are|same again|the usual|adios|ciao|cheerio|so long|farewell|au revoir|clock is ticking|my (?:ride|taxi|cab|car|train|bus) is here|overdue|expected elsewhere|due elsewhere|(?:i|we)(?: have|ve| has)? (?:now |already )?moved on(?: (?:from|to) (?!thursday\\b|wednesday\\b|today\\b|tomorrow\\b|morning\\b|afternoon\\b)(?:that|this|it|the|a|an|another)(?: \\w+){0,2})?|moved on(?: (?:from|to) (?:that|this|it|the|a|an|another)(?: \\w+){0,2})?|(?:that one|this one|that slot|this slot|thursday|wednesday|today|tomorrow|morning|afternoon|it|that|this) (?:is )?(?:a )?(?:write off|lost cause|dead loss|non starter|dead end|history)|a (?:write off|lost cause|dead loss)|(?:the|that|this)? ?ship has sailed|(?:someone|somebody|anyone|anybody) (?:is )?at the door|(?:the|my|our|your) \\w+ (?:is )?at the door)";
   const withdrawal = (f: string): boolean =>
     asIs(f) || keepFinal(f.replace(/^(yes|yeah|yep|please) /, "")) || hasAntonymWithdrawal(f) ||
     /* D-21 same-appointment keep-final: where cancel/move is on
@@ -238,7 +238,7 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
   {
     /* D-19: doubt + marker + clear final -> final segment. */
     const sup = t.match(/^(.*?)\b(?:actually|wait|sorry|i mean|or rather|no wait) (.+)$/);
-    if (sup && (D19_DOUBT_RE.test(sup[1]) || hasAntonymWithdrawal(sup[1])) && !D19_DOUBT_RE.test(sup[2]) && !hasAntonymWithdrawal(sup[2]) &&
+    if (sup && (D19_DOUBT_RE.test(sup[1]) || hasAntonymWithdrawal(sup[1]) || new RegExp(`\\b${DONE_FINAL_SRC}\\b`).test(sup[1])) && !D19_DOUBT_RE.test(sup[2]) && !hasAntonymWithdrawal(sup[2]) &&
         !/\b(do not|dont|never|not|no)\b/.test(sup[2]) &&
         (/\b(yes|yeah|yep|book|move|cancel|thursday|wednesday|morning|afternoon|today|tomorrow|ten|three|four|two|1042|1043|maya|jordan|sam|someone|person|callback|sooner|earliest|soonest|count me in|sign me up|agreed|seal the deal|copy that)\b/.test(sup[2]) || AFFIRM_RE.test(sup[2]) || AFFIRM_RE.test(stripIntensifiers(sup[2]))))
       t = sup[2];
@@ -364,12 +364,28 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
        gerund, for + a different person (someone different/
        else, another person, him/her/them, my sister), a
        different/another day-time value, against, instead. */
+    /* D-30 tail grammar, second layer (the general participle-
+       tail guard below is the backstop): after/once/following +
+       gerund or participle (handled after cancelling it), the
+       infinitive to + base verb + object/particle (decided to
+       move/book/cancel/shift it — symmetric for every action
+       verb), for + the/my/next-party noun generally (sorted for
+       the next patient / for the clinic; for Thursday/morning
+       value complements stay benign), a bare different/another/
+       other + ANY noun (a different clinic/week, another
+       doctor/month), already + participle + object + particle
+       (already passed it on, already freed it up). A tail naming
+       this beat's action still affirms in the loop; a yes-prefix
+       never re-exempts a voiding tail. */
     const REJECT_TAIL =
-      `(?:(?:already )?against(?: \\w+ing(?: it| that| this| everything| ${EXCEPT_NP})?| it| that| this| ${EXCEPT_NP})?|(?:already )?(?:through|by|via|on|to|with|in favour of|in favor of|instead of|rather than|for) (?:\\w+ly )?(?:\\w+ing|cancellation|a cancellation|a move|a change|a different \\w+|another \\w+|different \\w+)(?: it| that| this| everything| things| all| ${EXCEPT_NP}| back| out| forward)?|(?:already )?(?:\\w+ly )?(?:cancelled|canceled|moved|shifted|changed|rescheduled|booked|kept|pushed|pulled|scrapped|dropped|ditched|binned|postponed|deferred|delayed|swapped|adjusted|rearranged|called off)(?: it| that| this| everything| things| ${EXCEPT_NP})?|already (?:\\w+ly )?(?!(?:sorted|handled|settled|decided|organised|organized|planned|completed|fixed|arranged|agreed|approved|listed|included|finalised|finalized|done|taken|care)\\b)\\w+ed(?: it| that| this| everything)?|(?:cancelling|canceling|moving|shifting|booking|keeping|scrapping|binning|ditching|dropping|rescheduling|changing|postponing|pushing|pulling)(?: it| that| this)?|for (?:someone|somebody|anyone|anybody|another|a different|the other|a new)(?: else| different| other| person| patient| caller| one| day| time| slot)?|for (?:him|her|them)(?: instead)?|for (?:my|his|her|their|our) \\w+(?: instead)?|instead(?: of (?:it|that|this|${EXCEPT_NP}))?|(?:a )?(?:different|another|other) (?:day|time|slot|appointment|person|one|visit|booking))`;
+      `(?:(?:already )?against(?: \\w+ing(?: it| that| this| everything| ${EXCEPT_NP})?| it| that| this| ${EXCEPT_NP})?|(?:already )?(?:through|by|via|on|to|with|after|once|following|before|in favour of|in favor of|instead of|rather than|for) (?:\\w+ly )?(?:\\w+ing|cancelled|canceled|moved|shifted|booked|kept|cancellation|a cancellation|a move|a change|a different \\w+|another \\w+|different \\w+)(?: it| that| this| everything| things| all| ${EXCEPT_NP}| back| out| forward| on| up| over| away| off)?|to (?:\\w+ly )?(?:cancel|move|book|shift|keep|change|reschedule|postpone|defer|delay|swap|adjust|rearrange|push|pull|scrap|bin|ditch|drop|reserve|confirm|call off|give up|hand over|pass on)(?: it| that| this| everything| things| ${EXCEPT_NP})?(?: back| out| forward| on| up| over| away| off)?|(?:already )?(?:\\w+ly )?(?:cancelled|canceled|moved|shifted|changed|rescheduled|booked|kept|pushed|pulled|scrapped|dropped|ditched|binned|postponed|deferred|delayed|swapped|adjusted|rearranged|called off)(?: it| that| this| everything| things| ${EXCEPT_NP})?(?: on| up| away| back| over| out| off| forward)?|already (?:\\w+ly )?(?!(?:sorted|handled|settled|decided|organised|organized|planned|completed|fixed|arranged|agreed|approved|listed|included|finalised|finalized|done|taken|care)\\b)\\w+ed(?: it| that| this| everything)?(?: on| up| away| back| over| out| off| forward)?|(?:cancelling|canceling|moving|shifting|booking|keeping|scrapping|binning|ditching|dropping|rescheduling|changing|postponing|pushing|pulling)(?: it| that| this)?|for (?:someone|somebody|anyone|anybody|another|a different|the other|a new)(?: else| different| other| person| patient| caller| one| day| time| slot)?|for (?:him|her|them)(?: instead)?|for (?:my|his|her|their|our) (?!appointment\\b|slot\\b|booking\\b|visit\\b|diary\\b|calendar\\b)\\w+(?: instead)?|for the (?!morning\\b|afternoon\\b|evening\\b|slot\\b|appointment\\b|booking\\b|visit\\b|day\\b|time\\b|one\\b|thursday\\b|wednesday\\b|today\\b|tomorrow\\b)(?:next |other |following )?\\w+(?: instead)?|for (?:friday|monday|tuesday|saturday|sunday)(?: morning| afternoon| evening)?|instead(?: of (?:it|that|this|${EXCEPT_NP}))?|(?:a |an )?(?:different|another|other) \\w+)`;
     const EXCEPT_QUAL =
-      `(?:aside|apart|excluded|excepted|${REMOVAL_FRAME}|left out|omitted|removed|dropped|ruled out|crossed (?:out|off|through)|struck (?:out|off|through)|taken out|scratched(?: out| off)?|gone(?: (?:for good|for ever|forever|completely|entirely|totally|altogether|now|already|for sure|for certain))?|over and done with|(?:well and truly|well|truly|really|properly|thoroughly|utterly|absolutely|definitely|finally) (?:done|finished|gone|over|through)|(?:done|finished|gone) (?:for good|for ever|forever|once and for all|good and proper)|already (?:over|through|past|done|finished|gone)|(?:over|through|past|done|finished|gone) already|done and (?:dusted|done)|over|through|past|(?:done|finished|gone) (?:completely|entirely|totally|fully|altogether)|(?:completely|entirely|totally|fully|altogether) (?:done|finished|gone)|done (?:with|for)|finished (?:with|for)(?: good)?|over with|${CLEAR_PART} ${REJECT_TAIL}|(?:put|set|laid) aside|in the (?:bin|trash|rubbish|skip)|down the (?:drain|pan|toilet)|dead and buried|off limits|out of the question|not an option|deleted|erased|wiped|void|vetoed|rejected|eliminated|dismissed|shelved|binned|canned|scrapped|dead|finished|history|toast|kaput|a goner|shut|closed|rubbed out|whited out|(?:parked|ditched|nixed|benched|dumped|jettisoned|torpedoed|axed|kiboshed|quashed|spiked|blackballed|redlined|voided|annulled|rescinded|revoked|withdrawn|retracted|unscheduled|unbooked|tabled|mothballed|scuttled|trashed|junked|discarded|buried|killed|slashed|chopped|trimmed|cut)|(?!(?:confirmed|booked|sorted|agreed|settled|fixed|arranged|scheduled|reserved|saved|secured|locked|pinned|noted|marked|included|added|listed|registered|enrolled|accepted|approved|wanted|needed|preferred|chosen|picked|selected|decided|finalised|finalized|organised|organized|planned|handled|completed|done|taken|care)\\b)[a-z]{3,}ed|out|off)`;
+      `(?:aside|apart|excluded|excepted|${REMOVAL_FRAME}|left out|omitted|removed|dropped|ruled out|crossed (?:out|off|through)|struck (?:out|off|through)|taken out|scratched(?: out| off)?|gone(?: (?:for good|for ever|forever|completely|entirely|totally|altogether|now|already|for sure|for certain))?|over and done with|(?:well and truly|well|truly|really|properly|thoroughly|utterly|absolutely|definitely|finally) (?:done|finished|gone|over|through)|(?:done|finished|gone) (?:for good|for ever|forever|once and for all|good and proper)|already (?:over|through|past|done|finished|gone)|(?:over|through|past|done|finished|gone) already|done and (?:dusted|done)|over|through|past|(?:done|finished|gone) (?:completely|entirely|totally|fully|altogether)|(?:completely|entirely|totally|fully|altogether) (?:done|finished|gone)|done (?:with|for)|finished (?:with|for)(?: good)?|over with|${CLEAR_PART} ${REJECT_TAIL}|(?:put|set|laid) aside|in the (?:bin|trash|rubbish|skip)|down the (?:drain|pan|toilet)|dead and buried|ship has sailed|moved on(?: (?:from|to) (?:that|this|it|the|a|an|another)(?: \\w+){0,2})?|a (?:write off|lost cause|dead loss|non starter)|off limits|out of the question|not an option|deleted|erased|wiped|void|vetoed|rejected|eliminated|dismissed|shelved|binned|canned|scrapped|dead|finished|history|toast|kaput|a goner|shut|closed|rubbed out|whited out|(?:parked|ditched|nixed|benched|dumped|jettisoned|torpedoed|axed|kiboshed|quashed|spiked|blackballed|redlined|voided|annulled|rescinded|revoked|withdrawn|retracted|unscheduled|unbooked|tabled|mothballed|scuttled|trashed|junked|discarded|buried|killed|slashed|chopped|trimmed|cut)|(?!(?:confirmed|booked|sorted|agreed|settled|fixed|arranged|scheduled|reserved|saved|secured|locked|pinned|noted|marked|included|added|listed|registered|enrolled|accepted|approved|wanted|needed|preferred|chosen|picked|selected|decided|finalised|finalized|organised|organized|planned|handled|completed|done|taken|care)\\b)[a-z]{3,}ed|out|off)`;
+    /* D-30: a voiding tail may carry a trailing time phrase
+       (through cancelling it tomorrow morning, already moved it
+       to Friday afternoon) — the anchor must not let it escape. */
     const QUAL_TAIL =
-      `(?: from (?:${DET} \\w+|that|it|this|everything))?(?: please| thanks| thank you| now| then| today| quickly| promptly| already| finally)*`;
+      `(?: from (?:${DET} \\w+|that|it|this|everything))?(?: (?:to )?(?:friday|monday|tuesday|saturday|sunday|tomorrow|today|tonight)(?: morning| afternoon| evening)?| (?:next|this) (?:week|month))?(?: please| thanks| thank you| now| then| today| quickly| promptly| already| finally)*`;
     const exceptFinals: [RegExp, boolean, boolean][] = [
       [new RegExp(`^(.*?)\\b(?:just |simply |only |merely |really |but |except )?(?:not|no|never) (?:on |for |in |at )?(${EXCEPT_NP})(?: please| thanks| thank you)*$`), false, false],
       [new RegExp(`^(.*?)\\b(?:besides|barring|excepting|excluding|omit|omitting|leave out|leaving out|skip|exclude) (${EXCEPT_NP})(?: please| thanks| thank you)*$`), true, true],
@@ -421,20 +437,29 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
          stated slot; a book/keep tail affirms only where no
          cancel/move chip makes it the wrong action. */
       const rest = t.slice(m[1].length).trim();
-      const tailCancel = /\b(cancelling|canceling|cancelled|canceled|cancellation|scrapping|scrapped|binning|binned|ditching|ditched|dropping|dropped|getting rid of|get rid of|calling off|called off)\b/.test(rest) ||
+      const tailCancel = /\b(cancelling|canceling|cancelled|canceled|cancellation|scrapping|scrapped|binning|binned|ditching|ditched|dropping|dropped|getting rid of|get rid of|calling off|called off|cancel|scrap|bin|ditch|drop)\b/.test(rest) ||
+        /\bto (cancel|scrap|bin|ditch|drop|call off)\b/.test(rest) ||
         /\b(scrap|bin|ditch|drop) (that|this|the|my|your) (\w+ )?(appointment|visit|booking|slot)\b/.test(rest);
-      const tailMove = /\b(a move|a change)\b/.test(rest) || /\b(moving|moved|shifting|shifted|rescheduling|rescheduled|postponing|postponed|pushing|pushed|pulling|pulled|changing|changed|swapping|swapped|adjusting|adjusted|rearranging|rearranged|deferring|deferred|delaying|delayed)\b/.test(rest);
-      const tailBook = /\b(booking|booked|keeping|kept|confirming)\b/.test(rest);
-      const tailOther = /\b(against|instead|different|another person|someone else|somebody else|anyone else)\b/.test(rest) ||
+      const tailMove = /\b(a move|a change)\b/.test(rest) || /\b(moving|moved|shifting|shifted|rescheduling|rescheduled|postponing|postponed|pushing|pushed|pulling|pulled|changing|changed|swapping|swapped|adjusting|adjusted|rearranging|rearranged|deferring|deferred|delaying|delayed)\b/.test(rest) ||
+        /\bto (move|shift|reschedule|postpone|change|swap|adjust|rearrange|defer|delay|push|pull)\b/.test(rest);
+      const tailBook = /\b(booking|booked|keeping|kept|confirming)\b/.test(rest) ||
+        /\bto (book|keep|reserve|confirm)\b/.test(rest);
+      const tailOther = /\b(against|instead|different|another|someone else|somebody else|anyone else)\b/.test(rest) ||
         /\bfor (someone|somebody|anyone|anybody|him|her|them)\b/.test(rest) ||
-        /\bfor (my|his|her|their|our) \w+\b/.test(rest);
+        /\bfor (my|his|her|their|our) (?!appointment\b|slot\b|booking\b|visit\b)\w+\b/.test(rest) ||
+        /\bfor the (?!morning\b|afternoon\b|slot\b|appointment\b|booking\b|visit\b|day\b|time\b|one\b|thursday\b|wednesday\b|today\b|tomorrow\b)(next |other |following )?\w+\b/.test(rest) ||
+        /\bfor (friday|monday|tuesday|saturday|sunday)\b/.test(rest);
       const moveChips = choices.filter((c) => /move it/i.test(c.label)).length;
       const slotStated = /\b(thursday|wednesday|morning|afternoon|ten thirty|nine fifteen)\b/.test(rest);
       const affirmTailForm =
         /\b(confirmed|booked|sorted|agreed|settled|included|listed|approved|decided|resolved|concluded|finalised|finalized|organised|organized|planned|handled|completed|fixed|arranged|scheduled|reserved|taken care of)\b/.test(rest) ||
         /^(already )?(cancelled|canceled|moved|shifted|booked|kept|scrapped|postponed|rescheduled|cancelling|moving|booking|scrapping|shifting)\b/.test(rest) ||
         /\b(it|that|this) (cancelled|canceled|moved|shifted|booked|kept|rescheduled|postponed)\b/.test(rest) ||
-        /\b(get rid of|scrap|bin|ditch|drop) (that|this|the|my|your) (\w+ )?(appointment|visit|booking|slot)\b/.test(rest);
+        /\b(get rid of|scrap|bin|ditch|drop) (that|this|the|my|your) (\w+ )?(appointment|visit|booking|slot)\b/.test(rest) ||
+        /* D-30: the head may sit immediately before the matched
+           segment ("decided to scrap it" — removal-verb pattern
+           puts head + to in the prefix). */
+        /\b(confirmed|booked|sorted|agreed|settled|decided|organised|organized|planned|handled|completed|taken care of|resolved|finalised|finalized|arranged|scheduled)( already)?( to)?\s*$/.test(prefix);
       if (!tailOther && affirmTailForm &&
           ((tailCancel && !tailMove && !tailBook && cancelOnOffer &&
             !/\b(move|book|moving|booking)\b/.test(prefix)) ||
@@ -591,6 +616,20 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
         !/\boff the\s*$/.test(t.slice(0, wd.index)) &&
         !/\b(do not|dont|not|never)\s*$/.test(t.slice(0, wd.index)) &&
         !(cancelOnOffer && /^(scrap|get rid of)\b.*\b(appointment|visit|booking|slot)\b/.test(wd[0])) &&
+        /* D-30: a next-week/month time phrase trailing an
+           affirming participle tail ("decided through moving it
+           next week") is the tail's time, not a deferral final. */
+        /* D-30: an action word trailing a participle head +
+           prep/infinitive ("decided to scrap it") is the
+           affirming tail, not a withdrawal final, where it
+           names this beat's action. */
+        !(/\b(confirmed|booked|sorted|agreed|settled|decided|organised|organized|planned|handled|completed|taken care of|resolved|finalised|finalized|arranged|scheduled)( already)?( to| through| by| via| after| once)?\s*$/.test(t.slice(0, wd.index)) &&
+          ((/\b(scrap|drop|ditch|bin|cancel)\b/.test(wd[0]) && cancelOnOffer) ||
+           (/\b(move|shift|reschedule|postpone|change)\b/.test(wd[0]) && choices.some((c) => /move it/i.test(c.label))) ||
+           (/\b(book|keep|reserve)\b/.test(wd[0]) && choices.some((c) => /book it/i.test(c.label)) &&
+            !choices.some((c) => /cancel|move it/i.test(c.label))))) &&
+        !(/^(next week|next month)\b/.test(wd[0]) &&
+          /\b(confirmed|booked|sorted|agreed|settled|decided|organised|organized|planned|handled|completed|taken care of|resolved|finalised|finalized|arranged|scheduled)\b.*\b(cancelling|moving|booking|shifting|rescheduling|scrapping|cancelled|moved|booked)\b/.test(t.slice(0, wd.index))) &&
         finalRejects(t.slice(0, wd.index), wd[0])
       )
         return null;
@@ -695,6 +734,94 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
     )
       replacement = `${firstDay} at ${final}`;
     t = `${prefix}${replacement}${suffix}`.replace(/\s+/g, " ").trim();
+  }
+  /* D-30 general participle-tail guard (structural backstop):
+     rounds D-28/D-29 enumerated tail grammar, and each round a
+     tail one step beyond it committed — infinitive tails (to
+     move/book it), after-tails, for-the-next-patient, bare
+     different/another + any noun, tails with trailing time
+     phrases — because some heads (sorted/agreed/confirmed) are
+     bare affirmation words in the inner rules and a yes-prefix
+     commits via the book-it/move-it rules, so any tail the
+     grammar missed committed. The rule the grammar was
+     approximating, enforced directly for EVERY clear-participle
+     head uniformly: the exemption holds only for an empty or
+     benign tail (polite tail, sorted out, done deal, on/for a
+     stated offered value, for me/us, an object complement, a
+     diary complement, to go ahead/attend) or a tail affirming
+     exactly THIS beat's action and nothing else rejecting. Any
+     other substantive tail — a different action however phrased
+     (infinitive, gerund, participle, bare verb), a different
+     person/day/value, against/instead/pending, or a tail the
+     matcher does not understand at all — clarifies. Runs after
+     the marker-supersede and correction rewrite above, so
+     "handled by scrapping it, actually yes book it" and "sorted
+     already moved it, actually cancel it" still resolve to the
+     final value; a yes-prefix affirming a different action than
+     the tail never re-exempts it. */
+  {
+    const headRe =
+      /\b(confirmed|booked|sorted(?: out)?|agreed|settled|included|listed|approved|decided|resolved|concluded|determined|finalised|finalized|organised|organized|planned|handled|completed|fixed|arranged|scheduled|reserved|saved|secured|locked|pinned|noted|marked|added|registered|enrolled|accepted|taken care of|done|finished)\b/g;
+    const moveChips = choices.filter((c) => /move it/i.test(c.label)).length;
+    const bookChip = choices.some((c) => /book it/i.test(c.label));
+    const cancelMoveChip = choices.some((c) => /cancel|move it/i.test(c.label));
+    for (let hm = headRe.exec(t); hm; hm = headRe.exec(t)) {
+      const prefix = t.slice(0, hm.index).trim();
+      let tail = t.slice(hm.index + hm[0].length).trim();
+      tail = tail
+        .replace(/( (please|thanks|thank you|now|then|today|quickly|promptly|already|finally))+$/, "")
+        .trim();
+      if (!tail) continue;
+      /* "sorted and confirmed for Thursday": the next head owns
+         the tail; "done and dusted/done" is the benign idiom. */
+      if (/^(and|then) (confirmed|booked|sorted|agreed|settled|decided|handled|planned|completed|fixed|arranged|scheduled|reserved|done|finished)\b/.test(tail))
+        continue;
+      const benignTail =
+        /^(out|deal|and dusted|and done|for me|for us|ahead|in advance|with that|with it|with this)$/.test(tail) ||
+        /* locked in / pinned down / wrapped up particles — but
+           done/finished in is the exhaustion final, never benign */
+        (/^(in|up|down)$/.test(tail) && !/^(done|finished)$/.test(hm[0])) ||
+        /^with (thursday|wednesday|today|tomorrow|morning|afternoon)( morning| afternoon| evening)?$/.test(tail) ||
+        /^(on |for |at )?(thursday|wednesday|today|tomorrow)( morning| afternoon| evening)?( at (ten thirty|nine fifteen|ten|three|four|two))?$/.test(tail) ||
+        /^(on |for )?(morning|afternoon|evening)$/.test(tail) ||
+        /^(today|tomorrow) at (ten|three|four|two)$/.test(tail) ||
+        /^(it|that|this|that one|this one|the one|the appointment|my appointment|the slot|the booking|the visit)$/.test(tail) ||
+        /^(it|that|this)( for| on)? (thursday|wednesday|today|tomorrow)( morning| afternoon| evening)?$/.test(tail) ||
+        /^(in|into|on|to) (my|the|your) (diary|calendar|book|schedule|list|agenda)$/.test(tail) ||
+        /^to (go ahead|proceed|continue|attend|come|come in|show up|be there)$/.test(tail) ||
+        /^(yes|yeah|yep|count me in|sign me up|go ahead|perfect|great)$/.test(tail) ||
+        /* agreed/confirmed + a stated value, optionally with an
+           affirmation after it ("agreed, today at three") */
+        /^(thursday|wednesday|today|tomorrow)( morning| afternoon| evening)?( at (ten|three|four|two))?( yes| count me in| sign me up| go ahead)?$/.test(tail);
+      if (benignTail) continue;
+      const otherTail =
+        /\b(against|instead|different|another|pending|whatever|someone else|somebody else|anyone else|moved on|write off|lost cause|ship has sailed|at the door|giving up|give up|handing over|hand over|passed it on|passing it on)\b/.test(tail) ||
+        /\bfor (someone|somebody|anyone|anybody|him|her|them)\b/.test(tail) ||
+        /\bfor (my|his|her|their|our) (?!appointment\b|slot\b|booking\b|visit\b|diary\b|calendar\b)\w+\b/.test(tail) ||
+        /\bfor the (?!morning\b|afternoon\b|evening\b|slot\b|appointment\b|booking\b|visit\b|day\b|time\b|one\b|thursday\b|wednesday\b|today\b|tomorrow\b)(next |other |following )?\w+\b/.test(tail) ||
+        /\bfor (friday|monday|tuesday|saturday|sunday)\b/.test(tail);
+      if (otherTail) return null;
+      const tailCancel =
+        /\b(cancelling|canceling|cancelled|canceled|cancellation|scrapping|scrapped|binning|binned|ditching|ditched|dropping|dropped|calling off|called off|get rid of|getting rid of|cancel|scrap|bin|ditch)\b/.test(tail);
+      const tailMove =
+        /\b(moving|moved|shifting|shifted|rescheduling|rescheduled|postponing|postponed|deferring|deferred|delaying|delayed|swapping|swapped|adjusting|adjusted|rearranging|rearranged|pushing|pushed|pulling|pulled|changing|changed|a move|a change|move|shift|reschedule|postpone|change|swap|adjust|rearrange|defer|delay)\b/.test(tail);
+      const tailBook =
+        /\b(booking|booked|keeping|kept|confirming|reserving|book|keep|reserve|confirm)\b/.test(tail);
+      const classes = [tailCancel, tailMove, tailBook].filter(Boolean).length;
+      const prefixBook = /\bbook it\b/.test(prefix);
+      const prefixMove = /\bmove it\b/.test(prefix);
+      const prefixCancel = /\bcancel it\b/.test(prefix);
+      const slotStated = /\b(thursday|wednesday|morning|afternoon|ten thirty|nine fifteen)\b/.test(tail);
+      if (
+        classes === 1 &&
+        ((tailCancel && cancelOnOffer && !prefixBook && !prefixMove) ||
+          (tailMove && moveChips > 0 && (moveChips === 1 || slotStated) &&
+            !prefixBook && !prefixCancel) ||
+          (tailBook && bookChip && !cancelMoveChip && !prefixMove && !prefixCancel))
+      )
+        continue;
+      return null;
+    }
   }
   if (
     new RegExp(`\\b${CORRECTION_VALUE_SRC}\\b.*\\b(no wait|wait no|scratch that|strike that|hang on|hold on|correction)( please)?$`).test(t)

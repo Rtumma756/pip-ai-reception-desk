@@ -1596,3 +1596,115 @@ Preview deploy pending the Vercel upload rate limit;
 production unchanged (HTTPS GET 200, 20,645 B, md5
 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
 required before any production merge.
+
+## 31. D-30 fix round (Dec 12, 2026)
+
+Independent D-29 re-QA (`docs/QA-REPORT-PHASE8-D29-INDEPENDENT.md`,
+NO-SHIP) found D-29 fixed but D-30: HIGH infinitive tails
+(participle + "to move/book it") committing the wrong action at
+confirm/cancel-confirm/move-confirm for every participle; HIGH
+the "sorted" head committing on novel tails (after cancelling/
+moving, already passed it on, for the next patient, a different
+clinic/week, another doctor/month, through cancelling it
+tomorrow morning, already moved it to Friday afternoon) while
+the other participles clarified, and a yes-prefix re-exempting
+after-tails ("yes book it, handled after cancelling it"); HIGH
+moved-on/write-off finals committing the rejected value,
+voice-confirmed at Maya confirm, Sam cancel-confirm and the
+callback scene; MEDIUM rotated leaks (happy for someone else to
+take it, whatever suits the clinic, open to giving it up, okay
+with Thursday afternoon instead, same slot as last time at
+handoff); LOW over-clarification (afternoon works, I would like
+that appointment, move my appointment please, novel-doubt
+corrections). User approval on record Dec 11 ~1:08 p.m. EST
+("Go ahead — fix it, and all later rounds too") covers
+fix/test/push/QA rounds; production untouched, Preview only.
+No Vercel calls this round — the upload API is rate-limited
+(429 `api-upload-free`); Preview deploy is pending the limit
+and will be re-run by the parent. Production was checked by
+plain HTTPS GET only.
+
+**Root cause.** The tail grammar enumerated forms, and any tail
+one step beyond it committed because some heads (sorted, also
+agreed/confirmed) are bare affirmation words in the inner rules
+and a yes-prefix commits via the book-it/move-it rules — the
+other participles clarified only because they carry no
+affirmation of their own. REJECT_TAIL had no infinitive
+(to + base verb), no after/once/following + gerund, no
+for-the-next-patient/for-the-clinic, bare different/another
+only before day/time nouns, already + participle + particle
+broke the anchor, and a trailing time phrase (tomorrow
+morning, to Friday afternoon) escaped the anchored final.
+
+**Fix by structural class, not phrase list.** (1) A general
+participle-tail guard enforces the rule the grammar was
+approximating, for EVERY clear-participle head uniformly: the
+exemption holds only for an empty/benign tail (polite tail,
+sorted out, done deal, locked in, on/for/with a stated offered
+value, for me/us, an object/diary complement, to go ahead/
+attend) or a tail affirming exactly this beat's action and
+nothing else rejecting; any other substantive tail — a
+different action however phrased (infinitive, gerund,
+participle, bare verb), a different person/day/value,
+against/instead/pending, or a tail the matcher does not
+understand at all — clarifies. It runs after the
+marker-supersede and correction rewrite, so "handled by
+scrapping it, actually yes book it" still resolves, and a
+prefix affirming a different action never re-exempts a
+voiding tail. Affirming tails in every grammar form affirm
+their beat (decided to cancel/shift/reserve it, sorted after
+cancelling it, decided once moved, following cancellation).
+(2) The tail grammar itself is generalised as a second layer:
+after/once/following/before + gerund or participle, infinitive
+to + base verb + object/particle symmetric for every action
+verb, for + the/my/next-party noun generally (for Thursday/
+morning value complements stay benign), bare different/
+another/other + ANY noun, already + participle + object +
+particle, trailing time phrases in the qualifier tail
+(offered-day values excluded so a distinct stated alternative
+is never eaten as trailing time). (3) Moved-on finals
+(have/has/we/i + moved on + optional from/to object; moved on
+to a stated offered value stays the move itself) and the
+write-off predicate family (value is a write-off/lost cause/
+dead loss/non-starter, write it off), plus ship-has-sailed,
+value-is-history and at-the-door interruptions, clarify like
+beyond/history; excepting a distinct stated alternative still
+resolves (Thursday afternoon, morning ship has sailed) and a
+marker + clear final supersedes every class. (4) Rotated
+leaks: open/fine/okay/happy-class + for/to/with/about + a
+third party taking the value, a giving-up gerund/infinitive,
+or a stated value marked instead (happy with Thursday itself
+stays clear); deference to another party (whatever suits the
+clinic/you, whatever you decide, your call); same-<noun>-as-
+last-time keep-statives at every beat, tagged handoff/callback
+included. (5) LOW clear: bare part + works/suits/fits picks
+that part, wanting the offered appointment confirms it where
+no cancel/move chip makes it ambiguous, move my/the
+appointment affirms a single move chip; novel-doubt
+corrections (ship has sailed / someone at the door / that one
+is history / handled pending a move / moved on / write-off,
+actually …) resolve to the clear final.
+
+Builder probe `scripts/verify-phase8-d30-fixround.mjs`
+2956/2956 (all D-30 QA examples at confirm/cancel/move +
+rotated beats, 15 participles × 50 novel tails × 3 beats =
+2,250 cases and 360 yes-prefixed tails with zero rejected-value
+or wrong-action commits, 85 fresh moved-on/write-off finals,
+98 rotated leaks all clarify, clear speech 46/46 committed,
+corrections/alternatives, E2E Maya five D-30 confirm phrases
+store/advance nothing and would-like-that-appointment
+completes, Sam sorted-after-moving / decided-to-book /
+moved-on cancel nothing and decided-to-cancel cancels,
+callback-scene moved-on/write-off/sorted-after-cancelling/
+same-slot stay Scheduled and count-me-in resolves, handoff
+same-slot-as-last-time clarifies, 390 px zero overflow, zero
+console errors); D-29 probe 2154/2154, D-28 probe 885/885,
+D-27 probe 773/773, D-26 probe 679/679, D-25 probe 570/570
+on the same build. Lint 0 errors (7 pre-existing warnings),
+build clean. File sizes: matcher.tsx 67,017 B,
+matcher-lexicon.tsx 84,653 B, matcher-correction.tsx
+76,017 B, demo.tsx 83,084 B — all under the 92,160 B cap.
+Preview deploy pending the Vercel upload rate limit;
+production unchanged (HTTPS GET 200, 20,645 B, md5
+`f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
+required before any production merge.

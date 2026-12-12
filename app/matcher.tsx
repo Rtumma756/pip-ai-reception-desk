@@ -651,12 +651,14 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
   /* D-26: bare part + suitability ("afternoon would be good",
      "morning works for me please thanks") picks that part's slot
      where on offer; repeated polite tail is still polite. */
+  /* D-30: bare part + suitability verb ("afternoon works",
+     "morning suits") picks that part, as part-works-for-me does. */
   if (/\bmorning\b/.test(p) && !/\bafternoon\b/.test(p) &&
-      /\b(would be|works|suits|fits|is) (good|great|perfect|fine|ok|okay|alright|lovely|brilliant|ideal|better|best|for me|for us)\b|\bworks for (me|us)\b|\bsuits (me|us)\b/.test(p) &&
+      /\b(would be|works|suits|fits|is) (good|great|perfect|fine|ok|okay|alright|lovely|brilliant|ideal|better|best|for me|for us)\b|\bworks for (me|us)\b|\bsuits (me|us)\b|\bmorning (works|suits|fits)\b/.test(p) &&
       bySlot("thu-am"))
     return bySlot("thu-am");
   if (/\bafternoon\b/.test(p) && !/\bmorning\b/.test(p) &&
-      /\b(would be|works|suits|fits|is) (good|great|perfect|fine|ok|okay|alright|lovely|brilliant|ideal|better|best|for me|for us)\b|\bworks for (me|us)\b|\bsuits (me|us)\b/.test(p) &&
+      /\b(would be|works|suits|fits|is) (good|great|perfect|fine|ok|okay|alright|lovely|brilliant|ideal|better|best|for me|for us)\b|\bworks for (me|us)\b|\bsuits (me|us)\b|\bafternoon (works|suits|fits)\b/.test(p) &&
       bySlot("thu-pm"))
     return bySlot("thu-pm");
   /* D-26 clear referent affirmations at a book-confirm beat
@@ -740,6 +742,18 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
     if (/\b(that|this|the) booking is (right|correct|perfect|fine|good)\b/.test(p) && byLabel(/^yes/) &&
         !choices.some((c) => /cancel|move/i.test(c.label)))
       return byLabel(/book it/) ?? byLabel(/^yes/);
+    /* D-30 clear direct speech: wanting the offered appointment
+       ("I would like that appointment") confirms it where no
+       cancel/move chip makes it ambiguous; moving my/the
+       appointment ("move my appointment please") affirms the
+       move where a single move chip is on offer (at a two-move-
+       chip beat with no stated slot it still clarifies). */
+    if (/\b(i would like|i want|i need|id like) (that|this|the) (appointment|slot|visit|booking|one)\b/.test(p) && byLabel(/^yes/) &&
+        !choices.some((c) => /cancel|move/i.test(c.label)))
+      return byLabel(/book it/) ?? byLabel(/^yes/);
+    if (/\bmove (my|the|your|this|that) (appointment|visit|booking|slot)\b/.test(p) && byLabel(/move it/) &&
+        choices.filter((c) => /move it/i.test(c.label)).length === 1)
+      return byLabel(/move it/);
   }
   /* D-29 affirming participle tail at the right beat: a tail
      naming this beat's action affirms it ("handled by
@@ -750,17 +764,38 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
      action (or a non-participle context naming it). A move
      tail with two move chips and no stated slot clarifies
      rather than guessing a slot. */
+  /* D-30: affirming tails in every grammar form affirm their
+     beat — infinitive (decided to cancel/shift/reserve it),
+     after/once/following (sorted after cancelling it, decided
+     once moved), already + participle. The correction guard has
+     already clarified every wrong-action/other tail, so a
+     participle head + this beat's action word here is the
+     affirming tail and only that. */
+  const partHead =
+    /\b(confirmed|booked|sorted|agreed|settled|decided|organised|organized|planned|handled|completed|taken care of|resolved|finalised|finalized|arranged|scheduled|fixed|approved|listed|included)\b/.test(p);
   if (/\b(cancelling|canceling|cancelled|canceled|cancellation|scrapping|scrapped|binning|binned|ditching|ditched)\b/.test(p) &&
       !/\b(book|booking|moving|shifting|rescheduling)\b/.test(p) && byLabel(/cancel/))
+    return byLabel(/cancel it/) ?? byLabel(/cancel/);
+  if (partHead && /\b(to cancel|to scrap|to bin|to ditch|to drop|once cancelled|following cancellation|after cancelling|already cancelled)\b/.test(p) &&
+      !/\b(book|booking|moving|shifting|rescheduling|move it)\b/.test(p) && byLabel(/cancel/))
     return byLabel(/cancel it/) ?? byLabel(/cancel/);
   if (/\b(moving|moved|shifting|shifted|rescheduling|rescheduled|postponing|postponed|pushing|pushed|changing|changed)\b/.test(p) &&
       !/\b(book|booking|cancel|cancelling)\b/.test(p) && byLabel(/move it/) &&
       (choices.filter((c) => /move it/i.test(c.label)).length === 1 ||
        /\b(thursday|wednesday|morning|afternoon)\b/.test(p)))
     return byLabel(/move it/);
+  if (partHead && /\b(to move|to shift|to reschedule|to change|to postpone|to swap|once moved|once shifted|after moving|after shifting|already moved|already shifted)\b/.test(p) &&
+      !/\b(book|booking|cancel|cancelling|cancel it)\b/.test(p) && byLabel(/move it/) &&
+      (choices.filter((c) => /move it/i.test(c.label)).length === 1 ||
+       /\b(thursday|wednesday|morning|afternoon)\b/.test(p)))
+    return byLabel(/move it/);
   if (/\b(booking|booked|keeping|kept)\b/.test(p) &&
-      /\b(confirmed|booked|sorted|agreed|settled|decided|organised|organized|planned|handled|completed|taken care of|resolved|finalised|finalized)\b/.test(p) &&
+      partHead &&
       !/\b(cancel|cancelling|moving|shifting|rescheduling)\b/.test(p) && byLabel(/^yes/) &&
+      !choices.some((c) => /cancel|move/i.test(c.label)))
+    return byLabel(/book it/) ?? byLabel(/^yes/);
+  if (partHead && /\b(to book|to keep|to reserve|to confirm|once booked|after booking|already booked)\b/.test(p) &&
+      !/\b(cancel|cancelling|moving|shifting|rescheduling|move it|cancel it)\b/.test(p) && byLabel(/^yes/) &&
       !choices.some((c) => /cancel|move/i.test(c.label)))
     return byLabel(/book it/) ?? byLabel(/^yes/);
   if (/\b(cancelling|cancelled|canceled)\b/.test(p) && !/\bbook\b/.test(p) && byLabel(/cancel/))
