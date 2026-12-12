@@ -633,6 +633,28 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
      the offered slot, as "book Thursday morning please" does. */
   if (/\bconfirm\b/.test(p) && /\b(thursday|wednesday|morning|afternoon|it|that|this|slot|appointment|booking|visit|time|day)\b/.test(p) && byLabel(/^yes/))
     return byLabel(/book it|move it/) ?? byLabel(/^yes/);
+  /* D-26: "confirm cancel/move/book please" at a confirm beat
+     confirms the named action, as confirm-Thursday does. */
+  if (/\bconfirm (cancel|move|book|change|reschedule)\b/.test(p) && byLabel(/^yes/))
+    return byLabel(/cancel it|move it|book it/) ?? byLabel(/^yes/);
+  /* D-26: bare part + suitability ("afternoon would be good",
+     "morning works for me please thanks") picks that part's slot
+     where on offer; repeated polite tail is still polite. */
+  if (/\bmorning\b/.test(p) && !/\bafternoon\b/.test(p) &&
+      /\b(would be|works|suits|fits|is) (good|great|perfect|fine|ok|okay|alright|lovely|brilliant|ideal|better|best|for me|for us)\b|\bworks for (me|us)\b|\bsuits (me|us)\b/.test(p) &&
+      bySlot("thu-am"))
+    return bySlot("thu-am");
+  if (/\bafternoon\b/.test(p) && !/\bmorning\b/.test(p) &&
+      /\b(would be|works|suits|fits|is) (good|great|perfect|fine|ok|okay|alright|lovely|brilliant|ideal|better|best|for me|for us)\b|\bworks for (me|us)\b|\bsuits (me|us)\b/.test(p) &&
+      bySlot("thu-pm"))
+    return bySlot("thu-pm");
+  /* D-26 clear referent affirmations at a book-confirm beat
+     ("keep/take that one", "that one confirmed/booked"): affirm
+     only where no cancel/move chip makes keep ambiguous. */
+  if (!choices.some((c) => /cancel|move/i.test(c.label)) && byLabel(/^yes/) &&
+      (/\b(keep|take) that one\b/.test(p) ||
+       /\b(that one|this one|thursday|wednesday|it) (is )?(confirmed|booked|sorted|agreed)\b/.test(p)))
+    return byLabel(/book it/) ?? byLabel(/^yes/);
   if (/\bcancel it\b/.test(p)) return byLabel(/cancel it/) ?? byLabel(/^yes/);
   /* Leading yes confirms only where a yes chip is on offer; at the
      name/intent beats it is a filler before the value ("yes Maya
@@ -660,8 +682,8 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
      thanks where only thank-you chips are; at beats with neither
      it carries no value and clarifies. */
   if (
-    /^(?:(spot on|bang on|dead on|right on|crack on|lets roll|full steam ahead|green light|thumbs up|brill|fab|mint|wizard|champion|righto|proper job|job done|all sorted|sorted|nice one|happy days|bob on|lets go|tremendous|first class|top notch|top drawer|first rate|world class|all in)( please| thanks| thank you| then)?|(alright|okay|ok|alrighty)( please| thanks| thank you)?|((alright|okay|ok|alrighty|yeah|yes|basically|obviously|simply|actually|literally|honestly|frankly|of course|by all means) )?(that |thats )?(sounds |will do )?(cool|amazing|sweet|neat|handy|ideal|marvellous|marvelous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|great|perfect|fine|good|sound|sorted|glad|happy|pleased|delighted|thrilled|chuffed|nicely|certainly|definitely|absolutely|surely|yes|yeah|yep)( yes| yeah)?( please| thanks| thank you)?)$/.test(p.trim()) ||
-    /^(spot on|bang on|dead on|right on|game on|thumbs up|locked in|all in|count me in|sign me up|i am in|im in|book me in)( please| thanks| thank you)?$/.test(pS.trim())
+    /^(?:(spot on|bang on|dead on|right on|crack on|lets roll|full steam ahead|green light|thumbs up|brill|fab|mint|wizard|champion|righto|proper job|job done|all sorted|sorted|nice one|happy days|bob on|lets go|tremendous|first class|top notch|top drawer|first rate|world class|all in)( please| thanks| thank you| then)*|(alright|okay|ok|alrighty)( please| thanks| thank you)?|((alright|okay|ok|alrighty|yeah|yes|basically|obviously|simply|actually|literally|honestly|frankly|of course|by all means) )?(that |thats )?(sounds |will do )?(cool|amazing|sweet|neat|handy|ideal|marvellous|marvelous|splendid|smashing|fabulous|terrific|superb|delightful|pleasant|cracking|ace|magic|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|great|perfect|fine|good|sound|sorted|glad|happy|pleased|delighted|thrilled|chuffed|nicely|certainly|definitely|absolutely|surely|yes|yeah|yep)( yes| yeah)?( please| thanks| thank you)*)$/.test(p.trim()) ||
+    /^(spot on|bang on|dead on|right on|game on|thumbs up|locked in|all in|count me in|sign me up|i am in|im in|book me in)( please| thanks| thank you)*$/.test(pS.trim())
   ) {
     const affirm = byLabel(/^yes/) ??
       (choices.every((c) => /thank|great/i.test(c.label))

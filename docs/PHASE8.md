@@ -1245,3 +1245,95 @@ Preview deploy pending the Vercel upload rate limit; production
 unchanged (HTTPS GET 200, 20,645 B, md5
 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA required
 before any production merge.
+
+## 27. D-26 fix round (Dec 11, 2026)
+
+Independent D-25 re-QA (`docs/QA-REPORT-PHASE8-D25-INDEPENDENT.md`,
+CONDITIONAL SHIP, 590+234 cases) found D-25 fixed but D-26: a HIGH
+postposed removal qualifier outside the apart/scratched/gone/
+off-the-list set committing the rejected value ("yes cancel it,
+that one parked" cancelled Sam's Friday appointment,
+voice-confirmed; parked/ditched/nixed/struck-through/
+crossed-through/out-of-the-diary/calendar/running and dump-that-one
+each 9/9 beats), HIGH hurry/farewell residuals (running behind
+schedule, behind schedule, late already, see you next time, 9/9)
+plus benign whatever / things as they are / same again / the
+usual, a MEDIUM leak (one/a snag, one ask, one/a reminder), and
+LOW over-clarification ("afternoon would be good", "confirm
+cancel please", polite-tail distinct-alternative forms). User
+approval on record Dec 11 ~1:08 p.m. EST ("Go ahead — fix it, and
+all later rounds too") covers fix/test/deploy Preview/push/QA
+rounds; production untouched, Preview only. No Vercel calls this
+round — the upload API is rate-limited (429 `api-upload-free`,
+~24 h from Dec 11 evening EST); Preview deploy is pending the
+limit and will be re-run by the parent. Production was checked by
+plain HTTPS GET only.
+
+**Fix by class, not phrase list.** (1) Postposed removal qualifier
+after ANY referent clarifies generally: the removal-participle
+class is open-ended (parked/ditched/nixed/benched/dumped/axed/
+jettisoned/torpedoed/kiboshed/quashed/spiked/blackballed/
+redlined/voided/annulled/rescinded/revoked/withdrawn/retracted/
+unscheduled/unbooked/tabled/mothballed/scuttled/trashed/… and any
+other -ed participle, with clear participles exempt —
+confirmed/booked/sorted/agreed/settled/fixed/arranged/scheduled/
+reserved/saved/secured/locked/pinned/noted/marked/included/added/
+listed/registered/enrolled/accepted/approved/wanted/needed/
+preferred/chosen/picked/selected), struck/crossed/rubbed/whited
+through/out forms, out-of-the-<noun> / off-the-<noun> /
+not-on-the-<noun> frames generally (diary/calendar/running/
+contention/picture/agenda/roster/books/menu/slate/docket…),
+in-the-bin/trash, down-the-drain, dead-and-buried; bare removal
+predicate finals included. Removal verb + referent final clarifies
+generally (dump/drop/ditch/bin/axe/nix/park/bench/scrap/…/
+get-rid-of/do-away-with that one / Thursday / the slot, with or
+without through/out/off/away particle), and removal verbs join
+the rejection-verb stripper so a correction naming a distinct
+alternative still resolves ("dump Thursday morning, Thursday
+afternoon"). Excepting a distinct stated alternative still
+resolves ("Thursday morning, afternoon parked / afternoon out of
+the diary / dump afternoon"); confirm/book/keep/take that-one and
+that-one-confirmed/booked stay clear at a book-confirm beat.
+(2) Hurry/farewell/keep done scale generally: (running) behind
+schedule, late already / already late, see-you-next-time/anon and
+the see-you tail generally, whatever (bare final; whatever-happens
+stays clear), things/as-things as they are, same again, the
+usual, adios/ciao/cheerio/so-long/farewell/au-revoir, clock-is-
+ticking, my-ride/taxi-is-here, overdue/expected/due elsewhere
+clarify after an affirmation/value, lone/marker wrap-it-up and
+thank-you beats staying clear. A marker + clear final segment
+supersedes all of these ("that one parked, actually yes book
+it", "one snag, actually yes book it"). (3) MEDIUM leaks: one/a +
+noun doubt class generally (thing/note/problem/question/snag/ask/
+reminder/point/hitch/wrinkle/hiccup/worry/reservation/hesitation/
+qualm/misgiving/doubt/query/favour/favor/request/heads-up/
+warning/footnote/addendum/detail/catch/caveat/concern/issue/red-
+flag…, another/one-last/just-one/quick/small forms and bare
+snag/ask/reminder/point finals included); one moment/second/
+minute are not in the noun class, sure thing and first thing
+stay clear. (4) LOW clear: "afternoon/morning would be good" and
+"morning works for me" pick that part's slot, "confirm
+cancel/move/book please" confirms the named action at a confirm
+beat, and a repeated polite tail ("please thanks") stays polite
+on distinct-alternative and affirmation forms ("Thursday morning,
+afternoon apart please thanks" resolves to Thursday morning).
+
+Builder probe `scripts/verify-phase8-d26-fixround.mjs` 679/679
+(all D-26 QA examples, 210 fresh doubt/withdrawal/keep/done
+finals across all beats with zero rejected-value commits, 126
+fresh leaks all clarify, clear speech 204/204 committed incl.
+distinct-alternative removal forms and reserve idioms,
+corrections/alternatives, E2E Sam "yes cancel it, that one
+parked" cancels nothing and Maya parked/behind-schedule/one-snag
+store nothing, callback-scene parked/behind-schedule/one-snag/
+see-you-next-time and parked/dump-that-one/one-reminder stay,
+390 px zero overflow, zero console errors); D-25 and D-24 probes
+re-run on the same build (results in
+`docs/QA-REPORT-PHASE8-D26-FIXROUND.md`). Lint 0 errors (7
+pre-existing warnings), build clean. File sizes: matcher.tsx
+55,559 B, matcher-lexicon.tsx 65,874 B, matcher-negation.tsx
+15,595 B, matcher-correction.tsx 45,491 B, demo.tsx 83,084 B —
+all under the 92,160 B cap. Preview deploy pending the Vercel
+upload rate limit; production unchanged (HTTPS GET 200, 20,645 B,
+md5 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
+required before any production merge.

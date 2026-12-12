@@ -188,14 +188,15 @@ export function stripNegatedExplicit(text: string): NegationStrip {
      Thursday afternoon"). Only the cue+action span is removed. */
   positive = positive.replace(/\b(?:not|dont|do not|no) (cancel|change)\b/g, record);
   positive = positive.replace(/\s+/g, " ");
-  /* D-15 rejection verbs: "scratch/scrap/forget/ditch/skip <value>"
+  /* D-26 removal verbs generally (dump/axe/trash/… <value>)
+     join the D-15 rejection verbs: "scratch/scrap/forget/ditch/skip <value>"
      negates that value exactly as a cue does, so a distinct stated
      alternative after it is picked ("scratch Thursday morning,
      Thursday afternoon instead") and the rejected value alone
      clarifies. "Scratch that, Thursday afternoon" is a correction
      (pronoun object), not a negation of the alternative. */
   positive = positive.replace(
-    new RegExp(`\\b(?:scratch|scrap|forget|ditch|nix|bin|drop|skip|hold off on|hold off|pause|shelve|abandon|withdraw|undo|retract|strike|call off|table|park) (?:the )?${NEG_TARGET_SRC}\\b${NEG_OR_SRC}`, "g"),
+    new RegExp(`\\b(?:scratch|scrap|forget|ditch|nix|bin|drop|skip|hold off on|hold off|pause|shelve|abandon|withdraw|undo|retract|strike|call off|table|park|dump|axe|bench|veto|quash|spike|trash|junk|discard|kill|bury|blackball|kibosh|mothball|scuttle|torpedo|jettison|redline|void|annul|rescind|revoke|delete|erase|remove|exclude|omit|slash|chop|cut|trim|unbook|unschedule|get rid of) (?:the )?${NEG_TARGET_SRC}\\b${NEG_OR_SRC}`, "g"),
     record,
   );
   positive = positive.replace(/\s+/g, " ");

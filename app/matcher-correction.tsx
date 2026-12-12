@@ -155,7 +155,7 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
      to run, running late, in a rush, that-is-a-wrap / bare wrap,
      wrap-it-all-up) is the same scale, not a phrase list. */
   const DONE_FINAL_SRC =
-    "(?:i (?:have|need|must) to (?:go|run|leave|dash)|i have got to go|got to go|gotta (?:go|run|dash)|must (?:dash|run|fly)|time to go|time for me to (?:go|leave)|home time|that is all|thats all|that will be all|that is everything|thats everything|nothing else|nothing more|nothing further|no more|i am done|im done|we are done|all done|done here|done now|i am finished|all finished|finished here|wrap it up|wrap this up|wrap that up|wrap things up|wrap up|wrapping (?:things |it |this |that )?up|all wrapped up|wrapped up|closing up|shutting up shop|calling it (?:a day|quits)|call it a day|end of story|end of (?:discussion|conversation|the line|the road)|(?:our |my )?time is up|times up|out of time|we are out of time|enough for (?:today|now)|that is enough|thats enough|enough already|enough|that is plenty|plenty for (?:today|now)|that suffices|enough said|say no more|that covers it|that settles it|(?:i will|ill|let me|i should|i must|i have to|need to|have to)? ?let you go|leave you to it|i will leave you to it|i am off|im off|i am away|i am gone|i am out of here|heading (?:off|out|away|home|back)|signing (?:off|out)|logging (?:off|out)|checking out|away i go|off i go|out i go|home i go|back to (?:work|it|business|school|class)|back to the (?:grind|office|desk)|show over|the show is over|show is over|over to (?:you|him|her|them)|over and (?:done|out)|done and (?:dusted|done)|that is (?:the|your|my) lot|that is a lot|full stop|period|final answer|final word|last word|already settled|settled already|it is settled|all settled|that is settled|settled then|settled|toss up|a toss up|see you(?: later| soon| then)?|be seeing you|catch you later|until next time|take care|all the best|best wishes|peace out|curtains|lights out|mission complete|all complete|got to (?:go|run|dash|leave|fly)|have got to (?:go|run|dash|leave)|need to (?:run|dash|fly|head (?:off|out|home))|running (?:late|behind)|i am running (?:late|behind)|im running (?:late|behind)|in a (?:rush|hurry)|hurrying|rushing off|dashing off|must be off|better be (?:going|off)|time i was going|i should (?:go|be going|head off)|(?:talk|speak|chat) (?:to you )?(?:soon|later|again|then)|(?:talk|speak|chat) again soon|catch you soon|catch up (?:soon|later)|see you around|bye for now|bye then|later then|that is a wrap|thats a wrap|a wrap|wrap (?:it|that|this|things|everything) all up|wrap all up|wrapping (?:it|that|this|things) all up|wrap|that is it|thats it|that is me done|done for (?:today|now)|finished for today|all over|bedtime)";
+    "(?:i (?:have|need|must) to (?:go|run|leave|dash)|i have got to go|got to go|gotta (?:go|run|dash)|must (?:dash|run|fly)|time to go|time for me to (?:go|leave)|home time|that is all|thats all|that will be all|that is everything|thats everything|nothing else|nothing more|nothing further|no more|i am done|im done|we are done|all done|done here|done now|i am finished|all finished|finished here|wrap it up|wrap this up|wrap that up|wrap things up|wrap up|wrapping (?:things |it |this |that )?up|all wrapped up|wrapped up|closing up|shutting up shop|calling it (?:a day|quits)|call it a day|end of story|end of (?:discussion|conversation|the line|the road)|(?:our |my )?time is up|times up|out of time|we are out of time|enough for (?:today|now)|that is enough|thats enough|enough already|enough|that is plenty|plenty for (?:today|now)|that suffices|enough said|say no more|that covers it|that settles it|(?:i will|ill|let me|i should|i must|i have to|need to|have to)? ?let you go|leave you to it|i will leave you to it|i am off|im off|i am away|i am gone|i am out of here|heading (?:off|out|away|home|back)|signing (?:off|out)|logging (?:off|out)|checking out|away i go|off i go|out i go|home i go|back to (?:work|it|business|school|class)|back to the (?:grind|office|desk)|show over|the show is over|show is over|over to (?:you|him|her|them)|over and (?:done|out)|done and (?:dusted|done)|that is (?:the|your|my) lot|that is a lot|full stop|period|final answer|final word|last word|already settled|settled already|it is settled|all settled|that is settled|settled then|settled|toss up|a toss up|see you(?: later| soon| then| next time| anon| around| in a bit| tomorrow| next week)?|be seeing you|catch you later|until next time|take care|all the best|best wishes|peace out|curtains|lights out|mission complete|all complete|got to (?:go|run|dash|leave|fly)|have got to (?:go|run|dash|leave)|need to (?:run|dash|fly|head (?:off|out|home))|running (?:late|behind)|i am running (?:late|behind)|im running (?:late|behind)|in a (?:rush|hurry)|hurrying|rushing off|dashing off|must be off|better be (?:going|off)|time i was going|i should (?:go|be going|head off)|(?:talk|speak|chat) (?:to you )?(?:soon|later|again|then)|(?:talk|speak|chat) again soon|catch you soon|catch up (?:soon|later)|see you around|bye for now|bye then|later then|that is a wrap|thats a wrap|a wrap|wrap (?:it|that|this|things|everything) all up|wrap all up|wrapping (?:it|that|this|things) all up|wrap|that is it|thats it|that is me done|done for (?:today|now)|finished for today|all over|bedtime|(?:running |i am running |im running )?behind schedule|running behind schedule|late already|already late|see you next time|see you anon|whatever|things as they are|as things are|same again|the usual|adios|ciao|cheerio|so long|farewell|au revoir|clock is ticking|my (?:ride|taxi|cab|car|train|bus) is here|overdue|expected elsewhere|due elsewhere)";
   const withdrawal = (f: string): boolean =>
     asIs(f) || keepFinal(f.replace(/^(yes|yeah|yep|please) /, "")) || hasAntonymWithdrawal(f) ||
     /* D-21 same-appointment keep-final: where cancel/move is on
@@ -176,7 +176,7 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
     if (!f || fillerOnly(prefix)) return false;
     if (asIs(f)) return true;
     if (keepFinal(f)) return true;
-    if (new RegExp(`^${DONE_FINAL_SRC}( please| thanks| thank you| now)?$`).test(f) &&
+    if (new RegExp(`^${DONE_FINAL_SRC}( please| thanks| thank you| now)*$`).test(f) &&
         !/^(wrap|end of story|done and dusted|final answer|full stop|settled)/.test(f))
       return true;
     /* D-19 keep/antonym finals reject (status quo / withdrawal). */
@@ -266,7 +266,14 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
        alternative still resolves. */
     const EXCEPT_NP =
       `(?:${EXCEPT_VALUE}|(?:that|this|the) ${CLOCK_SRC}|(?:that|this|the|my|your|our) (?:\\w+ ){0,2}(?:one|slot|option|choice|visit|appointment|booking|time|day|thing|name|reference|callback|meeting|session|date|place|spot|itself|thursday|wednesday|morning|afternoon|today|tomorrow)|that|this|these|those|it|one|slot|option|choice|visit|appointment|booking|time|day|thing|date|callback|patel|lee|rivera)`;
-    /* D-25 postposed exception/rejection qualifier, by class: any
+    /* D-26: postposed removal qualifier by class generally —
+       any referent + removal participle (parked/ditched/nixed/
+       struck-through/crossed-through, open-ended -ed participle
+       with clear participles exempt: confirmed/booked/sorted…),
+       out-of-the-<noun> / off-the-<noun> / in-the-bin frames,
+       removal verb + referent (dump that one). Distinct stated
+       alternative still resolves; polite tail may repeat.
+       D-25 postposed exception/rejection qualifier, by class: any
        referent + apart/scratched/gone/off-the-list/off-the-table/
        aside/excluded/… rejects that referent, at every beat
        (tagged callback/handoff included — this guard runs before
@@ -274,21 +281,28 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
        predicate generally, bare final included. Excepting a
        distinct stated alternative still resolves. */
     const EXCEPT_QUAL =
-      "(?:aside|apart|excluded|excepted|out of it|out of that|out of this|left out|omitted|removed|dropped|ruled out|crossed (?:out|off)|struck (?:out|off)|taken out|scratched(?: out| off)?|gone|off the (?:list|table|cards|board|schedule|diary|calendar|roster)|not on the (?:list|table|cards)|off limits|out of the question|not an option|deleted|erased|wiped|void|vetoed|rejected|eliminated|dismissed|shelved|binned|canned|scrapped|dead|finished|history|toast|kaput|a goner|shut|closed|out|off)";
+      "(?:aside|apart|excluded|excepted|out of the \\w+|out of it|out of that|out of this|left out|omitted|removed|dropped|ruled out|crossed (?:out|off|through)|struck (?:out|off|through)|taken out|scratched(?: out| off)?|gone|off the \\w+|not on the \\w+|in the (?:bin|trash|rubbish|skip)|down the (?:drain|pan|toilet)|dead and buried|off limits|out of the question|not an option|deleted|erased|wiped|void|vetoed|rejected|eliminated|dismissed|shelved|binned|canned|scrapped|dead|finished|history|toast|kaput|a goner|shut|closed|rubbed out|whited out|(?:parked|ditched|nixed|benched|dumped|jettisoned|torpedoed|axed|kiboshed|quashed|spiked|blackballed|redlined|voided|annulled|rescinded|revoked|withdrawn|retracted|unscheduled|unbooked|tabled|mothballed|scuttled|trashed|junked|discarded|buried|killed|slashed|chopped|trimmed|cut)|(?!(?:confirmed|booked|sorted|agreed|settled|fixed|arranged|scheduled|reserved|saved|secured|locked|pinned|noted|marked|included|added|listed|registered|enrolled|accepted|approved|wanted|needed|preferred|chosen|picked|selected)\\b)[a-z]{3,}ed|out|off)";
     const QUAL_TAIL =
-      "(?: from (?:the (?:list|table|rest|schedule|diary|calendar|roster)|that|it|this|everything))?(?: please| thanks| thank you| now| then| today)?";
+      "(?: from (?:the (?:list|table|rest|schedule|diary|calendar|roster)|that|it|this|everything))?(?: please| thanks| thank you| now| then| today)*";
     const exceptFinals: [RegExp, boolean, boolean][] = [
-      [new RegExp(`^(.*?)\\b(?:just |simply |only |merely |really |but |except )?(?:not|no|never) (?:on |for |in |at )?(${EXCEPT_NP})(?: please| thanks| thank you)?$`), false, false],
-      [new RegExp(`^(.*?)\\b(?:besides|barring|excepting|excluding|omit|omitting|leave out|leaving out|skip|exclude) (${EXCEPT_NP})(?: please| thanks| thank you)?$`), true, true],
-      [new RegExp(`^(.*?)\\bwithout (?!(?:a |any )?(?:doubt|question|problem|hesitation|delay|fail)\\b)(${EXCEPT_NP})(?: please| thanks| thank you)?$`), true, true],
+      [new RegExp(`^(.*?)\\b(?:just |simply |only |merely |really |but |except )?(?:not|no|never) (?:on |for |in |at )?(${EXCEPT_NP})(?: please| thanks| thank you)*$`), false, false],
+      [new RegExp(`^(.*?)\\b(?:besides|barring|excepting|excluding|omit|omitting|leave out|leaving out|skip|exclude) (${EXCEPT_NP})(?: please| thanks| thank you)*$`), true, true],
+      [new RegExp(`^(.*?)\\bwithout (?!(?:a |any )?(?:doubt|question|problem|hesitation|delay|fail)\\b)(${EXCEPT_NP})(?: please| thanks| thank you)*$`), true, true],
       [new RegExp(`^(.*?)\\bwith (${EXCEPT_NP}) ${EXCEPT_QUAL}${QUAL_TAIL}$`), false, true],
       [new RegExp(`^(.*?)\\b(${EXCEPT_NP}) (?:(?:is|are|was|were) (?:now )?|now |got |gets |getting )?${EXCEPT_QUAL}${QUAL_TAIL}$`), false, true],
-      [new RegExp(`^(.*?)\\b(?:\\w+ (${EXCEPT_NP}) (?:aside|apart|out|off(?: the (?:list|table|cards|board|schedule|diary|calendar|roster))?)|(?!book\\b)\\w+ (${EXCEPT_NP}) away)${QUAL_TAIL}$`), false, true],
-      [new RegExp(`^(.*?)\\b(?!book\\b|fire\\b)\\w+ (?:away|apart|aside) (${EXCEPT_NP})${QUAL_TAIL}$`), false, true],
+      [new RegExp(`^(.*?)\\b(?:(?!(?:thursday|wednesday|morning|afternoon|today|tomorrow|ten|three|four|two|yes)\\b)\\w+ (${EXCEPT_NP}) (?:aside|apart|out|through|off(?: the \\w+)?)|(?!book\\b)\\w+ (${EXCEPT_NP}) away)${QUAL_TAIL}$`), false, true],
+      [new RegExp(`^(.*?)\\b(?!book\\b|fire\\b|thursday\\b|wednesday\\b|morning\\b|afternoon\\b|today\\b|tomorrow\\b)\\w+ (?:away|apart|aside) (${EXCEPT_NP})${QUAL_TAIL}$`), false, true],
+      /* D-26 removal verb + referent final ("dump that one",
+         "ditch thursday", "axe the slot", "get rid of that one"):
+         the removal-verb class generally, distinct alternative
+         still resolves. Confirm/book/keep/take that-one stay clear
+         (not removal verbs). */
+      [new RegExp(`^(.*?)\\b(?:dump|drop|ditch|bin|axe|nix|park|bench|scrap|scratch|strike|cross|rub|wipe|knock|clear|push|shove|toss|chuck|throw|fling|hurl|eject|jettison|torpedo|veto|quash|spike|redline|void|annul|rescind|revoke|withdraw|retract|delete|erase|remove|exclude|omit|skip|forget|abandon|shelve|table|kill|bury|can|blackball|kibosh|unschedule|unbook|mothball|scuttle|trash|junk|discard|slash|chop|cut|trim|deep six|eighty six|get rid of|do away with) (${EXCEPT_NP})(?: (?:through|out|off|away|aside|apart))?${QUAL_TAIL}$`), false, true],
+      [new RegExp(`^(.*?)\\b(?:dump|drop|ditch|bin|axe|nix|park|bench|scrap|scratch|strike|cross|rub|wipe|knock|clear|toss|chuck|throw|jettison|torpedo|veto|quash|spike|void|delete|erase|remove|exclude|omit|skip|shelve|table|trash|junk|discard) (?:through|out|off) (${EXCEPT_NP})${QUAL_TAIL}$`), false, true],
       /* Bare rejection-predicate final ("yes book it, off the
          table / apart / scratched / gone") rejects the affirmed
          value with no referent stated. */
-      [new RegExp(`^(.*?)\\b(?:is |are |was |were )?(off the (?:list|table|cards)|not on the (?:list|table|cards)|apart|scratched|gone)${QUAL_TAIL}$`), false, false],
+      [new RegExp(`^(.*?)\\b(?:is |are |was |were )?(off the \\w+|out of the \\w+|not on the \\w+|in the (?:bin|trash|rubbish)|down the drain|dead and buried|apart|scratched|gone|parked|ditched|nixed|benched|dumped|axed|jettisoned|torpedoed|kiboshed|quashed|spiked|blackballed|redlined|voided|annulled|rescinded|revoked|withdrawn|retracted|unscheduled|unbooked|tabled|mothballed|scuttled|trashed|junked|discarded|struck through|crossed through|rubbed out|whited out)${QUAL_TAIL}$`), false, false],
     ];
     for (const [re, besidesClass, stripDistinct] of exceptFinals) {
       const m = t.match(re);
@@ -302,7 +316,7 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
         /* Distinct alternative excepted: drop the except segment
            so the asserted value stands alone ("Thursday morning,
            afternoon aside" -> "Thursday morning"). */
-        if (stripDistinct) t = prefix.replace(/\b(leave|take|move|slide|roll|exclude|omit|skip|count|rule|cross|strike|scratch|knock|put|set|with) ?$/, "");
+        if (stripDistinct) t = prefix.replace(/\b(leave|take|move|slide|roll|exclude|omit|skip|count|rule|cross|strike|scratch|knock|put|set|with|dump|drop|ditch|bin|axe|nix|park|bench|scrap|rub|wipe|clear|toss|chuck|throw|veto|delete|erase|remove|forget|shelve|table|kill|bury|trash|junk|discard) ?$/, "");
         break;
       }
       /* A postposed form whose prefix is only the value's own day
@@ -313,7 +327,7 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
        DONE_FINAL_SRC): substantive prefix + done segment clarifies;
        lone/marker-final wrap-it-up and thank-you beats stay clear. */
     const doneTrail = t.match(
-      new RegExp(`^(.*?)\\b(${DONE_FINAL_SRC})( please| thanks| thank you| now)?$`),
+      new RegExp(`^(.*?)\\b(${DONE_FINAL_SRC})( please| thanks| thank you| now)*$`),
     );
     if (doneTrail && doneTrail[1].trim() && !fillerOnly(doneTrail[1]) &&
         !choices.every((c) => /thank|great/i.test(c.label)) &&
@@ -338,7 +352,7 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
       !/^(actually|wait|sorry|no wait|hang on|hold on|i mean|or rather)\b/.test(lone) &&
       !/\b(actually|wait|sorry|i mean|or rather) \w/.test(lone) &&
       (interrogative(lone) ||
-        (new RegExp(`^${DONE_FINAL_SRC}( please| thanks| thank you| now)?$`).test(lone) &&
+        (new RegExp(`^${DONE_FINAL_SRC}( please| thanks| thank you| now)*$`).test(lone) &&
           !/^(wrap|end of story|done and dusted|final answer|full stop|settled)/.test(lone) &&
           !choices.every((c) => /thank|great/i.test(c.label))) ||
         withdrawal(lone.replace(/^(lets|let us|i will|we will|ill) /, "")) ||
