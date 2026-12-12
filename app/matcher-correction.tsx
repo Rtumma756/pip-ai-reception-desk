@@ -50,7 +50,20 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
        benign complement; a smuggled modifier after it
        ("at reception for Friday") still clarifies. */
     .replace(/\b(?:at|with|over|by|through|via|in|on) (?:the |our )?(?:reception|clinic|front desk|desk|office|phone|text|email|online|person|receptionist|team|staff|surgery)\b/g, "today")
-    .replace(/\bonline\b/g, "today");
+    .replace(/\bonline\b/g, "today")
+    /* D-35: "through and through" is the every-time preference
+       final; canonicalise so the through/removal finals below
+       do not eat a matching value ("thursday morning through
+       and through" affirms, "friday through and through"
+       clarifies at every beat via the tail guard). */
+    .replace(/\bthrough and through\b/g, "every time");
+  /* D-35 LOW double correction: "book thursday morning, sorry
+     friday, thursday morning" — the final stated value wins
+     over the corrected-away middle value. */
+  t = t.replace(
+    /^((?:book|move|cancel) )?((?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow)(?: morning| afternoon)?) (?:sorry|actually|wait|i mean|no wait) (?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow)(?: morning| afternoon)? ((?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow)(?: morning| afternoon)?)( please)?$/,
+    "$1$3$4",
+  );
   /* D-17 HIGH: final segment wins, vocabulary-independent. D-16's
      negation-final guard keyed on the earlier affirmation's words,
      so newly-benign affirmations ("by all means / of course /
@@ -256,7 +269,7 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
        clarifies — the final segment wins, and it wins nothing. */
     const supWrongAction =
       sup &&
-      /\b(sit (?:this|that|it)(?: one)? out|bow out|count (?:me|us) out|(?:skip|pass|miss|leave) (?:this|that) (?:one|round|time|turn)|in your hands|as you (?:see fit|think best|wish)|up to you|all day|my heart says|let it slide|pass on this one)\b/.test(sup[1]) &&
+      /\b(sit (?:this|that|it)(?: one)? out|bow out|count (?:me|us) out|(?:skip|pass|miss|leave) (?:this|that) (?:one|round|time|turn)|in your hands|as you (?:see fit|think best|wish)|however you (?:want|like|prefer|see fit|think best)(?: it)?|over to you|up to you|all day|my heart says|let it slide|pass on this one|through and through|every time|any day|is the one|my money is on|half (?:one|two|three|four|five|six|seven|eight|nine|eleven|twelve)|\d{1,2}h\d{2})\b/.test(sup[1]) &&
       ((/\bcancel (?:it|that|this)\b/.test(sup[2]) && !cancelOnOffer) ||
         (/\bmove (?:it|that|this)\b/.test(sup[2]) &&
           !choices.some((c) => /move it/i.test(c.label))) ||
@@ -267,7 +280,7 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
         (/\bkeep going\b/.test(sup[2]) &&
           !choices.some((c) => c.tag === "handoff-decline")));
     if (supWrongAction) return null;
-    if (sup && (asIs(sup[1].trim()) || withdrawal(sup[1].trim()) || D19_DOUBT_RE.test(sup[1]) || /\b(up to you|your choice|you pick|pick for me|you choose|choose for me|dealers choice|surprise me|same as usual|same person|like last time|like last visit|as before|any of them|no preference|dead to me|dead duck|let that one go|passed me by|to move it|to cancel it|to book it|for friday|let it slide|let it pass|let it go|friday rather|rather friday|any time you like|pick whichever|same time as|same as my last|usual one|regular doctor|usual doctor|keep it for now|for my \w+|for his \w+|for her \w+|thursday afternoon|down to move|game to move|down to book|friday instead|instead|sit (?:this|that|it)(?: one)? out|bow out|count (?:me|us) out|(?:skip|pass|miss|leave) (?:this|that) (?:one|round|time|turn)|give (?:it|this|that)(?: one| round)? a (?:bye|miss)|rain check|in your hands|as you (?:see fit|think best|think fit|wish|prefer|like)|however you (?:see fit|think best)|all day|my heart says|gets my vote|hands down|plus (?:one|two|three|\d+)|for us (?:three|four|two)|in (?:two|three|four|\d+) (?:weeks|months)|the (?:thursday|week|month) after|next month|count (?:me|us) in to (?:move|cancel|book)|lock (?:me|us) in to (?:move|cancel|book)|sign (?:me|us) up to (?:move|cancel|book)|\d{3,4})\b/.test(sup[1]) || hasAntonymWithdrawal(sup[1]) || new RegExp(`\\b${DONE_FINAL_SRC}\\b`).test(sup[1])) && !D19_DOUBT_RE.test(sup[2]) && !hasAntonymWithdrawal(sup[2]) &&
+    if (sup && (asIs(sup[1].trim()) || withdrawal(sup[1].trim()) || D19_DOUBT_RE.test(sup[1]) || /\b(up to you|your choice|you pick|pick for me|you choose|choose for me|dealers choice|surprise me|same as usual|same person|like last time|like last visit|as before|any of them|no preference|dead to me|dead duck|let that one go|passed me by|to move it|to cancel it|to book it|for friday|let it slide|let it pass|let it go|friday rather|rather friday|any time you like|pick whichever|same time as|same as my last|usual one|regular doctor|usual doctor|keep it for now|for my \w+|for his \w+|for her \w+|thursday afternoon|down to move|game to move|down to book|friday instead|instead|sit (?:this|that|it)(?: one)? out|bow out|count (?:me|us) out|(?:skip|pass|miss|leave) (?:this|that) (?:one|round|time|turn)|give (?:it|this|that)(?: one| round)? a (?:bye|miss)|rain check|in your hands|as you (?:see fit|think best|think fit|wish|prefer|like)|however you (?:see fit|think best|want|like|prefer)(?: it)?|whatever you (?:want|like|prefer)(?: it)?|over to you(?: entirely| then| now| completely| totally| fully| altogether)?|all day|my heart says|gets my vote|hands down|through and through|every time|any day|is the one|my money is on \w+|(?:friday|monday|tuesday|saturday|sunday) wins|half (?:one|two|three|four|five|six|seven|eight|nine|eleven|twelve)|\d{1,2}h\d{2}|plus (?:one|two|three|\d+)|for us (?:three|four|two)|in (?:two|three|four|\d+) (?:weeks|months)|the (?:thursday|week|month) after|next month|count (?:me|us) in to (?:move|cancel|book)|lock (?:me|us) in to (?:move|cancel|book)|sign (?:me|us) up to (?:move|cancel|book)|\d{3,4})\b/.test(sup[1]) || hasAntonymWithdrawal(sup[1]) || new RegExp(`\\b${DONE_FINAL_SRC}\\b`).test(sup[1])) && !D19_DOUBT_RE.test(sup[2]) && !hasAntonymWithdrawal(sup[2]) &&
         !/\b(do not|dont|never|not|no)\b/.test(sup[2]) &&
         (/\b(yes|yeah|yep|book|move|cancel|thursday|wednesday|morning|afternoon|today|tomorrow|ten|three|four|two|1042|1043|maya|jordan|sam|someone|person|callback|sooner|earliest|soonest|count (?:me|us) in|sign (?:me|us) up|lock (?:me|us) in|agreed|seal the deal|copy that)\b/.test(sup[2]) || AFFIRM_RE.test(sup[2]) || AFFIRM_RE.test(stripIntensifiers(sup[2]))))
       /* D-33: a bare value final at a yes-confirm beat affirms
@@ -471,6 +484,14 @@ export function applySelfCorrection(text: string, choices: Choice[] = []): strin
          it against the offered combo. */
       if (/\b(?:five|ten|fifteen|twenty five|twenty|thirty five|thirty|forty five|forty|fifty five|fifty|quarter|half) past (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)( please| thanks| thank you)?$/.test(t) &&
           /\bpast (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)( please| thanks| thank you)?$/.test(t.slice(m[1].length).trim()))
+        continue;
+      /* D-35: a "through and through" preference final and a
+         bare half-<hour> clock are value statements for the
+         tail guard's value-aware comparison, not a through/
+         removal rejection of the stated value. */
+      if (/\bthrough and through( please| thanks| thank you)?$/.test(t))
+        continue;
+      if (/\bhalf (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)( please| thanks| thank you)?$/.test(t))
         continue;
       const prefix = m[1].trim();
       const seg = (m[2] ?? m[3] ?? "").trim();

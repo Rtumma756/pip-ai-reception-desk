@@ -2207,3 +2207,97 @@ Vercel upload rate limit; production unchanged (HTTPS GET,
 md5 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
 required before any production merge. Full builder report:
 `docs/QA-REPORT-PHASE8-D34-FIXROUND.md`.
+
+## 36. D-35 fix round (Dec 12, 2026)
+
+Independent D-34 re-QA (`docs/QA-REPORT-PHASE8-D34-INDEPENDENT.md`,
+NO-SHIP) found D-34 fixed but D-35: HIGH bare UK "half <hour>"
+clock not a component ("book it at half eleven/nine/one/three/
+twelve" booked Thu 10:30, "half two" booked Thu 14:00, Sam
+"cancel it at half eleven" cancelled), HIGH late/early digit
+clocks ("2230" / "22:30" / Sam "2300" / confirmPM "0200")
+committing, HIGH preference finals "through and through /
+any day / is the one" committing at neg/cancel/slot, MEDIUM
+deference "over to you entirely/then" leaking at neg/handoff,
+LOW over-clarification (h-notation matching clocks, "sharp"
+finals, matching preference frames, however-you-want-it
+supersede). Voice-confirmed at Maya confirm AM/PM and Sam
+cancel-confirm. User approval on record Dec 11 ~1:08 p.m. EST
+("Go ahead — fix it, and all later rounds too") covers
+fix/test/push/QA rounds; production untouched, Preview only.
+No Vercel calls this round — the upload API is rate-limited
+(429 `api-upload-free`); Preview deploy is pending the limit
+and will be re-run by the parent. Production was checked by
+plain HTTPS GET only.
+
+**Root cause.** The clock component modelled half/quarter
+past/to but not bare UK half-<hour> (half past that hour:
+"half ten" = 10:30) or h-notation; 24-hour notations
+normalised through a 12-hour wrap (2230 → 10:30, 2300 → 11:00,
+0200 → 2:00) with no part-of-day component, so they matched
+the offered combo; preference finals had no through-and-
+through / any-day / is-the-one / wins / money frames in the
+value-aware guard (confirm/move/handoff clarified only by
+accident of other rules — the neg/cancel/slot beat gap);
+over-to-you was a farewell final in the lexicon but not in
+the every-beat deference leak guard.
+
+**Fix by structural class, not phrase list.** (1) Bare
+half-<hour> is an exact clock component (hour:30): matching
+"half ten" canonicalises and commits (bare "half ten" affirms
+at a yes beat, never at cancel-confirm), every other
+half-hour clarifies at every beat; past/to forms audited
+(quarter/five/ten/twenty past/to already exact), bare
+"quarter <hour>" clarifies rather than guessing a side.
+(2) Every unambiguous 24-hour notation — HHMM, colon/digit-
+pair hour ≥13 / leading-zero / 0, hundred-form, 24-hour
+hour+minute words, h-notation, bare at-hour 13–23 — states
+its part of day as a value component: 2230 / 22:30 / 2300 /
+0200 / 22h30 / twenty-two-thirty clarify everywhere, matching
+1030 / 1400 / 1100 / 1500 / fourteen hundred / 10h30 / 14h00 /
+at-fourteen commit; the at-hour canonicalisation no longer
+wraps 22 → "at ten"; invalid clocks (10h99, 25h30) clarify.
+(3) Through-and-through / any-day / is-the-one / wins /
+for-the-win / money-is-on / gets-my-backing preference finals
+join the value-aware guard at EVERY beat symmetrically
+(non-offered clarifies incl. cancel-confirm, matching
+affirms/resolves), residual guard included; "through and
+through" canonicalises to the every-time frame so removal
+finals cannot eat a matching value. (4) The over-to-you
+deference family joins the every-beat leak guard, supersede
+preserved, wrong-action final clarifies. (5) LOW clears:
+h-notation matching clocks, "sharp"/"on the dot" finals,
+matching preference frames, "however you want it, actually
+yes book it" supersede, double correction resolving to the
+final value.
+
+**Verification.** Builder probe
+`scripts/verify-phase8-d35-fixround.mjs`: 487/487 (matcher
+453, zero rejected commits, zero leaks, clear 104/104) —
+every D-35 QA example at confirmAM/PM, cancel, move, neg,
+slot, handoff plus fresh unseen rotations; E2E stubbed
+SpeechRecognition (headless, no mic claimed): Maya half-
+eleven/2230/22:30 and friday-through-and-through/over-to-you
+store nothing, half-ten/10h30/however-supersede advance,
+confirmPM half-two/0200 store nothing and 1400/14h00
+advance, Sam half-eleven/2300/friday-preference cancel
+nothing and 11h00 cancels, callback over-to-you/friday-
+through-and-through stay Scheduled and clear resolves,
+negotiation "today at 1500" stores, 390 px zero overflow,
+zero console errors. D-34 independent probe re-run: 668/669,
+zero rejected/leaks, clear 90/91, sole fail the double-
+correction LOW since fixed. Regression: D-34 740/740, D-33 1012/1012, D-32 1411/1411, D-31
+2265/2265, D-30 2956/2956, D-29 2154/2154, D-28 885/885,
+D-27 773/773, D-26 678/679, D-25 569/570 — the sole
+D-26/D-25 failure is the documented superseded case ("book
+thursday afternoon please" at a Thursday-morning confirm
+clarifies, the D-32 full-value rule itself), judged correct..
+Lint 0 errors (7 pre-existing warnings), build clean. File
+sizes: matcher-lexicon.tsx 85,239 B, demo.tsx 83,084 B,
+matcher-correction.tsx 77,918 B, matcher.tsx 71,169 B,
+matcher-tail.tsx 62,097 B — all under the 92,160 B cap.
+Preview deploy pending the Vercel upload rate limit;
+production unchanged (HTTPS GET, md5
+`f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
+required before any production merge. Full builder report:
+`docs/QA-REPORT-PHASE8-D35-FIXROUND.md`.
