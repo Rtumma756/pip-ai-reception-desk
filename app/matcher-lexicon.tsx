@@ -57,7 +57,7 @@ export const BENIGN_TOKENS = new Set(
     /* D-20 benign expansion: evaluation adjectives (tremendous /
        first class / top notch) and slot-verb vocabulary; antonym
        forms are guarded by hasAntonymWithdrawal below. */
-    " tremendous notch class drawer top world rate slot slotted write written release released surrender relinquish forfeit against locked signed counted opted registered enrolled enlist join include list enter record remove delete erase wipe push shove bump slide kick boot duck bail chicken flake peachy dandy swell belter groovy far okeydoke okie dokie yeppers quite bill hits chuck throw kick boot toss dump fling hurl eject exclude yield vacate cede game"
+    " pin pinned tie tied run running runs bottom aside apart exception exceptions destroy purge scrub tremendous notch class drawer top world rate slot slotted write written release released surrender relinquish forfeit against locked signed counted opted registered enrolled enlist join include list enter record remove delete erase wipe push shove bump slide kick boot duck bail chicken flake peachy dandy swell belter groovy far okeydoke okie dokie yeppers quite bill hits chuck throw kick boot toss dump fling hurl eject exclude yield vacate cede game"
   ).split(" "),
 );
 
@@ -65,7 +65,7 @@ export const BENIGN_TOKENS = new Set(
    (which was within ~1.5 KB of the 92,160 B cap) to make room for
    the interrogative-final guard; behaviour-neutral move. */
 export const HEDGE_EXEMPT =
-  /\b(as soon as possible|if possible|if available|if you have it|if you can|if you could|if you dont mind|if you would|when you can|how about|what about|no doubt|without doubt|no question|without question|without fail|come what may|why not|one hundred percent|a hundred percent|hundred percent|sounds like a plan|changed my mind|trust me|believe me|hand on heart|cross my heart|mark my words|final answer|end of story|no ifs or buts|rain or shine|come rain or shine|hell or high water|no matter what|whatever happens|sure thing|you bet|crystal clear|lock it in|sign me up|count me in|put me down|done deal|full stop|bottom line|truth be told|no two ways about it|signed sealed delivered|signed sealed and delivered|done and dusted|you have my word|no problem|not a problem|no worries|cant wait|no complaints|sounds good|sounds great|sounds perfect|sounds fine|without a doubt|hands down|beyond doubt|beyond a doubt|for certain|for definite|dead certain|in no uncertain terms|make no mistake|rest assured|take my word|top notch|first class|first rate|no rush|if you please|may i (?:have|book|take|get|reserve|choose|pick|grab|claim|secure|save|fix|plan|organise|organize)|might i (?:have|book|take)|(?:could|can) (?:i|we) (?:have|book|take|get|reserve|choose|pick|grab|claim|secure|save|fix|do|move|enrol|enroll|register|snag|sort|jot|diarise|accept|proceed|tee|chalk|pop|squeeze|carry|cancel|change|reschedule|rebook|keep|stay|settle|seal|wrap|finalise|finalize|go|come)|(?:would|could|can|will) you (?:please )?(?:book|put|add|confirm|reserve|schedule|arrange|move|do|call|help|get|enrol|enroll|register|tee|chalk|pop|squeeze|cancel|change|reschedule|rebook|keep|stay|settle|accept|proceed|choose|pick|grab|claim|secure|save|fix|plan|organise|organize|go|come|see|speak|talk|carry|seal|wrap|finalise|finalize)|suits me down to the ground|works a treat|down to the ground)\b/g;
+  /\b(as soon as possible|if you have it|if you can|if you could|if you dont mind|if you would|when you can|how about|what about|no doubt|without doubt|no question|without question|without fail|come what may|why not|one hundred percent|a hundred percent|hundred percent|sounds like a plan|changed my mind|trust me|believe me|hand on heart|cross my heart|mark my words|final answer|end of story|no ifs or buts|rain or shine|come rain or shine|hell or high water|no matter what|whatever happens|sure thing|you bet|crystal clear|lock it in|sign me up|count me in|put me down|done deal|full stop|bottom line|truth be told|no two ways about it|signed sealed delivered|signed sealed and delivered|done and dusted|you have my word|no problem|not a problem|no worries|cant wait|no complaints|sounds good|sounds great|sounds perfect|sounds fine|without a doubt|hands down|beyond doubt|beyond a doubt|for certain|for definite|dead certain|in no uncertain terms|make no mistake|rest assured|take my word|top notch|first class|first rate|no rush|if you please|may i (?:have|book|take|get|reserve|choose|pick|grab|claim|secure|save|fix|plan|organise|organize)|might i (?:have|book|take)|(?:could|can) (?:i|we) (?:have|book|take|get|reserve|choose|pick|grab|claim|secure|save|fix|do|move|enrol|enroll|register|snag|sort|jot|diarise|accept|proceed|tee|chalk|pop|squeeze|carry|cancel|change|reschedule|rebook|keep|stay|settle|seal|wrap|finalise|finalize|go|come)|(?:would|could|can|will) you (?:please )?(?:book|put|add|confirm|reserve|schedule|arrange|move|do|call|help|get|enrol|enroll|register|tee|chalk|pop|squeeze|cancel|change|reschedule|rebook|keep|stay|settle|accept|proceed|choose|pick|grab|claim|secure|save|fix|plan|organise|organize|go|come|see|speak|talk|carry|seal|wrap|finalise|finalize)|suits me down to the ground|works a treat|down to the ground)\b/g;
 const HEDGE_CLASS: RegExp[] = [
   /* hedge adverbs / modals / approximators */
   /\b(maybe|perhaps|possibly|probably|likely|might|may|perchance|sort of|kind of|more or less|not sure|dont know|not really|or so|give or take)\b/,
@@ -219,6 +219,13 @@ const HEDGE_CLASS: RegExp[] = [
   /\bcall (it|that|this|everything|the whole thing|the whole \w+|the \w+) off\b|\bcall off\b/,
   /\b(push|shove|bump) (it|that|this) (out|back)(?! to\b)/,
   /\b(thumbs down|red light|no deal|deal is off|deal off|break the deal|break it off|unseal|roll back|rollback|hold fire|cease fire|hang up|go back|lock it out|lock that out|crack off|carry off|negative|disagree|disagreed|halt|reject|refuse|refused)\b/,
+  /* D-21 except-qualifier: "yes except Thursday/that" qualifies the
+     affirmation away; apart/aside/other-than are the same class. */
+  /\bexcept\b|\bapart from\b|\baside from\b|\bother than\b/,
+  /* D-21 after-event dependency: the value is pended on an event
+     ending ("yes after work / after my meeting"), like the D-20
+     after-check class. */
+  /\bafter (work|school|class|lunch|dinner|breakfast)\b|\bafter (my|the) (meeting|appointment|shift|class|course|rota|roster|work|day)\b|\b(after|when|once) (work|my shift|the meeting|my meeting) (ends|finishes|is done|is over)\b/,
 ];
 const LY_OK = new Set([
   "really", "actually", "definitely", "certainly", "absolutely",
@@ -241,7 +248,22 @@ export function hasHedge(text: string): boolean {
   const raw = /\bpencil\b/.test(text) &&
     /\b(firmly|definitely|certainly|absolutely|for definite|in ink|permanently)\b/.test(text)
     ? text.replace(/\bpencil\b/g, "book") : text;
-  const t = ` ${raw.trim().replace(HEDGE_EXEMPT, " ").replace(/\s+/g, " ").trim()} `;
+  /* D-21: polite "if possible/available" is a request form only
+     when it attaches to a stated value ("Thursday morning if
+     possible", "if possible Thursday morning", "something sooner
+     if possible" — D-13); a final-position if-possible after a
+     bare affirmation ("yes book it, if possible") pends the
+     commitment on availability and clarifies. Likewise "sign it
+     off / sign off on Thursday" is approval, while needing /
+     waiting for sign-off pends approval (guarded below). */
+  const polite = raw
+    .replace(/\bif (possible|available) (?=(thursday|wednesday|today|tomorrow|morning|afternoon|ten|three|four|two)\b)/g, " ")
+    .replace(/\b(thursday|wednesday|today|tomorrow)( morning| afternoon)? if (possible|available)\b/g, "$1$2")
+    .replace(/\b(morning|afternoon|ten|three|four|two|sooner|earliest|soonest) if (possible|available)\b/g, "$1")
+    .replace(/(?<!\b(?:need|needs|needed|waiting|awaiting|wait|get|getting|seek|seeking|approval|permission) )\bsign (it|that|this) off\b/g, "yes")
+    .replace(/(?<!\b(?:need|needs|needed|waiting|awaiting|wait|get|getting|seek|seeking|approval|permission) )\bsign off on (it|that|this)\b/g, "yes")
+    .replace(/(?<!\b(?:need|needs|needed|waiting|awaiting|wait|get|getting|seek|seeking|approval|permission) )\bsign off on ((thursday|wednesday|today|tomorrow)( morning| afternoon)?)\b/g, "yes $1");
+  const t = ` ${polite.trim().replace(HEDGE_EXEMPT, " ").replace(/\s+/g, " ").trim()} `;
   /* D-20: antonym/withdrawal class, intensifier-proof, anywhere. */
   if (hasAntonymWithdrawal(raw)) return true;
   if (HEDGE_CLASS.some((re) => re.test(t))) return true;
@@ -331,6 +353,14 @@ const ANTONYM_PAIRS: Record<string, string[]> = {
   move: ["stay", "keep"], stay: ["move"], through: ["off"],
   thumbs: ["down"], locked: ["unlocked"], signed: ["unsigned"],
   inwards: ["outwards"], inside: ["outside"], outside: ["inside"],
+  /* D-21 evaluation-scale / keep antonyms for the wider or-tag */
+  first: ["second", "third", "last"], second: ["first"],
+  last: ["first"], same: ["different"], different: ["same"],
+  new: ["old"], old: ["new"], early: ["late"], late: ["early"],
+  sooner: ["later"], later: ["sooner"], good: ["bad"], bad: ["good"],
+  great: ["awful", "terrible"], tremendous: ["dreadful", "awful", "terrible"],
+  perfect: ["imperfect"],
+  top: ["bottom"], bottom: ["top"],
 };
 function hasAntonymOrTag(t: string): boolean {
   const w = t.split(" ").filter(Boolean);
@@ -358,9 +388,19 @@ function hasAntonymOrTag(t: string): boolean {
       return true;
     /* flipped particle with elided head: "locked in or out" */
     if (flip[before]?.includes(after)) return true;
+    /* D-21 wider or-tag: an antonym pair anywhere in the phrases
+       either side of "or" ("first class or second class",
+       "up for it or down on it", "first or second class") is
+       doubt between the affirmation and its antonym. */
+    const beforeW = w.slice(Math.max(0, i - 3), i);
+    const afterW = w.slice(i + 1, i + 4);
+    if (beforeW.some((a) => afterW.some((b) => ANTONYM_PAIRS[a]?.includes(b))))
+      return true;
   }
   return false;
 }
+const EVAL_SRC =
+  "(?:tremendous|perfect|great|good|fine|first class|first rate|top notch|top drawer|world class|peachy|dandy|swell|groovy|belter|ideal|brilliant|wonderful|excellent|fantastic|awesome|superb|terrific|fabulous|splendid|marvellous|marvelous|delightful|pleasant|lovely|grand|sorted|right|correct|happy|pleased|glad|game on|spot on|bang on|far out|all in|locked in|signed up|up for it|down for it|works for me|suits me)";
 const WITHDRAWAL_CLASS: RegExp[] = [
   /* slot-verb antonyms, generated: VERB me/us out|off|down|back */
   new RegExp(`\\b${SLOT_VERB_SRC} (me|us) (out|off)\\b`),
@@ -386,7 +426,7 @@ const WITHDRAWAL_CLASS: RegExp[] = [
   /\b(keep|leave|take|cross|strike|scratch|rub|remove|delete) (my|the|your) name (off|out)\b|\bname off\b|\b(keep|leave) (me|us) off\b/,
   /\b(remove|delete|erase|exclude|eject) (me|us)\b/,
   /\b(set|make) ((the|my|your) )?(slot|appointment|booking|visit|thursday|wednesday|it|that|this) free\b/,
-  /\b(free|open|release) up ((the|my|your) )?(slot|appointment|booking|visit|thursday|wednesday|it|that|this)\b/,
+  /\b(free|open|release) up ((the|my|your) )?(slot|appointment|booking|visit|it|that|this)\b/,
   /\blet go of ((the|my|your) )?(slot|appointment|booking|visit|thursday|wednesday|it|that|this)\b/,
   /\b(return|yield|vacate|cede) ((the|my|your) )?(slot|appointment|booking|visit|time|place|spot|thursday|wednesday|morning|afternoon|it|that|this)\b/,
   /\b(drop|ditch|dump) (the|my|your) (slot|appointment|booking|visit)\b/,
@@ -406,14 +446,57 @@ const WITHDRAWAL_CLASS: RegExp[] = [
   /\b(feels|feel|feeling|seems|looks|sounds) (off|wrong|strange|odd)\b|\bsomething (feels|is) (off|wrong)\b/,
   /\bcall (?:\w+ ){0,4}off\b/,
   /\b(push|shove|bump|move|shift|slide|kick|boot) (it|that|this|things|the slot|the appointment|thursday|wednesday) (out|back)(?! (to )?(thursday|wednesday|today|tomorrow|morning|afternoon|ten|three|four|two)\b)/,
+  /* D-21 irregular antonyms of the benign affirmations: every
+     evaluation affirmation ships with its irregular antonym forms
+     — the scale step down (second/third class/rate, bottom
+     drawer), the distance forms (far from / nothing like /
+     nowhere near / anything but / not remotely X), game over,
+     and down-on (the antonym of up/down-for). */
+  /\b(second|third|fourth) (class|rate)\b|\bbottom drawer\b|\b(low|poor) (class|rate)\b/,
+  new RegExp(`\\b(far from|nothing like|nowhere near|anything but|not remotely|not exactly|less than) (being )?${EVAL_SRC}\\b`),
+  /\bfar from (it|that)\b|\bgame (is )?over\b|\bdown on (it|that|this|thursday|wednesday|today|tomorrow|the slot|the appointment|the booking)\b|\bnot (up|down) for (it|that|this)\b|\bopposed to (it|that|this)\b/,
+  /* D-21 destructive-verb + object class: a bare destructive verb
+     on the booking/value/name deletes what was just affirmed
+     ("remove/delete/erase/wipe/clear Thursday/it/the booking/
+     my name"), and release/free/let me go frees the caller. */
+  /\b(remove|delete|erase|wipe|clear|destroy|purge|expunge|scrub) (me|us|it|that|this|thursday|wednesday|today|tomorrow|morning|afternoon)\b/,
+  /\b(remove|delete|erase|wipe|clear|destroy|purge|expunge|scrub) (the|my|your) (booking|appointment|slot|visit|name|callback|thursday|wednesday|morning|afternoon)\b/,
+  /\b(release|free) (me|us)(?! up\b)\b|\blet me go(?! ahead)\b/,
+  /* Deferral idioms (pin is benign now for pin-down): put a pin
+     in it / sleep on it / rain check defer, never commit. */
+  /\b(put a pin in it|sleep on it|rain check|back burner|hold that thought|let me think|think about it|start over|back to square one|bear with me|give me a (minute|moment|second)|wait a (second|moment|minute))\b/,
+  /\brun (away|off)\b/,
+  /* D-21 farewell / end-call final class: goodbye/bye/end the
+     call after an affirmation abandons it, never commits it. */
+  /\b(goodbye|bye bye|bye)\b|\b(end|finish|stop) (the|this|my) call\b/,
   /* D-20 dependency: after-clause pends an undone check/decision */
   /\bafter (i|we) (have |ve )?(check|confirm|decide|verify|ask|look|see|think|talk|speak|consult|checked|confirmed|decided|verified|asked|looked|seen|thought|talked|spoken|consulted)\b/,
   /\bafter (checking|confirming|deciding|verifying|asking|looking|thinking|talking|speaking|consulting|confirmation|approval|a check|my check|the check)\b/,
   /\bfollowing (checking|confirming|deciding|confirmation|approval|a check|my check)\b|\bfollowing (my|the) (decision|check|confirmation|approval)\b/,
 ];
+/* D-21 clear idioms the generated-antonym guard must not eat:
+   "book/write/note/jot/mark me down for Thursday" books (the
+   down-for-slot family; bare "book me down" still withdraws),
+   "sign it off / sign off on Thursday" approves, "free up
+   Thursday morning" makes the caller available (free up the
+   slot still withdraws), "pin/tie/lock/nail down" fixes the
+   value (lock ME down still withdraws), "run with Thursday"
+   accepts it. Exempted before the guard tests, both raw and
+   intensifier-stripped, so emphasis cannot break the idiom. */
+const exemptClearIdioms = (s: string): string =>
+  s
+    .replace(/\b(book|write|note|jot|mark|put|count|sign|add|list|register|enrol|enroll|pencil|ink|tee|chalk|pop|squeeze|slot) (me|us) down for (thursday|wednesday|today|tomorrow|morning|afternoon|ten|three|four|two)\b/g, "yes $3")
+    .replace(/\b(pin|tie|lock|nail) (it|that|this) down\b/g, "yes")
+    .replace(/\b(pin|tie|lock|nail) down (thursday|wednesday|today|tomorrow|morning|afternoon|it|that|this)\b/g, "yes $2")
+    .replace(/\b(pin|tie|lock|nail) (thursday|wednesday)( morning| afternoon)? down\b/g, "yes $2")
+    .replace(/\brun with (it|that|this|thursday|wednesday|today|tomorrow|morning|afternoon)\b/g, "yes $1")
+    .replace(/\bfree up (my |the )?(thursday|wednesday)( morning| afternoon)?\b/g, "yes $2$3")
+    .replace(/\bfree up my (morning|afternoon)\b/g, "yes $1")
+    .replace(/\bsign (it|that|this) off\b/g, "yes")
+    .replace(/\bsign off on (it|that|this|thursday|wednesday|today|tomorrow)\b/g, "yes $1");
 export function hasAntonymWithdrawal(text: string): boolean {
-  const raw = text.trim();
-  const t = stripIntensifiers(raw);
+  const raw = exemptClearIdioms(text.trim());
+  const t = exemptClearIdioms(stripIntensifiers(text.trim()));
   if (!t) return false;
   if (hasAntonymOrTag(t) || hasAntonymOrTag(raw)) return true;
   if (WITHDRAWAL_CLASS.some((re) => re.test(t) || re.test(raw))) return true;
@@ -437,4 +520,4 @@ export function hasAntonymWithdrawal(text: string): boolean {
    (nothing sorted, against it, that does not work, not happy)
    clarify via the guard / negation logic. */
 export const AFFIRM_RE =
-  /\b(?:(?:count|sign|book|tee|chalk|pop|squeeze|slot|write|add|lock|pencil|ink|mark|note|jot|register|enrol|enroll|snag|grab|claim|reserve|save|secure|fix|plan|arrange|schedule|set|stick|put|wrap|finalise|finalize|copy|seal|accept|enlist|join|include|list|enter|record|get) (?:me|us) (?:in|up|on)|put me down|locked in|signed up|spot on|bang on|dead on|right on|bob on|tremendous|first class|top notch|top drawer|first rate|world class|book that|book this|all in|i am for it|im for it|that works|that suits|that fits|it works|it suits|works for me|works for us|suits me|suits us|fits me|fits us|perfect for me|ideal for me|great for me|fine for me|good for me|right for me|suitable for me|convenient for me|perfect for us|ideal for us|happy with that|happy with it|happy with this|pleased with that|glad with that|delighted with that|happy with thursday|happy with wednesday|happy with today|happy with tomorrow|happy with the slot|happy with the appointment|pleased with thursday|glad with thursday|dead right|quite right|too right|that will do|will do nicely|fits the bill|hits the spot|just the job|peachy|dandy|swell|belter|groovy|far out|okeydoke|okie dokie|yeppers|up for it|down for it|game on|we are in|i am game)\b/;
+  /\b(?:(?:count|sign|book|tee|chalk|pop|squeeze|slot|write|add|lock|pencil|ink|mark|note|jot|register|enrol|enroll|snag|grab|claim|reserve|save|secure|fix|plan|arrange|schedule|set|stick|put|wrap|finalise|finalize|copy|seal|accept|enlist|join|include|list|enter|record|get) (?:me|us) (?:(?:right|really|totally|completely|definitely|fully|absolutely) )?(?:in|up|on)|put me down|locked in|signed up|spot on|bang on|dead on|right on|bob on|tremendous|first class|top notch|top drawer|first rate|world class|book that|book this|all in|i am for it|im for it|that works|that suits|that fits|it works|it suits|works for me|works for us|suits me|suits us|fits me|fits us|perfect for me|ideal for me|great for me|fine for me|good for me|right for me|suitable for me|convenient for me|perfect for us|ideal for us|happy with that|happy with it|happy with this|pleased with that|glad with that|delighted with that|happy with thursday|happy with wednesday|happy with today|happy with tomorrow|happy with the slot|happy with the appointment|pleased with thursday|glad with thursday|dead right|quite right|too right|that will do|will do nicely|fits the bill|hits the spot|just the job|peachy|dandy|swell|belter|groovy|far out|okeydoke|okie dokie|yeppers|up for it|down for it|game on|we are in|i am game|i am in|im in|thumbs up|sign it off|sign that off|sign off on it|sign off on that|pin it down|tie it down|lock it down|nail it down|run with it|run with that|(?:book|write|note|jot|mark|put|count|sign|add|list) (?:me|us) down for (?:thursday|wednesday|today|tomorrow|morning|afternoon)|free up (?:my )?(?:thursday|wednesday)(?: morning| afternoon)?|(?:pin|tie|lock|nail) down (?:thursday|wednesday)(?: morning| afternoon)?|run with (?:thursday|wednesday)(?: morning| afternoon)?|sign off on (?:thursday|wednesday)(?: morning| afternoon)?)\b/;

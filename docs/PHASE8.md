@@ -894,3 +894,79 @@ nothing" at cancel-confirm stays, 390 px zero overflow, zero
 console errors); D-19 probe 572/572, D-18 probe 615/615 and D-17
 probe 528/528 on the same build. Independent re-QA required
 before any production merge.
+
+## 22. D-21 fix round (Dec 11, 2026)
+
+Independent D-20 re-QA (`docs/QA-REPORT-PHASE8-D20-INDEPENDENT.md`,
+CONDITIONAL SHIP, 609+80 cases) found D-20 fixed but D-21: a HIGH
+irregular-antonym / destructive / farewell / same-appointment final
+committing the rejected value ("yes book it, second class" booked,
+voice-confirmed end-to-end; 22/264 fresh, 59/72 characterisation
+variants), MEDIUM except / if-possible / after-event leaks, and
+LOW-MEDIUM over-clarification of clear speech (14%). User approval
+on record Dec 11 ~1:08 p.m. EST ("Go ahead — fix it, and all later
+rounds too") covers fix/test/deploy Preview/push/QA rounds;
+production untouched, Preview only.
+
+**Fix by class, not phrase list.** (1) Every benign affirmation
+ships with its irregular antonym forms: the evaluation scale step
+down (second/third/fourth class/rate, bottom drawer, low/poor
+class/rate), the distance forms (far from / nothing like / nowhere
+near / anything but / not remotely / not exactly / less than +
+any evaluation affirmation — tremendous, perfect, first class,
+peachy, game on, spot on, all in, works for me…), game over,
+down-on (antonym of up/down-for), not up/down for, opposed to.
+(2) Destructive-verb + object class: remove/delete/erase/wipe/
+clear/destroy/purge/expunge/scrub + it/that/this/day/daypart or
+the/my/your booking/appointment/slot/visit/name/callback, plus
+release/free me/us and let me go. (3) Farewell/end-call final
+class: goodbye/bye/end|finish|stop the|this|my call (deferral
+idioms put a pin in it / sleep on it / rain check / run away are
+the same guard). (4) Same-appointment keep-final: same/existing/
+current/original + appointment/slot/time/day/booking/visit
+rejects where cancel/move is on offer (bare same-X, not only
+"keep the same appointment"; at callback-confirm it still
+confirms). (5) Wider antonym-or tag: an antonym pair anywhere in
+the phrases either side of "or" ("first class or second class",
+"up for it or down on it"), with evaluation/keep pairs added
+(first/second, same/different, early/late, good/bad, top/bottom…).
+A marker + clear final segment still supersedes all of these
+("second class, actually tremendous", "goodbye, actually yes book
+it", "same appointment, actually cancel it").
+
+**MEDIUM leaks.** Except-qualifier hedge (except / apart from /
+aside from / other than anywhere clarifies); after-event
+dependency (after work/school/class/lunch, after my/the meeting/
+appointment/shift/class/course, when/once work ends); final-
+position if-possible/available after a bare affirmation ("yes
+book it, if possible") pends on availability and clarifies, while
+the D-13 polite request form attached to a stated value stays
+clear ("Thursday morning if possible", "if possible Thursday
+morning", "something sooner if possible").
+
+**Over-clarification.** The generated-antonym guard now exempts
+the clear idiom families before testing (raw and intensifier-
+stripped): VERB me/us down for <slot> (book/write/note/jot/mark/
+put/count/sign/add/list… — bare "book me down" still withdraws),
+sign it/that off and sign off on it/<slot> (needing/waiting for
+sign-off still pends approval), free up <day/daypart> (free up
+the slot still withdraws), pin/tie/lock/nail (it) down and pin/
+tie/lock/nail down <slot> (lock me down still withdraws), run
+with it/<slot>. Affirmation matching is now intensifier-stripped
+symmetric with the withdrawal guards at every beat (handoff,
+negotiation, callback scenes, confirm): "count me right in",
+"sign me totally up", "I am definitely in", "thumbs really up",
+"game/spot really on", "locked/all really in", "book me right
+in" commit. Slot picks only return when that slot chip is on
+offer, so "free up Thursday morning" at the confirm beat reaches
+the affirmation rules instead of returning a null slot.
+
+Builder probe `scripts/verify-phase8-d21-fixround.mjs` 763/763
+(all D-21 QA examples, 312 fresh doubt/withdrawal finals across
+all beats with zero rejected-value commits, 67 fresh leaks all
+clarify, clear speech 152/152 committed incl. intensifier
+affirmations and down-idioms, corrections/alternatives, E2E
+"yes book it, second class" and same-appointment cancel-confirm
+store/advance nothing, 390 px zero overflow, zero console
+errors); D-20 probe 1193/1193 and D-19 probe 572/572 on the same
+build. Independent re-QA required before any production merge.
