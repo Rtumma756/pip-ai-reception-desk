@@ -2635,3 +2635,146 @@ production unchanged (HTTPS GET, md5
 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
 required before any production merge. Full builder report:
 `docs/QA-REPORT-PHASE8-D38-FIXROUND.md`.
+
+## 40. D-39 fix round (Dec 12, 2026)
+
+Independent D-38 re-QA (`docs/QA-REPORT-PHASE8-D38-INDEPENDENT.md`,
+NO-SHIP) found D-38 fixed but D-39: HIGH Sam cancel-confirm
+evaluative/vocative/chant Friday final committing the cancel
+("yes cancel it, friday baby/great/perfect/love",
+"friday friday friday", "cancel it friday friday"), HIGH
+stated non-offered relative-time finals committing any
+offered slot ("yes book it, this morning / end of day /
+in ten minutes / first thing", slot "thursday morning,
+tonight/yesterday/this week", neg "today at three, end of
+day"), MEDIUM authority-noun deference committing at every
+beat ("captain/manager/king/queen decides", "you are the
+manager", "let captain decide", "manager chose"), MEDIUM
+handoff stated-time leak ("get someone tonight/yesterday/
+end of day/in ten minutes/first thing/this week"), LOW
+over-clarification (clear 84/95). Voice-confirmed at Maya
+confirm, Sam cancel-confirm and callback. User approval on
+record Dec 11 ~1:08 p.m. EST ("Go ahead — fix it, and all
+later rounds too") covers fix/test/push/QA rounds;
+production untouched, Preview only. No Vercel calls this
+round — the upload API is rate-limited (429
+`api-upload-free`); Preview deploy is pending the limit and
+will be re-run by the parent. Production was checked by
+plain HTTPS GET only.
+
+**Root cause.** (1) The Sam plain-object Friday test checked
+only what preceded Friday, and evaluative/vocative tokens
+(baby/love/great/perfect/…) plus day repetition are benign
+residue, so a preference final for Friday read as the plain
+cancel object. (2) Relative-time phrases are built from
+benign tokens (end/first/minutes/tonight/yesterday/this/
+week) and parsed as no stated time at all, so a final
+segment naming a different time committed the offered slot;
+the handoff beat has no offered time to mismatch. (3)
+Boss/chief deference was guarded, but the rest of the
+authority-noun family (captain/manager/king/queen, benign
+address tokens) plus a decide/choose verb was in neither
+the leak guard nor the supersede prefix classes.
+
+**Fix by structural class, not phrase list.** (1)
+Evaluative/vocative tails (baby/love/darling/great/perfect/
+lovely/wonderful/amazing/brilliant/fantastic/awesome/
+excellent and the wider evaluative adjective class, stacked
+and intensified, "friday is great") join the ONE
+preference-frame source, value-aware at every beat: matching
+affirms/resolves ("thursday morning baby/great/perfect"
+standalone too), non-offered clarifies, cancel-confirm
+never affirms. Repeated-day chant is the same preference
+frame (exact repeat only — "not thursday morning, thursday
+afternoon instead" states two distinct values): matching
+chant collapses and affirms, non-offered clarifies,
+cancel-confirm never affirms; the guard runs before date
+canonicalisation so a canonicalised date appositive
+("cancel friday december eleventh") is not a spoken chant.
+The Sam plain-object test is now exact on both sides —
+after Friday only an object complement may follow
+(morning / at eleven / appointment / one / polite), and
+"yes cancel it, this/that friday" is not the plain object
+while "cancel this/that friday" still is. (2) Relative-time
+phrases are stated value components in statedCombo at every
+beat, final segment wins: this-morning/afternoon/evening
+and tonight name today at that part, yesterday/weekend a
+non-offered day, end/close-of-day today evening, this-week
+the week offset (today/tomorrow/existing Friday this week,
+Wednesday/Thursday next week), first-thing an early
+sub-part no chip offers at any beat (superseding the older
+slot clear "thursday morning first thing" — the D-38
+independent probe expects it to clarify at slot, so the
+D-27/D-26/D-25 slot first-thing clears are now documented
+superseded fails, safe direction), in/within-N-minutes/
+hours and N-minutes-from-now an offset from now, early/
+late/mid sub-part modifiers likewise outside a slot beat.
+Matching relative values still affirm (neg "today at three,
+this afternoon / this week"; Sam "yes cancel it, this
+week"); a negated relative before a clear final rejects
+only that time. Handoff included: any stated relative time
+there clarifies, bare/now/asap/today still commits. (3)
+The whole authority-noun family (boss/chief/captain/
+manager/king/queen/leader/director/supervisor/governor/
+president/principal/commander/general/colonel/sergeant/
+officer/master/lord/lady/dealer/judge/head honcho/big
+cheese) joins the leak guard: authority + decides/decided/
+chose/chooses/will-decide/has-spoken/knows-best/says-so/
+makes-the-call/calls-the-shots/is-in-charge/rules,
+let-<authority>-decide/choose/pick, you-are-the-<authority>,
+the authority's call/choice/decision, as-the-<authority>
+wishes, over/back-to-the-<authority>, and a bare authority
+final segment clarify at every beat; address inside clear
+speech ("yes captain/chief/manager book it", "chief, yes
+book it") commits. Marker + clear final supersedes every
+new class (evaluative/chant/relative/authority/clock
+prefixes join the supersede source — "friday great,
+actually yes cancel it" and "book it at twelve thirty,
+actually thursday morning book it" now resolve). (4) LOW
+widening: chief/manager/king address, bare matching stated
+value at a yes beat ("thursday at ten thirty please", "ten
+thirty thursday please", "thursday morning please"),
+standalone matching evaluative finals, slot sub-part
+preference ("early morning" / "late afternoon" picks its
+part chip), negated-relative distinct alternative.
+
+**Verification.** Builder probe
+`scripts/verify-phase8-d39-fixround.mjs`: 1468/1468
+(matcher 1434, zero rejected commits, zero leaks, clear
+219/219) — every D-39 QA example at confirmAM/PM, cancel,
+move, neg, slot, handoff plus several hundred fresh unseen
+rotations (39 evaluative tails, 22 authority nouns ×
+deference patterns at every beat, relative-time finals at
+every beat); E2E stubbed SpeechRecognition (headless, no
+mic claimed): Maya captain-decides/manager-chose/queen/
+end-of-day/this-morning/in-ten-minutes/first-thing/friday-
+baby/tonight/thursday-afternoon-great store nothing,
+thursday-morning-great / yes-chief-book-it / thursday-at-
+ten-thirty-please advance and store, Sam friday-baby/
+great/chant/captain-decides/end-of-day/manager-decides/
+friday-darling cancel nothing and cancel-my-friday /
+cancel-friday-morning / yes-chief-cancel-it cancel,
+callback friday-baby/captain-decides/end-of-day/tonight/
+manager-chose/in-ten-minutes stay Scheduled and clear
+resolves, 390 px zero overflow, zero console errors.
+D-38 independent probe re-run: 652/652 (matcher 619, zero
+rejected/leaks, clear 95/95 — was 471/652, rejected 52,
+leaks 108, clear 84/95). Regression: D-38 518/518, D-37
+676/676 (one E2E timing flake on first run, green on
+re-run), D-36 738/738, D-35 487/487, D-34 740/740, D-33
+1012/1012, D-32 1411/1411, D-31 2265/2265, D-30 2956/2956,
+D-29 2154/2154, D-28 885/885, D-27 772/773, D-26 676/679,
+D-25 567/570 — the only failures are the documented
+superseded cases: slot first-thing clears superseded by
+D-39 (D-27 one, D-26/D-25 two each) and the long-documented
+D-26/D-25 "book thursday afternoon please" case, all safe-
+direction clarifies, no rejected commits. Lint 0 errors
+(7 pre-existing warnings), build clean. File sizes:
+matcher-tail.tsx 89,481 B, matcher-lexicon.tsx 86,021 B,
+matcher-correction.tsx 85,587 B, demo.tsx 83,084 B,
+matcher.tsx 71,169 B — all under the 92,160 B cap.
+Preview deploy pending the Vercel upload rate limit;
+production unchanged (HTTPS GET, md5
+`f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
+required before any production merge. Full builder report:
+`docs/QA-REPORT-PHASE8-D39-FIXROUND.md`.

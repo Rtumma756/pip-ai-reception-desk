@@ -70,7 +70,7 @@ const D32_HOUR: Record<string, string> = {
   one: "1", two: "2", three: "3", four: "4", five: "5", six: "6",
   seven: "7", eight: "8", nine: "9", ten: "10", eleven: "11", twelve: "12",
 };
-type Combo = { day?: string; part?: string; clock?: string; date?: number; exact?: boolean };
+type Combo = { day?: string; part?: string; clock?: string; date?: number; exact?: boolean; week?: string; rel?: boolean };
 /* D-33: calendar date of each offered day in the demo week
    (today Fri Dec 11, tomorrow 12th, Wednesday 16th, Thursday
    17th, existing Friday 11th) — a stated date is a value
@@ -114,6 +114,12 @@ if (!slotChips && valueBeat) {
       { day: "today", part: "afternoon", clock: "3:00", date: 11 },
     );
 }
+/* D-39: week offset is a value component — today/tomorrow/
+   the existing Friday are this week, Wednesday/Thursday of
+   the demo week are next week ("thursday morning, this
+   week" stated a different week and committed). */
+for (const c of combos)
+  if (c.day) c.week = c.day === "thursday" || c.day === "wednesday" ? "next" : "this";
 /* D-37: digit meridiem clocks, attached or spaced, hour-only
    or with minutes ("10am", "10 am", "10 a m", "10 30am" from
    10:30am, "1030am", "10h30am") are exact clock components
@@ -148,12 +154,46 @@ const statedCombo = (s: string): Combo => {
        at noon" committed the handoff). */
     .replace(/\bnoon and night\b/g, " ")
     .replace(/\brather than (?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow|morning|afternoon|evening)(?: (?:morning|afternoon|evening))?/g, " ")
-    .replace(/\b(?:not|no|never|just not) (?:on |for |in |at )?(?:the )?(thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow|morning|afternoon|evening|noon|midday|midnight)(?: (?:morning|afternoon|evening))?\b/g, " ")
+    .replace(/\b(?:not|no|never|just not) (?:on |for |in |at )?(?:the )?(?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow|morning|afternoon|evening|noon|midday|midnight|tonight|yesterday|this (?:morning|afternoon|evening|week|weekend)|end of (?:the )?day|first thing)(?: (?:morning|afternoon|evening))?\b/g, " ")
     .replace(/\b(thursday|wednesday|friday|today|tomorrow|morning|afternoon) (?:is |are )?(?:ruled out|dead to (?:me|us)|off the (?:table|list)|a dead (?:duck|dodo)|toast|history)\b/g, " ");
   const x1 = x.replace(/\b(?:do not|dont|never|not) (?:book|move|cancel|keep|reserve|confirm) (?:thursday|wednesday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon|evening))?\b/g, " ");
   const x2 = x1.replace(/\b(?:dump|drop|scrap|scratch|forget|park|table|axe|nix|bin|ditch|remove|delete|skip|leave) (?:thursday|wednesday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon|evening))?\b/g, " ");
-  const day = x2.match(/\b(thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow)\b/)?.[1];
+  let day = x2.match(/\b(thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow)\b/)?.[1];
   const parts = [...x2.matchAll(/\b(morning|afternoon|evening)\b/g)].map((m) => m[1]);
+  /* D-39: relative-time phrases are stated value components,
+     final segment wins — this-morning/afternoon/evening and
+     tonight name today at that part, yesterday/weekend name
+     a non-offered day, end/close-of-day names today evening,
+     this-week names the week offset, first-thing names an
+     early sub-part (a time no chip offers at any beat,
+     slot included — superseding the older slot clear
+     "thursday morning first thing"), an in-N-minutes/hours
+     offset names a time from now no chip offers, and an
+     early/late/mid sub-part modifier likewise. Benign tokens
+     (end/first/minutes/tonight/yesterday/this/week) parsed
+     as no stated time before, so a final naming a different
+     time committed the offered slot at every beat, handoff
+     included. */
+  let week: string | undefined;
+  let relTime = false;
+  const thisPart = x2.match(/\bthis (morning|afternoon|evening)\b/);
+  if (thisPart) { day = "today"; if (!parts.includes(thisPart[1])) parts.push(thisPart[1]); }
+  if (/\btonight\b/.test(x2)) { day = "today"; if (!parts.includes("evening")) parts.push("evening"); }
+  if (/\byesterday\b/.test(x2)) day = "yesterday";
+  if (/\b(?:this |next |last )?weekend\b/.test(x2)) day = "weekend";
+  if (/\b(?:end|close) of (?:the )?(?:day|business|workday)\b|\bday end\b|\bclose of business\b|\bend of today\b/.test(x2)) {
+    if (!day) day = "today";
+    if (!parts.includes("evening")) parts.push("evening");
+  }
+  if (/\bthis week\b/.test(x2)) week = "this";
+  if (/\bfirst thing\b/.test(x2)) {
+    if (!parts.includes("morning")) parts.push("morning");
+    relTime = true;
+  }
+  if (/\b(?:in|within) (?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|\d+|a few|a couple of|half an?) (?:minutes?|mins?|hours?|hrs?|seconds?|secs?)\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty|fifty|sixty|\d+) (?:minutes?|hours?) from now\b/.test(x2))
+    relTime = true;
+  if (/\b(?:early|late|mid) (?:morning|afternoon|evening)\b/.test(x2) && !choices.some((c) => c.slotId))
+    relTime = true;
   /* D-34: a meridiem after a stated clock is a part-of-day
      component ("1030 pm" is not the 10:30 a.m. slot, "two am"
      is not the 2 p.m. slot); "i am in" carries no clock, so
@@ -311,13 +351,15 @@ const statedCombo = (s: string): Combo => {
   const date = dateM
     ? (ORD[dateM[1]] ?? Number(dateM[1]))
     : ordM ? ORD[ordM[1]] : undefined;
-  return { day, part: partFinal, clock, date, exact };
+  return { day, part: partFinal, clock, date, exact, week, rel: relTime };
 };
 const comboFits = (st: Combo): boolean =>
+  !st.rel &&
   combos.some(
     (c) =>
       (!st.day || c.day === st.day) &&
       (!st.part || c.part === st.part) &&
+      (!st.week || c.week === st.week) &&
       (!st.date || c.date === st.date) &&
       (!st.clock ||
         c.clock === st.clock ||
@@ -365,6 +407,34 @@ if (valueBeat) {
   const cancelConfirmBeat =
     cancelOnOffer && !bookChip && moveChips === 0 && !slotChips &&
     choices.some((c) => /cancel it/i.test(c.label));
+  /* D-39: repeated-day chant is a preference frame, not a
+     plain object ("yes cancel it, friday friday friday"
+     cancelled; "cancel it friday friday" too). Value-aware
+     like every preference frame: a matching chant collapses
+     to the single stated value and affirms/resolves, a
+     non-offered chant clarifies, cancel-confirm never
+     affirms on one. Runs before date canonicalisation, so
+     a canonicalised date appositive ("cancel friday
+     december eleventh" -> "cancel friday friday") is not
+     mistaken for a spoken chant. A marker + clear final
+     supersedes (the correction rewrite usually already
+     resolved it). */
+  {
+    /* exact repeat only — "not thursday morning, thursday
+       afternoon instead" states two distinct values, it is
+       not a chant. */
+    const chant = t.match(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow) (morning|afternoon|evening)(?: \1 \2)+\b/) ??
+      t.match(/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow)(?: \1)+\b/) ??
+      t.match(/\b(morning|afternoon|evening)(?: \1)+\b/);
+    if (chant && chant.index !== undefined &&
+        !/\b(actually|wait|sorry|i mean|or rather|no wait)\b.*\b(yes|book it|move it|cancel it|thursday|wednesday|today|tomorrow|get someone)\b/
+          .test(t.slice(chant.index + chant[0].length))) {
+      const single = chant[2] ? `${chant[1]} ${chant[2]}` : chant[1];
+      if (cancelConfirmBeat || !comboFits(statedCombo(single)))
+        return null;
+      t = t.slice(0, chant.index) + single + t.slice(chant.index + chant[0].length);
+    }
+  }
   const CLOCK_WORD: Record<string, string> = {
     "9:15": "nine fifteen", "10:30": "ten thirty", "2:00": "two",
     "11:00": "eleven", "3:00": "three", "10:00": "ten", "4:00": "four",
@@ -495,6 +565,17 @@ if (valueBeat) {
     const bare = Object.entries(CLOCK_WORD).find(([, w]) => w === t);
     if (bare && combos.some((x) => x.clock === bare[0])) t = `yes ${t}`;
   }
+  /* D-39 LOW: a bare matching stated value at a yes beat
+     affirms it ("thursday at ten thirty please", "ten
+     thirty thursday please", "thursday morning please" at
+     a Thursday-morning confirm clarified); a bare day or
+     part alone stays ambiguous and keeps its handling. */
+  if (!cancelConfirmBeat && choices.some((c) => /^yes/i.test(c.label)) &&
+      !choices.some((c) => c.slotId) &&
+      !choices.some((c) => /^callback-/.test(c.tag ?? "")) &&
+      /^(?:(?:thursday|wednesday|today|tomorrow) (?:morning|afternoon)(?: at (?:ten thirty|nine fifteen|two|three|four|ten|eleven))?|(?:thursday|wednesday|today|tomorrow) at (?:ten thirty|nine fifteen|two|three|four|ten|eleven)|(?:ten thirty|nine fifteen) (?:thursday|wednesday)|(?:morning|afternoon) (?:thursday|wednesday))( please)?$/.test(t) &&
+      comboFits(statedCombo(t)))
+    t = `yes ${t}`;
   if (combos.some((x) => x.clock === "11:00"))
     t = t.replace(/\bfriday at eleven (appointment|visit|booking|slot)\b/g, "friday $1");
   /* benign channel complement after the action ("book it and
@@ -546,6 +627,19 @@ if (valueBeat) {
      final ("not friday, not monday, thursday morning book
      it") reject only the negated values; the final stated
      value must fit an offered combo on its own. */
+  /* D-39 LOW: at a slot beat a bare sub-part preference
+     picks its part chip ("early morning" / "late
+     afternoon"); a negated relative-time final before a
+     clear stated final rejects only that time ("not
+     tonight, thursday morning book it"). */
+  if (choices.some((c) => c.slotId))
+    t = t.replace(/^(?:early|late|mid) (morning|afternoon)( please)?$/, "$1$2");
+  {
+    const rn = t.match(/^not (?:tonight|yesterday|this morning|this afternoon|this evening|this week|end of (?:the )?day|first thing) (.+)$/);
+    if (rn && comboFits(statedCombo(rn[1])) &&
+        !/\b(tonight|yesterday|this morning|this afternoon|this evening|end of (?:the )?day|first thing)\b/.test(rn[1]))
+      t = rn[1];
+  }
   for (let pass = 0; pass < 3; pass++) {
     const nm = t.match(/^not (monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow)( morning| afternoon| evening)? (.+)$/);
     if (!nm) break;
@@ -642,8 +736,18 @@ if (valueBeat) {
      appointment because only/world/everything are benign
      residue tokens and the Friday object exemption ate the
      preference final). */
+  /* D-39: evaluative/vocative tails join the same source —
+     a value + evaluative frame ("friday baby/great/perfect/
+     love", stacked/intensified, "friday is great") is a
+     preference final, value-aware at every beat: matching
+     affirms/resolves ("thursday morning baby/great/perfect"
+     standalone too), non-offered clarifies, cancel-confirm
+     never affirms (the plain-object test was before-only,
+     so "yes cancel it, friday baby" cancelled). */
+  const EVAL =
+    "(?:baby|love|darling|honey|sweetie|dear|gorgeous|beautiful|great|perfect|lovely|wonderful|amazing|brilliant|fantastic|awesome|excellent|superb|splendid|terrific|fabulous|marvellous|marvelous|delightful|pleasant|cracking|ace|magic|grand|sweet|neat|ideal|cool|stellar|outstanding|incredible|phenomenal|sensational|dreamy|good|nice|best|favourite|favorite)";
   const PREF_TAIL =
-    "(?:for preference|in preference|by choice|for choice|ideally|preferably|if possible|all day every day|all day(?: long)?|whole day|full day|entire day|all the way baby|all the way|every single time|every time|hands down|if i had my way|is where my heart is|gets my vote|has my vote|is my day|is my jam|is my vibe|is my thing|is king|is queen|or bust|takes it|takes the day|carries the day|is my leaning|is my preference|is my favourite|is my favorite|is my first choice|is my choice|is my pick|through and through|through thick and thin|any day|is the one(?: for (?:me|us))?|wins|for the win|gets my backing|has my backing|is my winner|is the winner|all the time|day in day out|(?:morning )?noon and night|forever|for life|vibes only|vibes|vibe|energy|mood|squad|world|everything|only)";
+    `(?:(?:is )?(?:so |really |very |totally |absolutely |just )?${EVAL}(?: (?:so|really|very))?(?: ${EVAL})*|for preference|in preference|by choice|for choice|ideally|preferably|if possible|all day every day|all day(?: long)?|whole day|full day|entire day|all the way baby|all the way|every single time|every time|hands down|if i had my way|is where my heart is|gets my vote|has my vote|is my day|is my jam|is my vibe|is my thing|is king|is queen|or bust|takes it|takes the day|carries the day|is my leaning|is my preference|is my favourite|is my favorite|is my first choice|is my choice|is my pick|through and through|through thick and thin|any day|is the one(?: for (?:me|us))?|wins|for the win|gets my backing|has my backing|is my winner|is the winner|all the time|day in day out|(?:morning )?noon and night|forever|for life|vibes only|vibes|vibe|energy|mood|squad|world|everything|only)`;
   const PREF_HEAD =
     "(?:go team|team|long live|nothing but|only|my heart says|heart says|my vote goes to|vote goes to|my vote is|vote is|i vote for|i vote|leaning|i lean toward|i lean towards|lean toward|lean towards|my favourite is|my favorite is|my money is on|money is on|my moneys on|my heart is set on|heart is set on|heart set on|my mind is set on|mind is set on|mind set on)";
   const ratherM =
@@ -800,11 +904,20 @@ if (valueBeat) {
       const idx = m.index ?? 0;
       const before = t.slice(0, idx);
       const after = t.slice(idx + "friday".length);
+      /* D-39: the plain-object test is exact on BOTH sides —
+         after Friday only an object complement may follow
+         (morning / at eleven / appointment / one / polite),
+         so an evaluative/vocative or any other benign tail
+         ("friday baby/love you/great please", a chant) is
+         not the plain object. A canonicalised date
+         appositive ("cancel friday december eleventh" ->
+         "cancel friday friday") stays plain. */
+      const afterPlain =
+        /^(?: friday)?(?: (?:morning|afternoon|evening))?(?: (?:at )?(?:eleven|11))?(?: (?:appointment|visit|booking|slot|cancellation|one))?(?: (?:please|thanks|thank you|now|then))*$/.test(after);
       const plainObject =
-        /* canonicalised date appositive ("cancel friday
-           december eleventh" -> "cancel friday friday") */
-        /\bfriday\s*$/.test(before) ||
-        /\b(?:cancel|cancelling|canceling|scrap|scrapping|drop|dropping|bin|ditch|remove|delete|call off|get rid of)(?: it| that| this| my appointment| the appointment| my visit| the visit| my booking| the booking)?(?: on)?(?: my| the| your| our)?\s*$/.test(before) ||
+        (afterPlain && /\bfriday\s*$/.test(before)) ||
+        (afterPlain &&
+          /\b(?:cancel|cancelling|canceling|scrap|scrapping|drop|dropping|bin|ditch|remove|delete|call off|get rid of)(?: it| that| this)?(?: (?:my|the|your|our) (?:appointment|visit|booking|slot))?(?: on)?(?: my| the| your| our)?(?: at (?:eleven|11)(?: hundred)?)?\s*$/.test(before)) ||
         (/^\s+(?:appointment|visit|booking|slot|cancellation)\b/.test(after) &&
           (/^\s+(?:appointment|visit|booking|slot|cancellation)(?: please| thanks| thank you)?$/.test(after) ||
             /^\s+(?:appointment|visit|booking|slot|cancellation)(?: yes)?(?: please)? (?:cancel|scrap|drop) (?:it|that|this)(?: please| thanks| thank you)?$/.test(after)));
@@ -873,7 +986,7 @@ if (valueBeat) {
   const stated0 = statedCombo(t);
   const context =
     /\b(yes|yeah|yep|sure|book|booking|booked|move|moving|cancel|cancelling|keep|reserve|confirm|confirmed|decided|sorted|agreed|settled|arranged|good|fine|okay|ready|keen|eager|down|game|get someone|call|calling|thursday|wednesday|today|tomorrow|morning|afternoon|friday|doctor|dentist|nurse)\b/.test(t) ||
-    !!(stated0.clock || stated0.date || stated0.day || stated0.part);
+    !!(stated0.clock || stated0.date || stated0.day || stated0.part || stated0.week || stated0.rel);
   if (context) {
     const st = statedCombo(t);
     const handoffBeat = choices.some((c) => /^handoff-/.test(c.tag ?? ""));
@@ -890,6 +1003,7 @@ if (valueBeat) {
     if (/\balready (?:moved|shifted|cancelled|canceled|booked|rescheduled|changed|scrapped|dropped|postponed|deferred) (?:it|that|this)\b/.test(t) ||
         /\b(?:through|by|via|after|once|following) \w+ing (?:it|that|this) (?:today|tomorrow)(?: morning| afternoon)?(?: please)?$/.test(t)) {
       st.day = undefined; st.part = undefined; st.clock = undefined; st.date = undefined;
+      st.week = undefined; st.rel = undefined;
     }
     /* the existing Friday appointment named as the cancel
        object at the move/cancel choice beat is this beat's
@@ -901,7 +1015,7 @@ if (valueBeat) {
         (!st.date || st.date === 11)) {
       st.day = undefined; st.part = undefined; st.clock = undefined; st.date = undefined;
     }
-    if ((st.day || st.part || st.clock || st.date) && !comboFits(st)) return null;
+    if ((st.day || st.part || st.clock || st.date || st.week || st.rel) && !comboFits(st)) return null;
     /* a named person is a component no chip offers */
     if (/\b(doctor|dr|dentist|nurse|professor) (?!please\b|is\b|will\b|can\b|said\b|says\b|team\b|clinic\b|office\b|reception\b)[a-z]+\b/.test(t) ||
         /\bwith (?!thursday\b|wednesday\b|today\b|tomorrow\b|morning\b|afternoon\b|that\b|this\b|it\b|me\b|us\b|the\b|my\b|your\b|reception\b|clinic\b|moving\b|cancelling\b|booking\b|keeping\b)[a-z]+( please)?$/.test(t))
@@ -1042,9 +1156,16 @@ if (valueBeat) {
      every beat; "boss" as address inside clear speech
      ("yes boss book it", "boss, yes book it") is not a
      final segment and still commits. A marker + clear
-     final supersedes, as with every deference form. */
+     final supersedes, as with every deference form.
+     D-39: the whole authority-noun family (captain /
+     manager / king / queen / chief / leader / director /
+     …) — benign address nouns plus a decide/choose verb,
+     let-<authority>-decide, you-are-the-<authority>, the
+     authority's call, and a bare authority final segment
+     clarify at every beat; address inside clear speech
+     ("yes captain/chief/manager book it") still commits. */
   const leak =
-    /\b(let (?:it|that|this|things) (?:slide|pass|ride|rest|drop)|leave (?:it|that|this) (?:slide|pass|ride|rest)|give (?:it|that|this)(?: one)? a (?:miss|pass|skip|rest|break)|pass on (?:it|that|this|thursday|wednesday|friday|today|tomorrow)|(?:pass|skip|miss|leave) (?:this|that) (?:time|one|round|turn)|(?:sit|bow|opt|count|sign|book) (?:me|us|this|that|it)?(?: one)? ?out|sit (?:this|that|it)(?: one)? out|give (?:it|this|that)(?: one| round)? a (?:bye|miss|pass|skip)|take a rain check|rain check|as you (?:see fit|think best|think fit|see best|wish|prefer|like|want|decide|choose|reckon)|however you (?:see fit|think best|like|want|prefer)|whatever you (?:see fit|think best|think is best)|do what you (?:see fit|think best)|you think best|in your hands|your hands|you know best|(?:any|anything|either|any one) will do|like before|just like before|as you wish|whatever you reckon|(?:over|back) to (?:you|the captain|the dealer|the boss)(?: entirely| then| now| completely| totally| fully| altogether)?|your (?:move|turn|lead)(?: entirely| then| now| completely| totally| fully| altogether)?|(?:you are|youre) the boss|(?:the )?boss (?:decides|has spoken|knows best|says so)|(?:the |big )?(?:boss|captain)(?: man|lady)?(?=(?: please| thanks| thank you)?$)|do as you (?:please|wish|like)(?: entirely| then| now| completely| totally| fully| altogether)?|as you please|(?:the )?floor is yours|ball is in your court|(?:the )?ball is yours|you drive|you are driving|(?:you )?take the wheel|captains call|(?:the )?dealer decides|you be the judge|after you|lead the way|same again|any (?:time|day|slot|one) you (?:like|want|prefer|choose)|any (?:time|day|slot|one|of (?:them|those|these)) (?:is |are )?(?:fine|good|ok|okay|works)(?: for you| for me)?|any of (?:them|those|these) works(?: for you)?|(?:pick|choose|select) (?:whichever|whatever|any(?: one| time| day| slot)?)|whichever (?:one )?(?:you (?:like|want|prefer|choose)|works|suits)|whatever (?:works|suits)(?: for you)?|your (?:pick|shout)|either way(?: is)? (?:fine|good|ok|okay)|i am easy|not fussed|no strong preference|same \w+ as (?:the |my )?(?:last|usual|before|previous)|same as (?:the |my )?(?:last|usual|before|previous)(?: \w+)?|like (?:my |the )?last \w+|(?:the|my|our) (?:usual|regular|normal|standard|routine|customary) \w+|(?:usual|regular) (?:one|doctor|dentist|nurse|person|time|slot|day|appointment|visit)|my regular \w+|up to you|your choice|your decision|your call|dealers choice|dealer choice|surprise me|you pick|pick for me|you choose|choose for me|you decide|decide for me|whatever you (?:think|prefer|decide|like|want)|whichever you (?:prefer|like|want|choose)|whatever suits you|whatever is easiest(?: for you)?|leave it (?:to|with) you|i will leave it (?:to|with) you|any of (?:them|those|these)(?: is| are)? (?:fine|good|ok|okay)|either (?:one|of them|of those)(?: is)? (?:fine|good|ok|okay|suits me)|both (?:are )?(?:fine|good|ok|okay)|any (?:one )?is fine|i dont mind(?: which)?|no preference(?: at all)?|i trust your (?:judgement|judgment)|same (?:person|doctor|dentist|nurse|slot|time|day|appointment|setup|arrangement|one) as (?:last time|usual|before|last visit)|same as (?:usual|before|last time|last visit)|like last (?:time|visit)|as before|as usual|the usual arrangement|whoever i had before|same setup|pass (?:it|that|this|my slot|my place) to (?:the )?(?:next|another|someone|somebody|whoever)|give (?:it|my slot|my place) (?:to|away)|hand (?:my slot|my place|it) to (?:someone|somebody|another|the next)|let (?:my|another|someone|somebody|the next) \w+ (?:take|have) (?:it|my slot|my place)|someone else can (?:use|have|take) it|offer it to whoever|my \w+ can have it|my \w+ needs it more|let another \w+ have my (?:place|slot))\b/;
+    /\b(let (?:it|that|this|things) (?:slide|pass|ride|rest|drop)|leave (?:it|that|this) (?:slide|pass|ride|rest)|give (?:it|that|this)(?: one)? a (?:miss|pass|skip|rest|break)|pass on (?:it|that|this|thursday|wednesday|friday|today|tomorrow)|(?:pass|skip|miss|leave) (?:this|that) (?:time|one|round|turn)|(?:sit|bow|opt|count|sign|book) (?:me|us|this|that|it)?(?: one)? ?out|sit (?:this|that|it)(?: one)? out|give (?:it|this|that)(?: one| round)? a (?:bye|miss|pass|skip)|take a rain check|rain check|as you (?:see fit|think best|think fit|see best|wish|prefer|like|want|decide|choose|reckon)|however you (?:see fit|think best|like|want|prefer)|whatever you (?:see fit|think best|think is best)|do what you (?:see fit|think best)|you think best|in your hands|your hands|you know best|(?:any|anything|either|any one) will do|like before|just like before|as you wish|whatever you reckon|(?:over|back) to (?:you|the (?:boss|chief|captain|manager|king|queen|leader|director|supervisor|governor|president|principal|commander|general|colonel|sergeant|officer|master|lord|lady|dealer|judge|head honcho|big cheese))(?: entirely| then| now| completely| totally| fully| altogether)?|your (?:move|turn|lead)(?: entirely| then| now| completely| totally| fully| altogether)?|(?:you are|youre)(?: the| my| our)? (?:boss|chief|captain|manager|king|queen|leader|director|supervisor|governor|president|principal|commander|general|colonel|sergeant|officer|master|lord|lady|dealer|judge|head honcho|big cheese)|(?:the |big )?(?:boss|chief|captain|manager|king|queen|leader|director|supervisor|governor|president|principal|commander|general|colonel|sergeant|officer|master|lord|lady|dealer|judge|head honcho|big cheese)(?: man|lady|woman)? (?:decides|decided|chose|chooses|choose|will decide|can decide|should decide|to decide|has spoken|knows best|says so|makes the call|calls the shots|is in charge|rules)|let (?:the )?(?:boss|chief|captain|manager|king|queen|leader|director|supervisor|governor|president|principal|commander|general|colonel|sergeant|officer|master|lord|lady|dealer|judge|head honcho|big cheese) (?:decide|choose|pick|call it)|(?:the )?(?:boss|chief|captain|manager|king|queen|leader|director|supervisor|governor|president|principal|commander|general|colonel|sergeant|officer|master|lord|lady|dealer|judge|head honcho|big cheese)s (?:call|choice|decision)|as (?:the )?(?:boss|chief|captain|manager|king|queen|leader|director|supervisor|governor|president|principal|commander|general|colonel|sergeant|officer|master|lord|lady|dealer|judge|head honcho|big cheese) (?:wishes|says|decides)|(?:the |big )?(?:boss|chief|captain|manager|king|queen|leader|director|supervisor|governor|president|principal|commander|general|colonel|sergeant|officer|master|lord|lady|dealer|judge|head honcho|big cheese)(?: man|lady|woman)?(?=(?: please| thanks| thank you)?$)|do as you (?:please|wish|like)(?: entirely| then| now| completely| totally| fully| altogether)?|as you please|(?:the )?floor is yours|ball is in your court|(?:the )?ball is yours|you drive|you are driving|(?:you )?take the wheel|captains call|(?:the )?dealer decides|you be the judge|after you|lead the way|same again|any (?:time|day|slot|one) you (?:like|want|prefer|choose)|any (?:time|day|slot|one|of (?:them|those|these)) (?:is |are )?(?:fine|good|ok|okay|works)(?: for you| for me)?|any of (?:them|those|these) works(?: for you)?|(?:pick|choose|select) (?:whichever|whatever|any(?: one| time| day| slot)?)|whichever (?:one )?(?:you (?:like|want|prefer|choose)|works|suits)|whatever (?:works|suits)(?: for you)?|your (?:pick|shout)|either way(?: is)? (?:fine|good|ok|okay)|i am easy|not fussed|no strong preference|same \w+ as (?:the |my )?(?:last|usual|before|previous)|same as (?:the |my )?(?:last|usual|before|previous)(?: \w+)?|like (?:my |the )?last \w+|(?:the|my|our) (?:usual|regular|normal|standard|routine|customary) \w+|(?:usual|regular) (?:one|doctor|dentist|nurse|person|time|slot|day|appointment|visit)|my regular \w+|up to you|your choice|your decision|your call|dealers choice|dealer choice|surprise me|you pick|pick for me|you choose|choose for me|you decide|decide for me|whatever you (?:think|prefer|decide|like|want)|whichever you (?:prefer|like|want|choose)|whatever suits you|whatever is easiest(?: for you)?|leave it (?:to|with) you|i will leave it (?:to|with) you|any of (?:them|those|these)(?: is| are)? (?:fine|good|ok|okay)|either (?:one|of them|of those)(?: is)? (?:fine|good|ok|okay|suits me)|both (?:are )?(?:fine|good|ok|okay)|any (?:one )?is fine|i dont mind(?: which)?|no preference(?: at all)?|i trust your (?:judgement|judgment)|same (?:person|doctor|dentist|nurse|slot|time|day|appointment|setup|arrangement|one) as (?:last time|usual|before|last visit)|same as (?:usual|before|last time|last visit)|like last (?:time|visit)|as before|as usual|the usual arrangement|whoever i had before|same setup|pass (?:it|that|this|my slot|my place) to (?:the )?(?:next|another|someone|somebody|whoever)|give (?:it|my slot|my place) (?:to|away)|hand (?:my slot|my place|it) to (?:someone|somebody|another|the next)|let (?:my|another|someone|somebody|the next) \w+ (?:take|have) (?:it|my slot|my place)|someone else can (?:use|have|take) it|offer it to whoever|my \w+ can have it|my \w+ needs it more|let another \w+ have my (?:place|slot))\b/;
   const lm = t.match(leak);
   if (lm && lm.index !== undefined) {
     const after = t.slice(lm.index + lm[0].length);
