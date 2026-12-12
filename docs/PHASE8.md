@@ -1854,3 +1854,107 @@ round should split it before growing). Preview deploy pending
 the Vercel upload rate limit; production unchanged (HTTPS GET
 200, md5 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent
 re-QA required before any production merge.
+
+## 33. D-32 fix round (Dec 12, 2026)
+
+Independent D-31 re-QA (`docs/QA-REPORT-PHASE8-D31-INDEPENDENT.md`,
+NO-SHIP) found D-31 fixed but D-32: HIGH same-day-different-time
+affirming tails ("decided to book it Thursday afternoon" at a
+Thursday-morning confirm for every head, "book it in the
+afternoon / at two thirty / with doctor Lee", "good with
+Thursday afternoon", "booked for Thursday afternoon"; slot
+"Thursday morning with doctor Lee"; cancel-confirm "decided
+cancelling it on Friday afternoon", "cancel it after Friday";
+move-confirm "decided to move it Thursday afternoon", "move it
+earlier", "decided pushing it back"); HIGH soft heads down/game
+committing the wrong action; HIGH "let it slide" committing at
+every beat; HIGH/MEDIUM instead-value "Friday rather" finals at
+negotiation/move/handoff/callback; MEDIUM deference ("any time
+you like", "pick whichever", "any of those works for you") and
+same-as ("same time as last week", "usual one please", "my
+regular doctor please") one step beyond; LOW benign-complement
+27/34 and bare/soft clear 20/28 over-clarification.
+Voice-confirmed at Maya confirm, Sam cancel-confirm and the
+callback scene. User approval on record Dec 11 ~1:08 p.m. EST
+("Go ahead — fix it, and all later rounds too") covers
+fix/test/push/QA rounds; production untouched, Preview only.
+No Vercel calls this round — the upload API is rate-limited
+(429 `api-upload-free`); Preview deploy is pending the limit
+and will be re-run by the parent. Production was checked by
+plain HTTPS GET only.
+
+**Root cause.** The D-31 value-aware guard compared only the
+day: the offered day at a different part-of-day, a bare
+different clock time, a named person, and relative direction
+(earlier/back/after-<day>) were not components of the check,
+and the confirm beat did not tell the matcher which slot was
+offered. Down/game willingness heads were not guard heads.
+The moved-on grammar had let-go but not let-slide/pass.
+Rather/preference finals had no value-aware final guard
+outside confirm/slot, and deference/same-as enumerated nouns
+instead of generalising. `matcher-correction.tsx` sat 48 B
+under the per-file cap.
+
+**Fix by structural class, not phrase list.** First the tail
+guard split into `app/matcher-tail.tsx` (`applyTailGuard`),
+behaviour-neutral. (1) Full-value comparison: every stated
+component — day, part of day, clock time, named person,
+relative direction — must be a subset of one offered combo
+(a chip's value; the confirm beat's offered slot, now carried
+matcher-only as `offeredSlotId` so an afternoon-selected
+confirm accepts afternoon and clarifies morning; Friday
+11 a.m. for cancel-confirm; the labelled callback values).
+Any differing component clarifies in tails, bare imperatives,
+soft heads and booked-for forms; earlier still names the
+sooner chip at the slot beat. D-30 clear semantics preserved:
+completed-action reports ("already moved it to Friday
+afternoon"), action-timing tails ("sorted through cancelling
+it tomorrow morning", "organised by booking it today") and
+the existing Friday appointment as cancel object still commit.
+(2) Willingness heads down/game/up-for/in-for/on-board/open
+take the same tail guard; bare keen/eager/down/game/on-board
+commit. (3) Let-it-slide/pass/ride/rest, give-it-a-miss and
+pass-on-it finals clarify at every beat; excepting a distinct
+alternative resolves; marker + clear final supersedes.
+(4) Rather/preferably/preference finals are value-aware: a
+value matching a chip resolves to it (slot "preferably
+Thursday afternoon"; negotiation "tomorrow rather" and
+"tomorrow at ten instead" resolve the 10 a.m. alt), a
+non-offered value clarifies at every beat, final segment wins.
+(5) Deference (any time/day/slot you like, pick/choose
+whichever/whatever, any of those works for you, your pick,
+either way, not fussed) and same-as (same `<any noun>` as
+last/usual/before, usual/regular/normal `<any noun>`) clarify
+at every beat, bare forms included. (6) Benign place/channel
+complements widened ("confirmed by email for Thursday",
+"confirmed online", "sorted booking it online"); marker +
+clear final supersedes every D-32 class.
+
+Builder probe `scripts/verify-phase8-d32-fixround.mjs`
+1411/1411 (all D-32 QA examples at confirm/cancel/move +
+rotated beats, 12 heads × 27 mismatched-value tails at
+confirm/move, 14 soft heads × wrong-action tails, 14
+let-it-slide finals × 6 beats, rather/deference/same-as
+rotations, several hundred fresh unseen phrasings, clear
+85/85, E2E Maya eight D-32 confirm phrases store/advance
+nothing and clear book-it completes, Sam cancel-after-Friday /
+cancelling-Friday-afternoon / down-to-book / let-it-slide /
+Friday-rather cancel nothing and clear cancel-it cancels,
+callback-scene let-it-slide/Friday-rather/deference/same-as
+stay Scheduled and clear resolves, negotiation clear stores
+the callback, 390 px zero overflow, zero console errors).
+Regression on the same build: D-31 2265/2265, D-30 2956/2956,
+D-29 2154/2154, D-28 885/885, D-27 773/773, D-26 678/679,
+D-25 569/570 — the sole D-26/D-25 failure is the same
+superseded clear case in both probes ("book Thursday
+afternoon please" at a Thursday-morning confirm now
+clarifies, which is the D-32 rule itself). Lint 0 errors (7
+pre-existing warnings), build clean. File sizes:
+matcher-lexicon.tsx 84,913 B, demo.tsx 83,084 B,
+matcher-correction.tsx 72,599 B, matcher.tsx 71,138 B,
+matcher-tail.tsx 34,013 B — all under the 92,160 B cap with
+headroom. Preview deploy pending the Vercel upload rate
+limit; production unchanged (HTTPS GET, md5
+`f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
+required before any production merge. Full builder report:
+`docs/QA-REPORT-PHASE8-D32-FIXROUND.md`.

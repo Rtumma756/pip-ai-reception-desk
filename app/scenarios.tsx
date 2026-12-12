@@ -26,6 +26,9 @@ export type Choice = {
   label: string;
   reply: string;
   slotId?: Slot["id"];
+  /* D-32: the value a confirm beat offers (matcher-only; no
+     ticket side effects, unlike slotId). */
+  offeredSlotId?: Slot["id"];
   action?: Exclude<Action, null>;
   /* Phase 7: Maya's confirmed case reference, on the reference chips. */
   caseRef?: string;
@@ -90,9 +93,9 @@ const MAYA_BEATS: Beat[] = [
     flow: 3,
     mood: 3,
     pip: (ctx) => `Let me confirm that for you — ${ctx.slot.label} — does that work?`,
-    maya: () => [
-      { label: "Yes, that's perfect", reply: "Yes, that's perfect." },
-      { label: "Yes — please book it", reply: "Yes — please book it." },
+    maya: (ctx) => [
+      { label: "Yes, that's perfect", reply: "Yes, that's perfect.", offeredSlotId: ctx.slot.id },
+      { label: "Yes — please book it", reply: "Yes — please book it.", offeredSlotId: ctx.slot.id },
     ],
   },
   {
@@ -146,9 +149,9 @@ const NEW_PATIENT_BEATS: Beat[] = [
     flow: 3,
     pip: (ctx) =>
       `Let me confirm that for you — ${ctx.slot.label} — for your first visit. Does that work?`,
-    maya: () => [
-      { label: "Yes, that's perfect", reply: "Yes, that's perfect." },
-      { label: "Yes — please book it", reply: "Yes — please book it." },
+    maya: (ctx) => [
+      { label: "Yes, that's perfect", reply: "Yes, that's perfect.", offeredSlotId: ctx.slot.id },
+      { label: "Yes — please book it", reply: "Yes — please book it.", offeredSlotId: ctx.slot.id },
     ],
   },
   {
@@ -214,8 +217,8 @@ const RESCHEDULE_BEATS: Beat[] = [
             { label: "Yes, that's right", reply: "Yes, that's right." },
           ]
         : [
-            { label: "Yes, that's perfect", reply: "Yes, that's perfect." },
-            { label: "Yes — please move it", reply: "Yes — please move it." },
+            { label: "Yes, that's perfect", reply: "Yes, that's perfect.", offeredSlotId: ctx.slot.id },
+            { label: "Yes — please move it", reply: "Yes — please move it.", offeredSlotId: ctx.slot.id },
           ],
   },
   {

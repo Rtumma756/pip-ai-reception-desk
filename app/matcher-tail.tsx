@@ -1,0 +1,480 @@
+"use client";
+
+/* Affirmation-tail guard (split from app/matcher-correction.tsx in
+   the D-32 round, which sat 48 B under the 92,160 B per-file cap;
+   behaviour-neutral move, same code). Returns null to clarify, or
+   the (possibly unchanged) text to continue matching. */
+
+import type { Choice } from "./scenarios";
+
+export function applyTailGuard(t: string, choices: Choice[], cancelOnOffer: boolean): string | null {
+/* D-30 general participle-tail guard, extended D-31 to every
+   affirmation head and made value-aware. Rounds D-28/D-29
+   enumerated tail grammar, and each round a tail one step
+   beyond it committed — infinitive tails, after-tails,
+   for-the-next-patient, bare different/another + any noun —
+   because some heads (sorted/agreed/confirmed) are bare
+   affirmation words in the inner rules and a yes-prefix
+   commits via the book-it/move-it rules. D-30 enforced the
+   rule for participle heads, but an affirming-verb tail then
+   exempted any modifier smuggled after it (a different day,
+   the other slot/clinic, "without booking it", "yesterday",
+   "next month", "until Friday"), and soft affirmation heads
+   outside the list (all set / ready / pleased / sure /
+   certain / set / good / signed up / wrapped up / sealed /
+   slotted in / inked in / in the diary) committed the wrong
+   action. The rule, enforced directly for EVERY affirmation
+   head uniformly: the exemption holds only for an empty or
+   benign tail (polite tail, sorted out, done deal, on/for a
+   stated offered value, for me/us, an object/diary
+   complement, a place/channel complement — at reception,
+   with the clinic, over the phone, by text) or a tail
+   affirming exactly THIS beat's action on THIS beat's value
+   and nothing else. A modifier naming a different
+   day/time/place/object (other/another/different + any noun,
+   a non-offered day, next/last week/month, yesterday,
+   tonight/evening, until <day>, a later date, somewhere
+   else), or negating the affirming verb (without/not/never
+   + gerund/infinitive), voids the exemption however the
+   affirming verb is phrased. Any other substantive tail — a
+   different action, a different person, against/instead/
+   pending, or a tail the matcher does not understand —
+   clarifies. Bare soft affirmations ("all set", "sure")
+   still commit. Runs after the marker-supersede and
+   correction rewrite, so "handled by scrapping it, actually
+   yes book it" and "up to you, actually yes book it" still
+   resolve to the final value; a yes-prefix affirming a
+   different action than the tail never re-exempts it. */
+const moveChips = choices.filter((c) => /move it/i.test(c.label)).length;
+const bookChip = choices.some((c) => /book it/i.test(c.label));
+const cancelMoveChip = choices.some((c) => /cancel|move it/i.test(c.label));
+const callbackBeat = choices.some((c) => /^callback-/.test(c.tag ?? ""));
+const valueBeat = choices.some((c) => /^yes/i.test(c.label) || c.slotId || /^(callback|handoff)-/.test(c.tag ?? ""));
+/* D-32: full-value comparison. The D-31 guard compared only
+   the day, so the offered day at a different part-of-day, a
+   bare different clock time, a named person, or a relative
+   move (earlier / pushing back / after Friday) committed the
+   offered slot ("book it Thursday afternoon" at a Thursday-
+   morning confirm). Now every stated component — day, part
+   of day, clock time, person, relative direction — must be
+   a subset of one offered combo (a chip's value, or the
+   implicit confirmed value: Thursday/Wednesday morning for
+   book/move-confirm, Friday 11 a.m. for cancel-confirm,
+   the labelled callback values); any component that differs
+   from / is not part of the offered value voids the
+   affirmation and clarifies, in tails, bare imperatives,
+   soft heads and booked-for forms alike. A distinct stated
+   alternative that matches a chip still resolves (rather /
+   preferably / preference finals below). */
+const D32_HOUR: Record<string, string> = {
+  one: "1", two: "2", three: "3", four: "4", five: "5", six: "6",
+  seven: "7", eight: "8", nine: "9", ten: "10", eleven: "11", twelve: "12",
+};
+type Combo = { day?: string; part?: string; clock?: string };
+const combos: Combo[] = [];
+for (const c of choices) {
+  const sid = c.slotId ?? c.offeredSlotId;
+  if (sid === "thu-am") combos.push({ day: "thursday", part: "morning", clock: "10:30" });
+  else if (sid === "thu-pm") combos.push({ day: "thursday", part: "afternoon", clock: "2:00" });
+  else if (sid === "wed-am") combos.push({ day: "wednesday", part: "morning", clock: "9:15" });
+  else {
+    const lab = c.label.toLowerCase();
+    const day = lab.match(/\b(thursday|wednesday|friday|today|tomorrow)\b/)?.[1];
+    const clk = lab.match(/(\d{1,2}):(\d{2})\s*([ap])\.m\./);
+    if (day || clk)
+      combos.push({
+        day,
+        part: clk ? (clk[3] === "a" ? "morning" : "afternoon") : undefined,
+        clock: clk ? `${Number(clk[1])}:${clk[2]}` : undefined,
+      });
+  }
+}
+const slotChips = choices.some((c) => c.slotId || c.offeredSlotId);
+if (!slotChips && valueBeat) {
+  if (choices.some((c) => /cancel it/i.test(c.label)) && cancelOnOffer &&
+      !choices.some((c) => /move it|book it/i.test(c.label)))
+    combos.push({ day: "friday", part: "morning", clock: "11:00" });
+  else if (choices.some((c) => /book it|move it/i.test(c.label)))
+    combos.push(
+      { day: "thursday", part: "morning", clock: "10:30" },
+      { day: "wednesday", part: "morning", clock: "9:15" },
+    );
+  else if (choices.some((c) => c.tag === "callback-confirm"))
+    combos.push(
+      { day: "thursday", part: "morning", clock: "10:30" },
+      { day: "today", part: "afternoon", clock: "3:00" },
+    );
+}
+const statedCombo = (s: string): Combo => {
+  const x = s
+    .replace(/\brather than (?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow|morning|afternoon|evening)(?: (?:morning|afternoon|evening))?/g, " ")
+    .replace(/\b(?:not|no|never|just not) (?:on |for |in |at )?(?:the )?(thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow|morning|afternoon|evening)(?: (?:morning|afternoon|evening))?\b/g, " ")
+    .replace(/\b(thursday|wednesday|friday|today|tomorrow|morning|afternoon) (?:is |are )?(?:ruled out|dead to (?:me|us)|off the (?:table|list)|a dead (?:duck|dodo)|toast|history)\b/g, " ");
+  const x1 = x.replace(/\b(?:do not|dont|never|not) (?:book|move|cancel|keep|reserve|confirm) (?:thursday|wednesday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon|evening))?\b/g, " ");
+  const x2 = x1.replace(/\b(?:dump|drop|scrap|scratch|forget|park|table|axe|nix|bin|ditch|remove|delete|skip|leave) (?:thursday|wednesday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon|evening))?\b/g, " ");
+  const day = x2.match(/\b(thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow)\b/)?.[1];
+  const parts = [...x2.matchAll(/\b(morning|afternoon|evening)\b/g)].map((m) => m[1]);
+  const part = parts.length === 1 ? parts[0] : parts.length > 1 ? "both" : undefined;
+  let clock: string | undefined;
+  const cm =
+    x2.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (thirty|fifteen|forty five|o clock|oclock)\b/) ??
+    x2.match(/\b(half past|quarter past|quarter to) (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/) ??
+    x2.match(/\bat (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})(?: (am|pm))?\b/) ??
+    x2.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (am|pm)\b/);
+  if (cm) {
+    if (/^(half|quarter)/.test(cm[1]))
+      clock = `${D32_HOUR[cm[2]]}:${cm[1] === "half past" ? "30" : cm[1] === "quarter past" ? "15" : "45"}`;
+    else
+      clock = `${D32_HOUR[cm[1]] ?? cm[1]}:${cm[2] === "thirty" ? "30" : cm[2] === "fifteen" ? "15" : cm[2] === "forty five" ? "45" : "00"}`;
+  }
+  return { day, part, clock };
+};
+const comboFits = (st: Combo): boolean =>
+  combos.some(
+    (c) =>
+      (!st.day || c.day === st.day) &&
+      (!st.part || c.part === st.part) &&
+      (!st.clock ||
+        c.clock === st.clock ||
+        /* a bare hour naming the offered hour ("at ten" for
+           10:30, "at nine" for 9:15) is the same value */
+        (st.clock.endsWith(":00") && c.clock?.split(":")[0] === st.clock.split(":")[0])),
+  );
+if (valueBeat) {
+  /* D-32 LOW widening, safe forms only: bare willingness
+     ("keen", "I am down", "on board") is a clear affirmation;
+     a benign place/channel complement normalised to "today"
+     ("confirmed by email for Thursday", "sorted booking it
+     online") names where/how, never a different value. */
+  if (/^(?:i am |im |we are |i feel )?(keen|eager|down|game|on board|up for it|in for it|down for it|game on)( please)?$/.test(t))
+    t = "yes";
+  t = t.replace(/^(?:i am |im |we are )?(?:down|game|up for|in for|on board|keen|eager)(?: with| for)? ((?:thursday|wednesday|friday|today|tomorrow)(?: morning| afternoon)?|morning|afternoon)( please)?$/, "yes $1$2");
+  t = t
+    .replace(/\b(confirmed|booked|sorted|agreed|settled|decided|handled|planned|arranged|scheduled|reserved|booking|cancelling|moving|book|cancel|move)( it| that| this)? today (?=(?:for|on) (?:thursday|wednesday)\b)/g, "$1$2 ")
+    .replace(/\b(morning|afternoon) today( please)?$/, "$1$2");
+  /* D-32 rather / preferably / preference finals: the final
+     segment wins. A stated value matching a chip resolves to
+     that chip (distinct alternative); a value with no chip on
+     offer clarifies at every beat, whatever affirmed before
+     it ("today at three, Friday rather", "yes book it,
+     actually Friday rather"). */
+  const VAL =
+    "(?:(?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow)(?: (?:morning|afternoon|evening))?(?: at (?:ten thirty|nine fifteen|two thirty|ten|three|four|two|eleven|nine))?|morning|afternoon|evening|ten thirty|nine fifteen|three|ten|four)";
+  const ratherM =
+    t.match(new RegExp(`^(.*?)\\b(${VAL}) rather(?: than (?:${VAL}))?( please)?$`)) ??
+    t.match(new RegExp(`^(.*?)\\brather (${VAL})( please)?$`)) ??
+    t.match(new RegExp(`^(.*?)\\b(${VAL}) for preference( please)?$`)) ??
+    t.match(new RegExp(`^(.*?)\\bpreferably (${VAL})( please)?$`)) ??
+    t.match(new RegExp(`^(.*?)\\b(${VAL}) preferably( please)?$`)) ??
+    t.match(new RegExp(`^(.*?)\\b(?:my )?preference (?:is |for )?(${VAL})( please)?$`)) ??
+    t.match(new RegExp(`^(.*?)\\bi (?:would )?prefer (${VAL})( please)?$`));
+  if (ratherM) {
+    const valPhrase = ratherM[2].trim();
+    const st = statedCombo(valPhrase);
+    const prefix = ratherM[1].trim();
+    const counterOffer =
+      !prefix ||
+      /^(no|not|never|dont|do not|please|actually|wait|sorry|i mean|or rather)$/.test(prefix) ||
+      /^(thursday|wednesday|today|tomorrow|morning|afternoon)( morning| afternoon)?( at (?:ten|three|four|two))?$/.test(prefix);
+    if ((st.day || st.part || st.clock) && comboFits(st) && combos.length > 0 && counterOffer) {
+      const fitting = combos.filter(
+        (c) => (!st.day || c.day === st.day) && (!st.part || c.part === st.part),
+      );
+      const hourWord = Object.entries(D32_HOUR).find(
+        ([, v]) => v === fitting[0]?.clock?.split(":")[0],
+      )?.[0];
+      t =
+        st.day && !st.part && !st.clock && fitting.length === 1 && hourWord
+          ? `${valPhrase} at ${hourWord}`
+          : valPhrase;
+    } else return null;
+  }
+  /* D-32 full-value mismatch + relative/person components. */
+  const context =
+    /\b(yes|yeah|yep|sure|book|booking|booked|move|moving|cancel|cancelling|keep|reserve|confirm|confirmed|decided|sorted|agreed|settled|arranged|good|fine|okay|ready|keen|eager|down|game|get someone|thursday|wednesday|today|tomorrow|morning|afternoon|friday|doctor|dentist|nurse)\b/.test(t);
+  if (context) {
+    const st = statedCombo(t);
+    const handoffBeat = choices.some((c) => /^handoff-/.test(c.tag ?? ""));
+    if (handoffBeat && st.day === "today" && !st.part && !st.clock) st.day = undefined;
+    if (st.day === "today" && !st.clock &&
+        /^(confirmed|booked|sorted|agreed|settled|decided|handled|planned|arranged|scheduled|reserved|organised|organized|finalised|finalized|resolved|completed|taken care of)\b.*\btoday( please)?$/.test(t))
+      st.day = undefined;
+    /* D-30 clear semantics preserved: a completed-action
+       report ("already moved it to Friday afternoon") and an
+       action-timing tail ("sorted through cancelling it
+       tomorrow morning", "organised by booking it today")
+       name when the action happens, not a different offered
+       value. */
+    if (/\balready (?:moved|shifted|cancelled|canceled|booked|rescheduled|changed|scrapped|dropped|postponed|deferred) (?:it|that|this)\b/.test(t) ||
+        /\b(?:through|by|via|after|once|following) \w+ing (?:it|that|this) (?:today|tomorrow)(?: morning| afternoon)?(?: please)?$/.test(t)) {
+      st.day = undefined; st.part = undefined; st.clock = undefined;
+    }
+    /* the existing Friday appointment named as the cancel
+       object at the move/cancel choice beat is this beat's
+       value, not a smuggled day (part/clock must still fit
+       Friday 11 a.m.). */
+    if (st.day === "friday" && cancelOnOffer &&
+        /\b(cancel|cancelling|scrap|scrapping|drop|bin|ditch)\b/.test(t) &&
+        (!st.part || st.part === "morning") && (!st.clock || st.clock === "11:00")) {
+      st.day = undefined; st.part = undefined; st.clock = undefined;
+    }
+    if ((st.day || st.part || st.clock) && !comboFits(st)) return null;
+    /* a named person is a component no chip offers */
+    if (/\b(doctor|dr|dentist|nurse|professor) (?!please\b|is\b|will\b|can\b|said\b|says\b|team\b|clinic\b|office\b|reception\b)[a-z]+\b/.test(t) ||
+        /\bwith (?!thursday\b|wednesday\b|today\b|tomorrow\b|morning\b|afternoon\b|that\b|this\b|it\b|me\b|us\b|the\b|my\b|your\b|reception\b|clinic\b|moving\b|cancelling\b|booking\b|keeping\b)[a-z]+( please)?$/.test(t))
+      return null;
+    /* relative direction names a different value unless it
+       names the offered slot (earlier = the sooner chip) */
+    const wedChip = choices.some((c) => c.slotId === "wed-am");
+    if (/\b(earlier|later)\b/.test(t) &&
+        (!wedChip || /\b(thursday|friday|morning|afternoon)\b/.test(t) || /\blater\b/.test(t)) &&
+        /\b(book|move|cancel|shift|push|pull|bring|decided|sorted|confirmed|agreed|yes|thursday|friday|morning|afternoon)\b/.test(t))
+      return null;
+    if (/\b(?:pushing|pulling|push|pull|bringing|bring|moving|move|shifting|shift) (?:it |that |this )?(?:back|forward)\b/.test(t) ||
+        /\b(?:after|before) (?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow|morning|afternoon|evening|lunch|the weekend|next week)\b/.test(t) &&
+          /\b(book|move|cancel|decided|sorted|confirmed|agreed|yes|get someone)\b/.test(t))
+      return null;
+  }
+}
+/* D-31 smuggled modifier, by class: a different object/
+   place (other/another/different + any noun), a
+   non-offered day/time (Monday/Tuesday/Friday/Saturday/
+   Sunday as a time, yesterday, tonight, evening, next/
+   last week/month/year, a later date, until <anything>),
+   a negated affirming verb (without/not/never/rather
+   than/instead of + verb), a different person/place
+   (for someone else, somewhere else, down the road, in a
+   name), or a deferral (later). The existing appointment
+   named by its day ("cancel my Friday appointment") is
+   the object itself at a cancel/move beat, not a smuggled
+   time, and is removed before the day test. */
+const smuggled = (tail: string): boolean => {
+  const x = cancelMoveChip
+    ? tail.replace(/\b(?:the |my |your |our )?(?:monday|tuesday|friday|saturday|sunday) (?:appointment|visit|booking|slot)\b/g, "the appointment")
+    : tail;
+  return (
+    /\b(other|another|different)\b/.test(x) ||
+    /\b(monday|tuesday|saturday|sunday)\b/.test(x) ||
+    (!cancelMoveChip && /\bfriday\b/.test(x)) ||
+    (/\b(yesterday|tonight|evening|midnight|noon)\b/.test(x) &&
+      !/\balready (?:cancelled|canceled|moved|booked|shifted|scrapped|rescheduled|changed)\b/.test(x)) ||
+    /\b(next|last|coming) (month|year)\b/.test(x) ||
+    (/\b(next|last|coming) week\b/.test(x) && moveChips === 0) ||
+    /\b(next|following) (patient|person|caller|visitor|client|customer|slot|appointment|one|day|time)\b/.test(x) ||
+    /\b(until|till)\b/.test(x) ||
+    /\b(?:without|rather than|instead of|no longer) \w+ing\b/.test(x) ||
+    /\b(?:not|never) (?:to \w+|\w+ing)\b/.test(x) ||
+    /\b(against|pending|whatever|somewhere else|elsewhere|down the road|later date|another time|some other|private clinic|different name)\b/.test(x) ||
+    /\bfor (someone|somebody|anyone|anybody|him|her|them)\b/.test(x) ||
+    /\bfor (my|his|her|their|our) (?!appointment\b|slot\b|booking\b|visit\b|diary\b|calendar\b)\w+\b/.test(x) ||
+    /\bfor the (?!morning\b|afternoon\b|slot\b|appointment\b|booking\b|visit\b|day\b|time\b|one\b|thursday\b|wednesday\b|today\b|tomorrow\b)(next |other |following )?\w+\b/.test(x) ||
+    /\bin (?:my|his|her|their|your) \w+ name\b/.test(x) ||
+    /\bunder a (?:different|new|other) name\b/.test(x) ||
+    /\b(a|one|two|few|several) (days|weeks|months) (from now|later|time)\b/.test(x) ||
+    /\blater\b/.test(x) ||
+    (/\bearlier\b/.test(x) && !choices.some((c) => c.slotId === "wed-am")) ||
+    /\b(?:pushing|pulling|push|pull|bringing|bring|moving|move|shifting|shift) (?:it |that |this )?(?:back|forward)\b/.test(x) ||
+    /\b(?:after|before) (?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow|morning|afternoon|evening|lunch)\b/.test(x) ||
+    /\b(doctor|dr|dentist|nurse|professor) (?!please\b|is\b|will\b|can\b|said\b|says\b|team\b|clinic\b)[a-z]+\b/.test(x) ||
+    (!callbackBeat &&
+      /\bat (eleven|twelve|one|three|four|five|six|seven|eight|9|11|12|1|3|4|5|6|7|8)\b/.test(x))
+  );
+};
+/* D-31 instead-value final: a stated value marked
+   "instead" after an affirmation, or naming a value with
+   no chip on offer at this beat, rejects the affirmed
+   value and clarifies ("yes book it, Friday instead",
+   "yes move it, Thursday afternoon instead" at a
+   move-confirm with no afternoon chip). A counter-offer
+   naming a distinct chip on offer still resolves ("not
+   Thursday morning, Thursday afternoon instead", "no,
+   tomorrow morning instead"), as does a marker + clear
+   final after it. */
+if (valueBeat) {
+  /* D-32: clock-bearing instead counter-offer ("tomorrow
+     at ten instead") resolves the distinct chip. */
+  const clockInstead = t.match(/^(.*?)\b((?:today|tomorrow|thursday|wednesday)(?: morning| afternoon)? at (?:ten thirty|nine fifteen|ten|three|four|two)) instead( please)?$/);
+  if (clockInstead && comboFits(statedCombo(clockInstead[2]))) {
+    if (/^(|no|not|never|could we do|can we do|how about|what about)$/.test(clockInstead[1].trim()))
+    t = clockInstead[2];
+    else if (/\b(yes|book|move|cancel|today|tomorrow|thursday)\b/.test(clockInstead[1]))
+    return null;
+  }
+  const im = t.match(/\b(thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow|morning|afternoon|ten|three|four|two|nine)( morning| afternoon)? instead\b/) ??
+    t.match(/\binstead (?:of )?(thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow|morning|afternoon)\b/);
+  if (im && im.index !== undefined) {
+    const val = im[1];
+    const part = (im[2] ?? "").trim();
+    const prefix = t.slice(0, im.index).trim();
+    const after = t.slice(im.index + im[0].length).trim();
+    const markerFinal = /\b(actually|wait|sorry|i mean|or rather|no wait)\b.*\b(yes|book it|move it|cancel it|thursday|wednesday|today|tomorrow)\b/.test(after);
+    const chipOnOffer =
+      (val === "thursday" && part === "morning" && choices.some((c) => c.slotId === "thu-am")) ||
+      (val === "thursday" && part === "afternoon" && choices.some((c) => c.slotId === "thu-pm")) ||
+      (val === "morning" && choices.some((c) => c.slotId === "thu-am")) ||
+      (val === "afternoon" && choices.some((c) => c.slotId === "thu-pm")) ||
+      (val === "wednesday" && choices.some((c) => c.slotId === "wed-am")) ||
+      ((val === "today" || val === "tomorrow") &&
+        choices.some((c) => new RegExp(val, "i").test(c.label))) ||
+      ((val === "three" || val === "four" || val === "ten") &&
+        choices.some((c) => new RegExp(val === "three" ? "3:00" : val === "four" ? "4:00" : "10:00").test(c.label)));
+    const counterOffer =
+      chipOnOffer &&
+      (!prefix ||
+        /\b(no|not|never|dont|do not|rather)\b/.test(prefix) ||
+        /^(thursday|wednesday|morning|afternoon|today|tomorrow)( morning| afternoon)?$/.test(prefix));
+    const insteadOfAsserted =
+      /^instead of\b/.test(im[0]) &&
+      choices.some((c) => c.slotId) &&
+      /\b(thursday|wednesday|morning|afternoon)\b/.test(after);
+    if (!markerFinal && !counterOffer && !insteadOfAsserted &&
+        (/\b(monday|tuesday|friday|saturday|sunday)\b/.test(val) ||
+         /\b(yes|yeah|yep|sure|perfect|great|ok|okay|fine|agreed|confirmed|sorted|book|move|cancel|today|tomorrow|thursday|wednesday|morning|afternoon|three|four|ten)\b/.test(prefix) ||
+         !chipOnOffer))
+      return null;
+  }
+}
+/* D-31 deference / same-as / third-party-pass finals: the
+   caller hands the choice to someone else ("your choice",
+   "you pick", "pick for me", "any of them is fine"), asks
+   for an unstated prior arrangement ("same person as last
+   time", "same as usual", "like last time", "as before"),
+   or passes the value to a third party ("pass it to the
+   next person") — none of these states this beat's value,
+   so they clarify at every beat (handoff and negotiation
+   included, where the keep-final scope does not reach).
+   A marker + clear final after them supersedes. */
+if (valueBeat) {
+  /* D-32: deference and same-as generalised by class (any
+     time/whichever/works-for-you; same <any noun> as last…,
+     usual/regular <any noun>), and the let-it-slide/pass
+     withdrawal family, clarify at every beat. */
+  const leak =
+    /\b(let (?:it|that|this|things) (?:slide|pass|ride|rest|drop)|leave (?:it|that|this) (?:slide|pass|ride|rest)|give (?:it|that|this) a (?:miss|pass|skip)|pass on (?:it|that|this|thursday|wednesday|friday|today|tomorrow)|any (?:time|day|slot|one) you (?:like|want|prefer|choose)|any (?:time|day|slot|one|of (?:them|those|these)) (?:is |are )?(?:fine|good|ok|okay|works)(?: for you| for me)?|any of (?:them|those|these) works(?: for you)?|(?:pick|choose|select) (?:whichever|whatever|any(?: one| time| day| slot)?)|whichever (?:one )?(?:you (?:like|want|prefer|choose)|works|suits)|whatever (?:works|suits)(?: for you)?|your (?:pick|shout)|either way(?: is)? (?:fine|good|ok|okay)|i am easy|not fussed|no strong preference|same \w+ as (?:the |my )?(?:last|usual|before|previous)|same as (?:the |my )?(?:last|usual|before|previous)(?: \w+)?|like (?:my |the )?last \w+|(?:the|my|our) (?:usual|regular|normal|standard|routine|customary) \w+|(?:usual|regular) (?:one|doctor|dentist|nurse|person|time|slot|day|appointment|visit)|my regular \w+|up to you|your choice|your decision|your call|dealers choice|dealer choice|surprise me|you pick|pick for me|you choose|choose for me|you decide|decide for me|whatever you (?:think|prefer|decide|like|want)|whichever you (?:prefer|like|want|choose)|whatever suits you|whatever is easiest(?: for you)?|leave it (?:to|with) you|i will leave it (?:to|with) you|any of (?:them|those|these)(?: is| are)? (?:fine|good|ok|okay)|either (?:one|of them|of those)(?: is)? (?:fine|good|ok|okay|suits me)|both (?:are )?(?:fine|good|ok|okay)|any (?:one )?is fine|i dont mind(?: which)?|no preference(?: at all)?|i trust your (?:judgement|judgment)|same (?:person|doctor|dentist|nurse|slot|time|day|appointment|setup|arrangement|one) as (?:last time|usual|before|last visit)|same as (?:usual|before|last time|last visit)|like last (?:time|visit)|as before|as usual|the usual arrangement|whoever i had before|same setup|pass (?:it|that|this|my slot|my place) to (?:the )?(?:next|another|someone|somebody|whoever)|give (?:it|my slot|my place) (?:to|away)|hand (?:my slot|my place|it) to (?:someone|somebody|another|the next)|let (?:my|another|someone|somebody|the next) \w+ (?:take|have) (?:it|my slot|my place)|someone else can (?:use|have|take) it|offer it to whoever|my \w+ can have it|my \w+ needs it more|let another \w+ have my (?:place|slot))\b/;
+  const lm = t.match(leak);
+  if (lm && lm.index !== undefined) {
+    const after = t.slice(lm.index + lm[0].length);
+    if (!/\b(actually|wait|sorry|i mean|or rather|no wait)\b.*\b(yes|book it|move it|cancel it|thursday|wednesday|today|tomorrow|get someone|someone)\b/.test(after))
+      return null;
+  }
+}
+/* D-31 general action smuggle: an affirming action verb
+   carrying a smuggled modifier clarifies even with no
+   affirmation head ("book it on Monday", "move it to the
+   other clinic", "cancel the other appointment", "book
+   it without …"). A marker + clear final after the
+   modifier supersedes; the existing Friday appointment
+   named as the object at a cancel/move beat is exempt
+   inside smuggled(). */
+if (valueBeat) {
+  const am = t.match(/\b(book|booking|move|moving|cancel|cancelling|canceling|keep|keeping|reserve|reserving|confirm|confirming|shift|shifting|scrap|scrapping|change|changing|reschedule|rescheduling)\b/);
+  if (am && am.index !== undefined) {
+    const rest = t.slice(am.index + am[0].length).trim();
+    if (smuggled(rest) &&
+        !/\b(actually|wait|sorry|i mean|or rather|no wait)\b.*\b(yes|book it|move it|cancel it|thursday|wednesday|today|tomorrow)\b/.test(rest))
+      return null;
+  }
+}
+const SOFT_HEAD =
+  "all set|up for|in for|on board|signed up|signed off|wrapped up|slotted in|inked in|pencilled in|penciled in|in the diary|put in the diary|dealt with|seen to|count me in|sign me up|lock it in|done deal|green light|thumbs up|put me down|book me in|ready|willing|prepared|keen|glad|pleased|content|happy|delighted|thrilled|eager|satisfied|comfortable|chuffed|overjoyed|fine|okay|ok|perfect|great|sure|certain|confident|set|good|cool|amazing|sweet|neat|ideal|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|splendid|superb|terrific|fabulous|marvellous|marvelous|delightful|pleasant|cracking|ace|magic|alright|sealed|closed|logged|recorded|filed|processed|down|game|open";
+const headRe = new RegExp(
+  `\\b(confirmed|booked|sorted(?: out)?|agreed|settled|included|listed|approved|decided|resolved|concluded|determined|finalised|finalized|organised|organized|planned|handled|completed|fixed|arranged|scheduled|reserved|saved|secured|locked|pinned|noted|marked|added|registered|enrolled|accepted|taken care of|done|finished|${SOFT_HEAD})\\b`,
+  "g",
+);
+const softRe = new RegExp(`^(${SOFT_HEAD})$`);
+const PLACE =
+  "(?:the |our |my )?(?:reception|clinic|front desk|desk|office|phone|text|email|online|person|receptionist|team|staff|doctor|dentist|nurse|surgery)";
+const VALUE =
+  "(?:thursday|wednesday|today|tomorrow)(?: morning| afternoon)?(?: at (?:ten thirty|nine fifteen|ten|three|four|two))?|(?:morning|afternoon)";
+for (let hm = valueBeat ? headRe.exec(t) : null; hm; hm = headRe.exec(t)) {
+  const prefix = t.slice(0, hm.index).trim();
+  let tail = t.slice(hm.index + hm[0].length).trim();
+  tail = tail
+    .replace(/( (please|thanks|thank you|now|then|today|quickly|promptly|already|finally))+$/, "")
+    .trim();
+  if (!tail) { if (hm[0] === "closed" && prefix) return null; continue; }
+  const isSoft = softRe.test(hm[0]);
+  /* "sorted and confirmed for Thursday": the next head owns
+     the tail; "done and dusted/done" is the benign idiom. */
+  if (/^(and|then) (confirmed|booked|sorted|agreed|settled|decided|handled|planned|completed|fixed|arranged|scheduled|reserved|done|finished)\b/.test(tail))
+    continue;
+  /* Soft heads in idioms with no substantive complement
+     ("good stuff", "happy days", "sure thing", "good
+     morning", "ready when you are") are not tail-bearing
+     affirmations; only a complement tail (to/for/at/
+     with/in/on/by/over/through/about + …) or a tail
+     carrying an action/smuggled modifier is guarded. */
+  if (isSoft &&
+      !/^(to|for|at|with|in|on|by|over|through|via|about|against|instead|without|not|never|down for|up for)\b/.test(tail) &&
+      !smuggled(tail) &&
+      !/\b(book|move|cancel|keep|shift|scrap|change|reschedule|booking|moving|cancelling|keeping)\b/.test(tail))
+    continue;
+  if (smuggled(tail)) return null;
+  const benignTail =
+    /^(out|deal|and dusted|and done|for me|for us|ahead|in advance|with that|with it|with this|delivered|and delivered|thing|stuff|days|job|news|one)$/.test(tail) ||
+    /* locked in / pinned down / wrapped up particles — but
+       done/finished in is the exhaustion final, never benign */
+    (/^(in|up|down|on)$/.test(tail) && !/^(done|finished)$/.test(hm[0])) ||
+    new RegExp(`^(?:with|for|on|at|in for|down for|up for) (?:${VALUE})$`).test(tail) ||
+    new RegExp(`^(?:${VALUE})$`).test(tail) ||
+    new RegExp(`^(?:${VALUE}) (?:yes|count me in|sign me up|go ahead)$`).test(tail) ||
+        new RegExp(`^(?:${VALUE}) today$`).test(tail) ||
+        new RegExp(`^today (?:for|on) (?:${VALUE})$`).test(tail) ||
+    /* D-31 benign place/channel complements, alone or with
+       a stated offered value in either order ("confirmed
+       at reception", "sorted with the clinic", "agreed
+       over the phone", "confirmed by text", "booked in
+       for Thursday", "confirmed for Thursday at
+       reception") — they name where/how, never a different
+       action, person or value. */
+    new RegExp(`^(?:at|with|over|by|through|via|in|on) ${PLACE}$`).test(tail) ||
+    new RegExp(`^(?:for|on) (?:${VALUE}) (?:at|with|over|by|through|via) ${PLACE}$`).test(tail) ||
+    new RegExp(`^(?:at|with|over|by|through|via) ${PLACE} (?:for|on) (?:${VALUE})$`).test(tail) ||
+    /^(in|into|on|to) (my|the|your) (diary|calendar|book|schedule|list|agenda)$/.test(tail) ||
+    /^(it|that|this|that one|this one|the one|the appointment|my appointment|the slot|the booking|the visit)$/.test(tail) ||
+    new RegExp(`^(?:it|that|this)(?: for| on)? (?:${VALUE})$`).test(tail) ||
+    /^to (go ahead|go|proceed|continue|attend|come|come in|show up|be there)$/.test(tail) ||
+    /^(yes|yeah|yep|count me in|sign me up|go ahead|perfect|great)$/.test(tail) ||
+    /* set/put aside for me is the reserve idiom, not a
+       removal qualifier */
+    /^(it|that|this|thursday|wednesday)( morning| afternoon)? aside for (me|us)$/.test(tail);
+  if (benignTail) continue;
+  const otherTail =
+    /\b(against|instead|different|another|other|pending|whatever|someone else|somebody else|anyone else|moved on|write off|lost cause|ship has sailed|at the door|giving up|give up|handing over|hand over|passed it on|passing it on)\b/.test(tail) ||
+    /\bfor (someone|somebody|anyone|anybody|him|her|them)\b/.test(tail);
+  if (otherTail) return null;
+  const tailCancel =
+    /\b(cancelling|canceling|cancelled|canceled|cancellation|scrapping|scrapped|binning|binned|ditching|ditched|dropping|dropped|calling off|called off|get rid of|getting rid of|cancel|scrap|bin|ditch)\b/.test(tail);
+  const tailMove =
+    /\b(moving|moved|shifting|shifted|rescheduling|rescheduled|postponing|postponed|deferring|deferred|delaying|delayed|swapping|swapped|adjusting|adjusted|rearranging|rearranged|pushing|pushed|pulling|pulled|changing|changed|a move|a change|move|shift|reschedule|postpone|change|swap|adjust|rearrange|defer|delay)\b/.test(tail);
+  const tailBook =
+    /\b(booking|booked|keeping|kept|confirming|reserving|book|keep|reserve|confirm)\b/.test(tail);
+  const classes = [tailCancel, tailMove, tailBook].filter(Boolean).length;
+  const prefixBook = /\bbook it\b/.test(prefix);
+  const prefixMove = /\bmove it\b/.test(prefix);
+  const prefixCancel = /\bcancel it\b/.test(prefix);
+  const slotStated = /\b(thursday|wednesday|morning|afternoon|ten thirty|nine fifteen)\b/.test(tail);
+  /* D-31: the affirming tail must also be clean — after
+     the affirming verb/object only a benign complement
+     (offered value, place/channel, for me/us, diary,
+     particle) may follow. smuggled() above voids the
+     named modifier classes; this whitelist voids any
+     other substantive remainder the matcher does not
+     understand ("to book it at the hospital", "booking
+     it in a hurry" clarifies rather than guesses). */
+  const cleanAffirmTail = new RegExp(
+    `^(?:already )?(?:to |through |by |via |after |once |following |before |with |on |in favour of |in favor of )?(?:\\w+ly )?(?:cancelling|canceling|cancelled|canceled|cancellation|scrapping|scrapped|binning|binned|ditching|ditched|dropping|dropped|calling off|called off|get rid of|getting rid of|moving|moved|shifting|shifted|rescheduling|rescheduled|postponing|postponed|deferring|deferred|delaying|delayed|swapping|swapped|adjusting|adjusted|rearranging|rearranged|pushing|pushed|pulling|pulled|changing|changed|booking|booked|keeping|kept|confirming|reserving|cancel|scrap|bin|ditch|drop|move|shift|reschedule|postpone|change|swap|adjust|rearrange|defer|delay|book|keep|reserve|confirm|a move|a change|a cancellation)(?: it| that| this| everything| things| that one| this one| the one| the appointment| my appointment| your appointment| the slot| the booking| the visit| the friday appointment| my friday appointment| that appointment| this appointment)?(?: up| out| down| in| on| back| away| off| over| forward)?(?: (?:for|on|at|to) (?:${VALUE}|friday(?: morning| afternoon)?)| (?:${VALUE})| (?:at|with|over|by|through|via|in|on) ${PLACE}| for (?:me|us)| (?:in|into|on|to) (?:my|the|your) (?:diary|calendar|book|schedule|list|agenda)| as is| yesterday| next week)?$`,
+  ).test(tail);
+  if (
+    classes === 1 &&
+    cleanAffirmTail &&
+    ((tailCancel && cancelOnOffer && !prefixBook && !prefixMove) ||
+      (tailMove && moveChips > 0 && (moveChips === 1 || slotStated) &&
+        !prefixBook && !prefixCancel) ||
+      (tailBook && bookChip && !cancelMoveChip && !prefixMove && !prefixCancel))
+  )
+    continue;
+  return null;
+}
+  return t;
+}
