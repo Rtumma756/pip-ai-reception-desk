@@ -642,7 +642,7 @@ function matchSpeechInner(spoken: string, choices: Choice[]): Choice | null {
   // the book-it chip, not the first yes chip) — the chips are near
   // synonyms, but the caller's words should land on the chip that says
   // them.
-  if (/\b(lock it in|bag it|grab it|sign me up|count me in|done deal|go ahead|put me down)\b/.test(p) && byLabel(/^yes/))
+  if (/\b(lock (?:it|me|us) in|bag it|grab it|sign (?:me|us) up|count (?:me|us) in|done deal|go ahead|put (?:me|us) down)\b/.test(p) && byLabel(/^yes/))
     return byLabel(/book it|move it/) ?? byLabel(/^yes/);
   if (/please book/.test(p) || /book it/.test(p))
     return byLabel(/book it/) ?? byLabel(/^yes/);

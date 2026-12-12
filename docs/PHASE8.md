@@ -2085,3 +2085,125 @@ Vercel upload rate limit; production unchanged (HTTPS GET,
 md5 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
 required before any production merge. Full builder report:
 `docs/QA-REPORT-PHASE8-D33-FIXROUND.md`.
+
+## 35. D-34 fix round (Dec 12, 2026)
+
+Independent D-33 re-QA (`docs/QA-REPORT-PHASE8-D33-INDEPENDENT.md`,
+NO-SHIP) found D-33 fixed but D-34: HIGH party plus-forms
+("book it for me plus one", "for us three"), HIGH offsets
+beyond one week ("the thursday after", "in two weeks", "two
+weeks thursday", "a month thursday"), HIGH run-together HHMM
+clock ("book it at 1045", confirmPM "at 1030"/"1430", slot
+"wednesday at 0915"), HIGH count-us-in / lock-me-in /
+sign-us-up heads committing the wrong action, HIGH/MEDIUM
+preference final "friday all day" at cancel/negotiation/slot,
+MEDIUM deference "as you see fit" at every beat, LOW
+over-clarification (month + word-ordinal dates, hundred-form
+clocks, matching heart/vote/hands-down preference,
+sit-this-one-out / in-your-hands supersede). Voice-confirmed
+at Maya confirm, Sam cancel-confirm and the callback scene.
+User approval on record Dec 11 ~1:08 p.m. EST ("Go ahead —
+fix it, and all later rounds too") covers fix/test/push/QA
+rounds; production untouched, Preview only. No Vercel calls
+this round — the upload API is rate-limited (429
+`api-upload-free`); Preview deploy is pending the limit and
+will be re-run by the parent. Production was checked by
+plain HTTPS GET only.
+
+**Root cause.** The D-33 party component modelled number-of-us
+forms but not plus-arithmetic or pronoun+number; the offset
+component modelled one-week forms only; the clock component
+modelled spaced/colon digit pairs but not run-together HHMM
+or hundred-form word clocks; the tail-guard soft heads
+enumerated count-me-in / sign-me-up but not the verb +
+pronoun + particle class; preference finals had no all-day /
+heart / vote / hands-down frames; deference enumerated forms
+instead of the as-you-see-fit/think-best family; month +
+word-ordinal dates did not canonicalise, and "ten/eleven
+hundred" was eaten by the generic -ed removal-participle
+except-final ("hundred" ends in -ed after a ten/eleven
+except-value).
+
+**Fix by structural class, not phrase list.** (1) Party
+arithmetic forms join the full-value comparison in
+`app/matcher-tail.tsx`: plus <number/pronoun/determiner>,
+pronoun + number (us three, we two), bare for-<n>, <n>
+people/guests, extra/additional person forms, bringing a
+friend/someone — any party statement beyond the
+single-person offer clarifies at every beat; "for me / just
+me / for myself" commits. (2) Offsets generalise to any
+distance: in/after N weeks/months/years/days, N
+weeks/months + day, the <day/week/month> after (next),
+next/last month/year, fortnight, plural-day counts,
+non-December month names; the action-timing tail is
+preserved. (3) HHMM (3–4 digit, leading zero, 24-hour),
+hundred-form ("fourteen/fifteen/ten/eleven hundred") and
+24-hour hour+minute word clocks are exact clock components:
+matching forms canonicalise and commit (1030, 1400/fourteen
+hundred, 1100/eleven hundred, neg 1500/fifteen hundred and
+1000/ten hundred, slot wednesday 0915 picks the Wednesday
+sooner chip), mismatching/exact-on-the-hour/invalid-digit
+forms and meridiem part mismatches ("1030 pm", "two am")
+clarify; a bare 24-hour at-hour names the offered hour;
+hundred is exempt from the -ed removal-participle class.
+(4) Willingness heads are the verb + pronoun + particle
+class (count/sign/lock/book/pencil/slot/write/add/put +
+me/us + in/up/down, lock it in) under the tail guard:
+wrong-action/value tails clarify at confirm/cancel/move,
+bare and right-action forms commit. (5) Preference finals
+in every frame — <value> all day, all <value>, all the way,
+heart-says, vote-is/gets-my-vote, hands-down, leaning — are
+value-aware at every beat: non-offered clarifies (cancel-
+confirm preference never affirms the cancel), matching
+affirms/resolves; a residual all-day duration clarifies;
+hands-down is exempt from the trailing-down antonym.
+(6) Deference generalises to the as-you-see-fit /
+think-best / in-your-hands family, with sit/bow/count-out
+and skip/pass/miss-this-round withdrawal finals in the same
+leak guard. (7) LOW clears: month + word-ordinal /
+abbreviated-month dates canonicalise (december
+seventeenth, dec 17, the 17th of december, december
+eleventh at Sam; inconsistent day+date clarifies), marker +
+clear final supersedes withdrawal/deference/preference/
+party/offset prefixes (sit this one out / in your hands /
+as you see fit, actually yes book it) while a marker final
+naming an action not on offer clarifies, and bare offered
+value + for me/us affirms at a yes beat.
+
+Builder probe `scripts/verify-phase8-d34-fixround.mjs`
+740/740 (all D-34 QA examples at confirmAM/PM, cancel, move,
+neg, slot, handoff, several hundred fresh unseen party/
+offset/HHMM/willingness/preference/deference/withdrawal/
+date rotations, matcher 706, zero rejected/wrong-action
+commits, zero leaks, clear 119/119, E2E Maya eleven D-34
+confirm phrases store/advance nothing and clear december-
+seventeenth/1030/heart completes, confirmPM 1030 stores
+nothing and 1400/fourteen-hundred complete, Sam lock-me-in-
+to-book / friday-all-day / cancel-at-1030 / as-you-see-fit
+cancel nothing and clear cancel-friday-at-1100 /
+lock-me-in-to-cancel cancel, callback-scene as-you-see-fit /
+sit-this-one-out / in-your-hands / friday-all-day stay
+Scheduled and clear resolves, negotiation clear "today at
+1500" stores the callback, 390 px zero overflow, zero
+console errors). The independent D-33 probe re-run on the
+same build: 749/750, matcher 715, zero rejected commits,
+zero leaks, clear 91/92 — the sole failure is that probe's
+slot expectation `wednesday at 0915 -> ~wednesday`; the
+Wednesday chip is labelled "I need something sooner"
+(slotId wed-am), so the utterance picking that chip via the
+canonicalised 9:15 clock cannot contain "wednesday" (the
+builder probe asserts `~sooner`). Regression on the same
+build: D-33 1012/1012, D-32 1411/1411, D-31 2265/2265,
+D-30 2956/2956, D-29 2154/2154, D-28 885/885, D-27 773/773,
+D-26 678/679, D-25 569/570 — the sole D-26/D-25 failure is
+the documented superseded case ("book thursday afternoon
+please" at a Thursday-morning confirm clarifies, the D-32
+rule itself). Lint 0 errors (7 pre-existing warnings),
+build clean. File sizes: matcher-lexicon.tsx 85,239 B,
+demo.tsx 83,084 B, matcher-correction.tsx 75,937 B,
+matcher.tsx 71,169 B, matcher-tail.tsx 57,112 B — all under
+the 92,160 B cap with headroom. Preview deploy pending the
+Vercel upload rate limit; production unchanged (HTTPS GET,
+md5 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
+required before any production merge. Full builder report:
+`docs/QA-REPORT-PHASE8-D34-FIXROUND.md`.

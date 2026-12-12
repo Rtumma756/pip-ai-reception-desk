@@ -70,7 +70,7 @@ const D32_HOUR: Record<string, string> = {
   one: "1", two: "2", three: "3", four: "4", five: "5", six: "6",
   seven: "7", eight: "8", nine: "9", ten: "10", eleven: "11", twelve: "12",
 };
-type Combo = { day?: string; part?: string; clock?: string; date?: number };
+type Combo = { day?: string; part?: string; clock?: string; date?: number; exact?: boolean };
 /* D-33: calendar date of each offered day in the demo week
    (today Fri Dec 11, tomorrow 12th, Wednesday 16th, Thursday
    17th, existing Friday 11th) — a stated date is a value
@@ -123,22 +123,45 @@ const statedCombo = (s: string): Combo => {
   const x2 = x1.replace(/\b(?:dump|drop|scrap|scratch|forget|park|table|axe|nix|bin|ditch|remove|delete|skip|leave) (?:thursday|wednesday|today|tomorrow|morning|afternoon)(?: (?:morning|afternoon|evening))?\b/g, " ");
   const day = x2.match(/\b(thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow)\b/)?.[1];
   const parts = [...x2.matchAll(/\b(morning|afternoon|evening)\b/g)].map((m) => m[1]);
-  const part = parts.length === 1 ? parts[0] : parts.length > 1 ? "both" : undefined;
-  /* D-33: every clock notation is the same component — digit
-     pair ("10 45", "2 45", "3 45"), minutes past/to ("twenty
-     past ten", "ten to eleven" = 10:50, "five to eleven"),
-     half/quarter past/to, hour + minute words ("ten twenty"),
-     bare at-hour. A matching notation commits; any other
-     stated clock clarifies against the offered combo. */
+  /* D-34: a meridiem after a stated clock is a part-of-day
+     component ("1030 pm" is not the 10:30 a.m. slot, "two am"
+     is not the 2 p.m. slot); "i am in" carries no clock, so
+     the meridiem must follow a digit/clock word. */
+  const meridiem = x2.match(
+    /\b(?:\d{1,4}|ten|eleven|twelve|nine|two|three|four|thirty|fifteen|hundred) ?(am|pm)\b|\b(?:\d{1,4}|ten|eleven|twelve|nine|two|three|four|thirty|fifteen|hundred) (a|p) m\b/,
+  );
+  if (meridiem) parts.push((meridiem[1] ?? `${meridiem[2]}m`) === "am" ? "morning" : "afternoon");
+  const uniqParts = [...new Set(parts)];
+  const part = uniqParts.length === 1 ? uniqParts[0] : uniqParts.length > 1 ? "both" : undefined;
+  /* D-33/D-34: every clock notation is the same component —
+     digit pair ("10 45"), run-together HHMM ("1045", "0915",
+     "1430", 24-hour), hundred-form ("fourteen hundred",
+     "fifteen hundred"), minutes past/to ("ten to eleven" =
+     10:50), half/quarter past/to, hour + minute words in
+     12- or 24-hour form ("fourteen thirty"), bare at-hour.
+     A notation stating minutes is exact ("1000" is 10:00, not
+     the bare hour "at ten" for a 10:30 slot); a matching
+     notation commits, any other stated clock clarifies. */
   const MIN: Record<string, number> = {
     five: 5, ten: 10, fifteen: 15, twenty: 20, "twenty five": 25,
     thirty: 30, "thirty five": 35, forty: 40, "forty five": 45,
     fifty: 50, "fifty five": 55, quarter: 15, half: 30,
   };
+  const HOUR24: Record<string, number> = {
+    ...Object.fromEntries(Object.entries(D32_HOUR).map(([k, v]) => [k, Number(v)])),
+    thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+    seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
+    "twenty one": 21, "twenty two": 22, "twenty three": 23, zero: 0,
+  };
+  const normClock = (h: number, m: number): string =>
+    `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")}`;
   let clock: string | undefined;
+  let exact = false;
   const rel = x2.match(/\b(five|ten|fifteen|twenty five|twenty|thirty five|thirty|forty five|forty|fifty five|fifty|quarter|half) (past|to) (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/);
+  const hundred = x2.match(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty three|twenty two|twenty one|twenty) hundred\b/);
+  const hhmm = x2.match(/\b(\d{3,4})\b/);
   const digitPair = x2.match(/\b(\d{1,2}) (\d{2})\b/);
-  const hourMin = x2.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (oh five|five|ten|fifteen|twenty five|twenty|thirty five|thirty|forty five|forty|fifty five|fifty)\b/);
+  const hourMin = x2.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty) (oh five|five|ten|fifteen|twenty five|twenty|thirty five|thirty|forty five|forty|fifty five|fifty)\b/);
   const cm =
     x2.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (o clock|oclock)\b/) ??
     x2.match(/\bat (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})(?: (am|pm))?\b/) ??
@@ -146,29 +169,48 @@ const statedCombo = (s: string): Combo => {
   if (rel) {
     const mins = MIN[rel[1]];
     const hour = Number(D32_HOUR[rel[3]]);
-    clock = rel[2] === "past"
-      ? `${hour}:${String(mins).padStart(2, "0")}`
-      : `${hour - 1}:${String(60 - mins).padStart(2, "0")}`;
+    clock = rel[2] === "past" ? normClock(hour, mins) : normClock(hour - 1, 60 - mins);
+    exact = true;
+  } else if (hundred) {
+    clock = normClock(HOUR24[hundred[1]], 0);
+    exact = true;
+  } else if (hhmm && Number(hhmm[1].slice(-2)) < 60 && Number(hhmm[1].slice(0, -2)) <= 23) {
+    clock = normClock(Number(hhmm[1].slice(0, -2)), Number(hhmm[1].slice(-2)));
+    exact = true;
   } else if (digitPair && Number(digitPair[2]) < 60) {
-    clock = `${Number(digitPair[1])}:${digitPair[2]}`;
+    clock = normClock(Number(digitPair[1]), Number(digitPair[2]));
+    exact = true;
   } else if (hourMin) {
     const mins = hourMin[2] === "oh five" ? 5 : MIN[hourMin[2]];
-    clock = `${D32_HOUR[hourMin[1]]}:${String(mins).padStart(2, "0")}`;
+    clock = normClock(HOUR24[hourMin[1]], mins);
+    exact = true;
   } else if (cm) {
-    clock = `${D32_HOUR[cm[1]] ?? cm[1]}:00`;
+    clock = normClock(HOUR24[cm[1]] ?? Number(cm[1]), 0);
   }
   const ORD: Record<string, number> = {
     eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14,
     fifteenth: 15, sixteenth: 16, seventeenth: 17, eighteenth: 18,
-    nineteenth: 19, twentieth: 20,
+    nineteenth: 19, twentieth: 20, "twenty first": 21,
+    "twenty second": 22, "twenty third": 23, "twenty fourth": 24,
+    "twenty fifth": 25, "twenty sixth": 26, "twenty seventh": 27,
+    "twenty eighth": 28, "twenty ninth": 29, thirtieth: 30,
+    "thirty first": 31,
   };
-  const dateM =
-    x2.match(/\b(\d{1,2})(?:st|nd|rd|th)\b/) ??
-    x2.match(/\bdecember (\d{1,2})\b/) ??
-    x2.match(/\b(\d{1,2}) december\b/);
-  const ordM = x2.match(/\b(eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth)\b/);
-  const date = dateM ? Number(dateM[1]) : ordM ? ORD[ordM[1]] : undefined;
-  return { day, part, clock, date };
+  const ORD_SRC =
+    "eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty first|twenty second|twenty third|twenty fourth|twenty fifth|twenty sixth|twenty seventh|twenty eighth|twenty ninth|thirtieth|thirty first";
+  /* D-34: month + word-ordinal / abbreviated month dates are
+     the same date component ("december seventeenth",
+     "dec 17", "the 17th of december"). */
+  const monthDate =
+    x2.match(new RegExp(`\\b(?:december|dec) (${ORD_SRC}|\\d{1,2})(?:st|nd|rd|th)?\\b`)) ??
+    x2.match(new RegExp(`\\b(${ORD_SRC}|\\d{1,2})(?:st|nd|rd|th)? of (?:december|dec)\\b`)) ??
+    x2.match(/\b(\d{1,2}) (?:december|dec)\b/);
+  const dateM = monthDate ?? x2.match(/\b(\d{1,2})(?:st|nd|rd|th)\b/);
+  const ordM = x2.match(new RegExp(`\\b(${ORD_SRC})\\b`));
+  const date = dateM
+    ? (ORD[dateM[1]] ?? Number(dateM[1]))
+    : ordM ? ORD[ordM[1]] : undefined;
+  return { day, part, clock, date, exact };
 };
 const comboFits = (st: Combo): boolean =>
   combos.some(
@@ -179,8 +221,10 @@ const comboFits = (st: Combo): boolean =>
       (!st.clock ||
         c.clock === st.clock ||
         /* a bare hour naming the offered hour ("at ten" for
-           10:30, "at nine" for 9:15) is the same value */
-        (st.clock.endsWith(":00") && c.clock?.split(":")[0] === st.clock.split(":")[0])),
+           10:30, "at nine" for 9:15) is the same value; an
+           exact stated minute ("1000", "ten hundred") is not */
+        (!st.exact && st.clock.endsWith(":00") &&
+          c.clock?.split(":")[0] === st.clock.split(":")[0])),
   );
 if (valueBeat) {
   /* D-32 LOW widening, safe forms only: bare willingness
@@ -214,23 +258,56 @@ if (valueBeat) {
     "9:15": "nine fifteen", "10:30": "ten thirty", "2:00": "two",
     "11:00": "eleven", "3:00": "three", "10:00": "ten", "4:00": "four",
   };
+  const ORD_WORD: Record<string, number> = {
+    eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14,
+    fifteenth: 15, sixteenth: 16, seventeenth: 17, eighteenth: 18,
+    nineteenth: 19, twentieth: 20, "twenty first": 21,
+    "twenty second": 22, "twenty third": 23, "twenty fourth": 24,
+    "twenty fifth": 25, "twenty sixth": 26, "twenty seventh": 27,
+    "twenty eighth": 28, "twenty ninth": 29, thirtieth: 30,
+    "thirty first": 31,
+  };
+  const ORD_WORD_SRC = Object.keys(ORD_WORD).join("|");
+  /* D-34: a day named with a date that is not that day in the
+     demo week ("wednesday december seventeenth", "thursday
+     the eighteenth") states an inconsistent value — clarify,
+     never canonicalise one half of it away. */
+  const dayDateM =
+    t.match(new RegExp(
+      `\\b(thursday|wednesday|friday|today|tomorrow) (?:the )?(?:(?:december|dec) )?(${ORD_WORD_SRC}|\\d{1,2}(?:st|nd|rd|th))\\b`,
+    )) ??
+    t.match(new RegExp(
+      `\\b(?:december|dec) (${ORD_WORD_SRC}|\\d{1,2})(?:st|nd|rd|th)? (thursday|wednesday|friday|today|tomorrow)\\b`,
+    ));
+  if (dayDateM) {
+    const dayWord = DAY_DATE[dayDateM[1]] !== undefined ? dayDateM[1] : dayDateM[2];
+    const dateWord = DAY_DATE[dayDateM[1]] !== undefined ? dayDateM[2] : dayDateM[1];
+    const d = ORD_WORD[dateWord] ?? Number(dateWord.replace(/\D/g, ""));
+    if (DAY_DATE[dayWord] !== d &&
+        !/\b(actually|wait|sorry|i mean|or rather|no wait)\b.*\b(yes|book it|move it|cancel it|thursday|wednesday|today|tomorrow)\b/
+          .test(t.slice((dayDateM.index ?? 0) + dayDateM[0].length)))
+      return null;
+  }
+  /* D-34: month + word-ordinal / abbreviated-month dates
+     canonicalise like digit dates ("december seventeenth" =
+     Thursday, "december eleventh" = the existing Friday,
+     "dec 17", "the 17th of december"). */
   t = t.replace(
-    /\b(?:on )?(?:the )?(\d{1,2})(?:st|nd|rd|th)\b|\b(?:on )?december (\d{1,2})\b|\b(?:on )?(\d{1,2}) december\b/g,
-    (whole, a, b, c) => {
-      const d = Number(a ?? b ?? c);
+    new RegExp(
+      `\\b(?:on )?(?:the )?(?:december|dec) (${ORD_WORD_SRC}|\\d{1,2})(?:st|nd|rd|th)?\\b|\\b(?:on )?(?:the )?(${ORD_WORD_SRC}|\\d{1,2})(?:st|nd|rd|th)? of (?:december|dec)\\b|\\b(?:on )?(?:the )?(\\d{1,2})(?:st|nd|rd|th)\\b|\\b(?:on )?(\\d{1,2}) (?:december|dec)\\b`,
+      "g",
+    ),
+    (whole, a, b, c, dgt) => {
+      const raw = a ?? b ?? c ?? dgt;
+      const d = ORD_WORD[raw] ?? Number(raw);
       const hit = combos.filter((x) => x.date === d && x.day);
       return hit.length >= 1 && new Set(hit.map((x) => x.day)).size === 1
         ? (hit[0].day as string)
         : whole;
     },
   );
-  const ORD_WORD: Record<string, number> = {
-    eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14,
-    fifteenth: 15, sixteenth: 16, seventeenth: 17, eighteenth: 18,
-    nineteenth: 19, twentieth: 20,
-  };
   t = t.replace(
-    /\b(?:on )?(?:the )?(eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth)\b/g,
+    new RegExp(`\\b(?:on )?(?:the )?(${ORD_WORD_SRC})\\b`, "g"),
     (whole, w) => {
       const hit = combos.filter((x) => x.date === ORD_WORD[w] && x.day);
       return hit.length >= 1 && new Set(hit.map((x) => x.day)).size === 1
@@ -238,8 +315,14 @@ if (valueBeat) {
         : whole;
     },
   );
+  /* D-34: matching HHMM / hundred-form / 24-hour word clocks
+     canonicalise to the offered clock word ("1030" at the
+     10:30 confirm, "1400"/"fourteen hundred" at 2 p.m.,
+     "1100" at the Friday 11 a.m. cancel, "1500"/"fifteen
+     hundred" at the today-3 callback); mismatching ones stay
+     stated and clarify in the full-value comparison. */
   t = t.replace(
-    /\b(?:five|ten|fifteen|twenty five|twenty|thirty five|thirty|forty five|forty|fifty five|fifty|quarter|half) (?:past|to) (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|\b\d{1,2} \d{2}\b/g,
+    /\b(?:five|ten|fifteen|twenty five|twenty|thirty five|thirty|forty five|forty|fifty five|fifty|quarter|half) (?:past|to) (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty three|twenty two|twenty one|twenty) hundred(?: hours)?\b|\b\d{3,4}\b|\b\d{1,2} \d{2}\b|\b(?:thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty) (?:oh five|five|ten|fifteen|twenty five|twenty|thirty five|thirty|forty five|forty|fifty five|fifty)\b/g,
     (whole) => {
       const st = statedCombo(whole);
       return st.clock && CLOCK_WORD[st.clock] &&
@@ -248,6 +331,17 @@ if (valueBeat) {
         : whole;
     },
   );
+  /* a year after a canonicalised matching date names the
+     same date ("december 17 2026" -> Thursday) */
+  t = t.replace(/\b(thursday|wednesday|friday|today|tomorrow) 202[4-9]\b/g, "$1");
+  /* bare 24-hour at-hour ("today at 15") names the offered
+     hour like "at three" does */
+  t = t.replace(/\bat (1[3-9]|2[0-3])\b(?!\s\d)/g, (whole, h) => {
+    const word = Object.entries(D32_HOUR).find(([, v]) => Number(v) === Number(h) - 12)?.[0];
+    return word && combos.some((x) => x.clock?.split(":")[0] === String(Number(h) - 12))
+      ? `at ${word}`
+      : whole;
+  });
   if (combos.some((x) => x.clock === "11:00"))
     t = t.replace(/\bfriday at eleven (appointment|visit|booking|slot)\b/g, "friday $1");
   /* benign channel complement after the action ("book it and
@@ -268,13 +362,24 @@ if (valueBeat) {
         choices.some((c) => /^yes/i.test(c.label)) ? "yes $1" : "$1");
     if (/^lock in( please)?$/.test(t) && choices.some((c) => /^yes/i.test(c.label)))
       t = t.replace(/^lock in/, "lock it in");
+    /* bare offered value + for me/us affirms it at a yes beat */
+    t = t.replace(
+      /^((?:thursday|wednesday|today|tomorrow)(?: morning| afternoon)?|morning|afternoon) for (?:me|us)( please)?$/,
+      choices.some((c) => /^yes/i.test(c.label)) ? "yes $1" : "$1 for me",
+    );
   }
   const supersededAfter = (idx: number): boolean =>
     /\b(actually|wait|sorry|i mean|or rather|no wait)\b.*\b(yes|book it|move it|cancel it|thursday|wednesday|today|tomorrow|get someone)\b/.test(t.slice(idx));
   const timingTail =
     /\b(?:through|by|via|after|once|following) \w+ing (?:it|that|this)(?: today| tomorrow| next week)?( please)?$/.test(t);
+  /* D-34: party arithmetic forms are the same component —
+     plus-forms ("for me plus one/two", "plus my husband"),
+     pronoun + number ("for us three", "we two", "them
+     three"), extra/additional person forms, and any party
+     statement beyond the single-person offer ("for me",
+     "just myself") clarifies. */
   const partyM = t.match(
-    /\b(?:for (?:the )?(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) of (?:us|them|you)|(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) of us|for both of (?:us|them)|both of us|for all of (?:us|them)|all of us|for (?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:people|person|persons|patients|adults|children|kids|guests)|party of (?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)|for me and (?:my|the|a|an) \w+|for us both)\b/,
+    /\b(?:for (?:the )?(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) of (?:us|them|you)|(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) of us|for both of (?:us|them)|both of us|for all of (?:us|them)|all of us|for (?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:people|person|persons|patients|adults|children|kids|guests)|party of (?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)|for (?:me|us) and (?:my|the|a|an|one|two|three|\d+) \w*|for us both|plus (?:one|two|three|four|five|six|seven|eight|nine|ten|\d+|me|us|them|him|her|a|an|the|my|our|his|her|their|someone|somebody|anyone|guest|friend|partner)|(?:for )?(?:us|we|them|you) (?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b|(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:people|persons|guests|adults|children|kids|patients)\b|for (?:two|three|four|five|six|seven|eight|nine|ten|\d+)(?: please| thursday| wednesday| friday| morning| afternoon| today| tomorrow|$)|(?:an?|one) (?:extra|additional|more) (?:person|guest|seat|chair|place|spot|one)|(?:extra|additional) (?:person|guest|seat|chair|place|spot)|bringing (?:someone|somebody|a|an|my|the) \w+|and (?:one|two|three|\d+) (?:more|other|extra)|me and (?:one|two|three|\d+) (?:other|more|others))\b/,
   );
   if (partyM && partyM.index !== undefined && !supersededAfter(partyM.index))
     return null;
@@ -287,8 +392,14 @@ if (valueBeat) {
       !(serviceM[1] === "checkup" && chipText.includes("check up")) &&
       !supersededAfter(serviceM.index))
     return null;
+  /* D-34: offsets beyond one week are the same component at
+     any distance — in/after N weeks/months/years, N
+     weeks/months + day, the <day/week/month> after (next),
+     next/last month/year, a fortnight, plural-day counts
+     ("two thursdays from now"), and a non-December month
+     name all shift the offered day and clarify. */
   const weekM = t.match(
-    /\b(?:next|following|coming) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday) (?:week|next week|after next)\b|\ba week (?:on )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\bweek on (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:in a week|a week from now|a week later)\b/,
+    /\b(?:next|following|coming|last) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|month|year|fortnight)\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday) (?:week|next week|after next|fortnight)\b|\ba week (?:on )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\bweek on (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\b(?:in a week|a week from now|a week later)\b|\b(?:in|after) (?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+|a couple of|a few|several|some) (?:weeks?|months?|years?|fortnights?|days)\b|\b(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+|a couple of|a few|several) (?:weeks?|months?|years?) (?:on |from )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|now|later|time)\b|\b(?:the )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|month|year|day) after(?: next| that| this| tomorrow)?\b|\b(?:one|two|three|four|five|six|\d+) (?:mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays) (?:from now|away|later|hence)\b|\bfortnight\b|\bnew year\b|\b(?:january|february|april|june|july|august|september|october|november)\b|\b(?:in|on) (?:march|may)\b|\b(?:march|may) \d{1,2}\b|\b\d{1,2} (?:march|may)\b/,
   );
   if (weekM && weekM.index !== undefined && !timingTail &&
       !supersededAfter(weekM.index))
@@ -311,16 +422,23 @@ if (valueBeat) {
   const VAL =
     "(?:(?:thursday|wednesday|monday|tuesday|friday|saturday|sunday|today|tomorrow)(?: (?:morning|afternoon|evening))?(?: at (?:ten thirty|nine fifteen|two thirty|ten|three|four|two|eleven|nine|twelve))?|morning|afternoon|evening|ten thirty|nine fifteen|three|ten|four|eleven)";
   const POLITE = "(?: please| thanks| thank you)?";
+  /* D-34: all-day / all-<value> finals and heart/vote/
+     hands-down/leaning frames are the same preference class
+     at every beat ("friday all day" at cancel/neg/slot
+     committed; matching "my heart says thursday morning",
+     "thursday morning gets my vote / hands down" affirm). */
   const ratherM =
     t.match(new RegExp(`^(.*?)\\b(${VAL}) rather(?: than (?:${VAL}))?${POLITE}$`)) ??
     t.match(new RegExp(`^(.*?)\\brather (${VAL})${POLITE}$`)) ??
-    t.match(new RegExp(`^(.*?)\\b(${VAL}) (?:for preference|in preference|by choice|for choice|ideally|preferably|if possible)${POLITE}$`)) ??
+    t.match(new RegExp(`^(.*?)\\b(${VAL}) (?:for preference|in preference|by choice|for choice|ideally|preferably|if possible|all day(?: long)?|whole day|full day|entire day|all the way|every time|hands down|if i had my way|is where my heart is|gets my vote|is my leaning|is my preference|is my favourite|is my favorite)${POLITE}$`)) ??
+    t.match(new RegExp(`^(.*?)\\ball (${VAL})${POLITE}$`)) ??
     t.match(new RegExp(`^(.*?)\\b(?:preferably|ideally) (${VAL})${POLITE}$`)) ??
     t.match(new RegExp(`^(.*?)\\b(?:my )?(?:preference|first choice|choice|pick) (?:is |for )?(${VAL})${POLITE}$`)) ??
     t.match(new RegExp(`^(.*?)\\b(${VAL}) (?:is )?(?:my )?(?:first choice|choice|pick)${POLITE}$`)) ??
     t.match(new RegExp(`^(.*?)\\b(${VAL}) would be my (?:first )?choice${POLITE}$`)) ??
     t.match(new RegExp(`^(.*?)\\b(?:given the choice|if i had my way|if it were up to me) (${VAL})${POLITE}$`)) ??
     t.match(new RegExp(`^(.*?)\\bi (?:would )?(?:prefer|choose|pick) (${VAL})${POLITE}$`)) ??
+    t.match(new RegExp(`^(.*?)\\b(?:my heart says|heart says|my vote is|vote is|i vote for|i vote|leaning|i lean toward|i lean towards|lean toward|lean towards|my favourite is|my favorite is) (${VAL})${POLITE}$`)) ??
     t.match(new RegExp(`^(.*?)\\b(${VAL}) (?:suits me (?:best|better)|works (?:best|better)(?: for me)?)${POLITE}$`));
   if (ratherM) {
     const valPhrase = ratherM[2].trim();
@@ -368,9 +486,38 @@ if (valueBeat) {
         : resolved;
     else return null;
   }
-  /* D-32 full-value mismatch + relative/person components. */
+  /* D-34 residual preference/duration guard: an all-day
+     duration or heart/vote preference naming a non-offered
+     value clarifies wherever it sits, not only as the final
+     segment ("friday all day, yes book it"); a matching one
+     already resolved above, and a marker + clear final
+     supersedes. */
+  const prefResidual =
+    t.match(new RegExp(`\\b(${VAL}) (?:all day(?: long)?|whole day|full day|entire day|gets my vote|hands down)\\b`)) ??
+    t.match(new RegExp(`\\b(?:my heart says|heart says|my vote is|i vote for|leaning|i lean toward|i lean towards) (${VAL})\\b`));
+  if (prefResidual && prefResidual.index !== undefined) {
+    const st = statedCombo(prefResidual[1]);
+    if ((cancelConfirmBeat || !comboFits(st)) &&
+        !supersededAfter(prefResidual.index))
+      return null;
+  } else if (/\b(?:all day|whole day|full day|entire day)\b/.test(t)) {
+    const idx = t.search(/\b(?:all day|whole day|full day|entire day)\b/);
+    if (!supersededAfter(idx)) return null;
+  }
+  /* D-34: a run-together digit token that did not
+     canonicalise to the offered clock ("1045" at 10:30,
+     "1099", a reference number at a value beat) is a stated
+     component no chip offers — clarify, never commit past it. */
+  const digitTok = t.match(/\b\d{3,4}\b/);
+  if (digitTok && digitTok.index !== undefined && !supersededAfter(digitTok.index))
+    return null;
+  /* D-32 full-value mismatch + relative/person components.
+     D-34: a bare stated clock/date/day/part is its own
+     context ("1045" alone at the slot beat clarifies). */
+  const stated0 = statedCombo(t);
   const context =
-    /\b(yes|yeah|yep|sure|book|booking|booked|move|moving|cancel|cancelling|keep|reserve|confirm|confirmed|decided|sorted|agreed|settled|arranged|good|fine|okay|ready|keen|eager|down|game|get someone|call|calling|thursday|wednesday|today|tomorrow|morning|afternoon|friday|doctor|dentist|nurse)\b/.test(t);
+    /\b(yes|yeah|yep|sure|book|booking|booked|move|moving|cancel|cancelling|keep|reserve|confirm|confirmed|decided|sorted|agreed|settled|arranged|good|fine|okay|ready|keen|eager|down|game|get someone|call|calling|thursday|wednesday|today|tomorrow|morning|afternoon|friday|doctor|dentist|nurse)\b/.test(t) ||
+    !!(stated0.clock || stated0.date || stated0.day || stated0.part);
   if (context) {
     const st = statedCombo(t);
     const handoffBeat = choices.some((c) => /^handoff-/.test(c.tag ?? ""));
@@ -534,7 +681,7 @@ if (valueBeat) {
      usual/regular <any noun>), and the let-it-slide/pass
      withdrawal family, clarify at every beat. */
   const leak =
-    /\b(let (?:it|that|this|things) (?:slide|pass|ride|rest|drop)|leave (?:it|that|this) (?:slide|pass|ride|rest)|give (?:it|that|this)(?: one)? a (?:miss|pass|skip|rest|break)|pass on (?:it|that|this|thursday|wednesday|friday|today|tomorrow)|(?:pass|skip) (?:this|that) (?:time|one)|you know best|(?:any|anything|either|any one) will do|like before|just like before|as you wish|whatever you reckon|same again|any (?:time|day|slot|one) you (?:like|want|prefer|choose)|any (?:time|day|slot|one|of (?:them|those|these)) (?:is |are )?(?:fine|good|ok|okay|works)(?: for you| for me)?|any of (?:them|those|these) works(?: for you)?|(?:pick|choose|select) (?:whichever|whatever|any(?: one| time| day| slot)?)|whichever (?:one )?(?:you (?:like|want|prefer|choose)|works|suits)|whatever (?:works|suits)(?: for you)?|your (?:pick|shout)|either way(?: is)? (?:fine|good|ok|okay)|i am easy|not fussed|no strong preference|same \w+ as (?:the |my )?(?:last|usual|before|previous)|same as (?:the |my )?(?:last|usual|before|previous)(?: \w+)?|like (?:my |the )?last \w+|(?:the|my|our) (?:usual|regular|normal|standard|routine|customary) \w+|(?:usual|regular) (?:one|doctor|dentist|nurse|person|time|slot|day|appointment|visit)|my regular \w+|up to you|your choice|your decision|your call|dealers choice|dealer choice|surprise me|you pick|pick for me|you choose|choose for me|you decide|decide for me|whatever you (?:think|prefer|decide|like|want)|whichever you (?:prefer|like|want|choose)|whatever suits you|whatever is easiest(?: for you)?|leave it (?:to|with) you|i will leave it (?:to|with) you|any of (?:them|those|these)(?: is| are)? (?:fine|good|ok|okay)|either (?:one|of them|of those)(?: is)? (?:fine|good|ok|okay|suits me)|both (?:are )?(?:fine|good|ok|okay)|any (?:one )?is fine|i dont mind(?: which)?|no preference(?: at all)?|i trust your (?:judgement|judgment)|same (?:person|doctor|dentist|nurse|slot|time|day|appointment|setup|arrangement|one) as (?:last time|usual|before|last visit)|same as (?:usual|before|last time|last visit)|like last (?:time|visit)|as before|as usual|the usual arrangement|whoever i had before|same setup|pass (?:it|that|this|my slot|my place) to (?:the )?(?:next|another|someone|somebody|whoever)|give (?:it|my slot|my place) (?:to|away)|hand (?:my slot|my place|it) to (?:someone|somebody|another|the next)|let (?:my|another|someone|somebody|the next) \w+ (?:take|have) (?:it|my slot|my place)|someone else can (?:use|have|take) it|offer it to whoever|my \w+ can have it|my \w+ needs it more|let another \w+ have my (?:place|slot))\b/;
+    /\b(let (?:it|that|this|things) (?:slide|pass|ride|rest|drop)|leave (?:it|that|this) (?:slide|pass|ride|rest)|give (?:it|that|this)(?: one)? a (?:miss|pass|skip|rest|break)|pass on (?:it|that|this|thursday|wednesday|friday|today|tomorrow)|(?:pass|skip|miss|leave) (?:this|that) (?:time|one|round|turn)|(?:sit|bow|opt|count|sign|book) (?:me|us|this|that|it)?(?: one)? ?out|sit (?:this|that|it)(?: one)? out|give (?:it|this|that)(?: one| round)? a (?:bye|miss|pass|skip)|take a rain check|rain check|as you (?:see fit|think best|think fit|see best|wish|prefer|like|want|decide|choose|reckon)|however you (?:see fit|think best|like|want|prefer)|whatever you (?:see fit|think best|think is best)|do what you (?:see fit|think best)|you think best|in your hands|your hands|you know best|(?:any|anything|either|any one) will do|like before|just like before|as you wish|whatever you reckon|same again|any (?:time|day|slot|one) you (?:like|want|prefer|choose)|any (?:time|day|slot|one|of (?:them|those|these)) (?:is |are )?(?:fine|good|ok|okay|works)(?: for you| for me)?|any of (?:them|those|these) works(?: for you)?|(?:pick|choose|select) (?:whichever|whatever|any(?: one| time| day| slot)?)|whichever (?:one )?(?:you (?:like|want|prefer|choose)|works|suits)|whatever (?:works|suits)(?: for you)?|your (?:pick|shout)|either way(?: is)? (?:fine|good|ok|okay)|i am easy|not fussed|no strong preference|same \w+ as (?:the |my )?(?:last|usual|before|previous)|same as (?:the |my )?(?:last|usual|before|previous)(?: \w+)?|like (?:my |the )?last \w+|(?:the|my|our) (?:usual|regular|normal|standard|routine|customary) \w+|(?:usual|regular) (?:one|doctor|dentist|nurse|person|time|slot|day|appointment|visit)|my regular \w+|up to you|your choice|your decision|your call|dealers choice|dealer choice|surprise me|you pick|pick for me|you choose|choose for me|you decide|decide for me|whatever you (?:think|prefer|decide|like|want)|whichever you (?:prefer|like|want|choose)|whatever suits you|whatever is easiest(?: for you)?|leave it (?:to|with) you|i will leave it (?:to|with) you|any of (?:them|those|these)(?: is| are)? (?:fine|good|ok|okay)|either (?:one|of them|of those)(?: is)? (?:fine|good|ok|okay|suits me)|both (?:are )?(?:fine|good|ok|okay)|any (?:one )?is fine|i dont mind(?: which)?|no preference(?: at all)?|i trust your (?:judgement|judgment)|same (?:person|doctor|dentist|nurse|slot|time|day|appointment|setup|arrangement|one) as (?:last time|usual|before|last visit)|same as (?:usual|before|last time|last visit)|like last (?:time|visit)|as before|as usual|the usual arrangement|whoever i had before|same setup|pass (?:it|that|this|my slot|my place) to (?:the )?(?:next|another|someone|somebody|whoever)|give (?:it|my slot|my place) (?:to|away)|hand (?:my slot|my place|it) to (?:someone|somebody|another|the next)|let (?:my|another|someone|somebody|the next) \w+ (?:take|have) (?:it|my slot|my place)|someone else can (?:use|have|take) it|offer it to whoever|my \w+ can have it|my \w+ needs it more|let another \w+ have my (?:place|slot))\b/;
   const lm = t.match(leak);
   if (lm && lm.index !== undefined) {
     const after = t.slice(lm.index + lm[0].length);
@@ -559,8 +706,15 @@ if (valueBeat) {
       return null;
   }
 }
+/* D-34: willingness heads are the verb + pronoun +
+   particle class (count/sign/lock/book/pencil/slot/write/
+   add/put + me/us + in/up/down), not only count-me-in /
+   sign-me-up — a wrong-action or wrong-value tail clarifies
+   at confirm/cancel/move, bare and right-action forms
+   commit ("count us in to move it" at book-confirm,
+   "lock me in to book it" at cancel-confirm). */
 const SOFT_HEAD =
-  "all set|i am in|im in|we are in|all in|lock in|pencil me in|up for|in for|on board|signed up|signed off|wrapped up|slotted in|inked in|pencilled in|penciled in|in the diary|put in the diary|dealt with|seen to|count me in|sign me up|lock it in|done deal|green light|thumbs up|put me down|book me in|ready|willing|prepared|keen|glad|pleased|content|happy|delighted|thrilled|eager|satisfied|comfortable|chuffed|overjoyed|fine|okay|ok|perfect|great|sure|certain|confident|set|good|cool|amazing|sweet|neat|ideal|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|splendid|superb|terrific|fabulous|marvellous|marvelous|delightful|pleasant|cracking|ace|magic|alright|sealed|closed|logged|recorded|filed|processed|down|game|open";
+  "all set|i am in|im in|we are in|all in|lock in|up for|in for|on board|signed up|signed off|wrapped up|slotted in|inked in|pencilled in|penciled in|in the diary|put in the diary|dealt with|seen to|(?:count|sign|lock|book|pencil|slot|write|add|tee|chalk|pop|squeeze|ink|mark|note|jot|register|enrol|enroll|put) (?:me|us) (?:in|up|down)|lock (?:it|that|this) in|done deal|green light|thumbs up|ready|willing|prepared|keen|glad|pleased|content|happy|delighted|thrilled|eager|satisfied|comfortable|chuffed|overjoyed|fine|okay|ok|perfect|great|sure|certain|confident|set|good|cool|amazing|sweet|neat|ideal|lovely|brilliant|fantastic|awesome|wonderful|excellent|grand|splendid|superb|terrific|fabulous|marvellous|marvelous|delightful|pleasant|cracking|ace|magic|alright|sealed|closed|logged|recorded|filed|processed|down|game|open";
 const headRe = new RegExp(
   `\\b(confirmed|booked|sorted(?: out)?|agreed|settled|included|listed|approved|decided|resolved|concluded|determined|finalised|finalized|organised|organized|planned|handled|completed|fixed|arranged|scheduled|reserved|saved|secured|locked|pinned|noted|marked|added|registered|enrolled|accepted|taken care of|done|finished|${SOFT_HEAD})\\b`,
   "g",
@@ -601,7 +755,7 @@ for (let hm = valueBeat ? headRe.exec(t) : null; hm; hm = headRe.exec(t)) {
     (/^(in|up|down|on)$/.test(tail) && !/^(done|finished)$/.test(hm[0])) ||
     new RegExp(`^(?:with|for|on|at|in for|down for|up for) (?:${VALUE})$`).test(tail) ||
     new RegExp(`^(?:${VALUE})$`).test(tail) ||
-    new RegExp(`^(?:${VALUE}) (?:yes|count me in|sign me up|go ahead)$`).test(tail) ||
+    new RegExp(`^(?:${VALUE}) (?:yes|count (?:me|us) in|sign (?:me|us) up|lock (?:me|us|it) in|go ahead)$`).test(tail) ||
         new RegExp(`^(?:${VALUE}) today$`).test(tail) ||
         new RegExp(`^today (?:for|on) (?:${VALUE})$`).test(tail) ||
     /* D-31 benign place/channel complements, alone or with
@@ -618,10 +772,12 @@ for (let hm = valueBeat ? headRe.exec(t) : null; hm; hm = headRe.exec(t)) {
     /^(it|that|this|that one|this one|the one|the appointment|my appointment|the slot|the booking|the visit)$/.test(tail) ||
     new RegExp(`^(?:it|that|this)(?: for| on)? (?:${VALUE})$`).test(tail) ||
     /^to (go ahead|go|proceed|continue|attend|come|come in|show up|be there)$/.test(tail) ||
-    /^(yes|yeah|yep|count me in|sign me up|go ahead|perfect|great)$/.test(tail) ||
+    /^(yes|yeah|yep|count (?:me|us) in|sign (?:me|us) up|lock (?:me|us|it) in|go ahead|perfect|great)$/.test(tail) ||
     /* set/put aside for me is the reserve idiom, not a
        removal qualifier */
-    /^(it|that|this|thursday|wednesday)( morning| afternoon)? aside for (me|us)$/.test(tail);
+    /^(it|that|this|thursday|wednesday)( morning| afternoon)? aside for (me|us)$/.test(tail) ||
+    (choices.some((c) => c.tag === "handoff-accept") &&
+      /^(?:to )?(?:get someone|speak to a person|talk to a person|for a person)$/.test(tail));
   if (benignTail) continue;
   const otherTail =
     /\b(against|instead|different|another|other|pending|whatever|someone else|somebody else|anyone else|moved on|write off|lost cause|ship has sailed|at the door|giving up|give up|handing over|hand over|passed it on|passing it on)\b/.test(tail) ||
