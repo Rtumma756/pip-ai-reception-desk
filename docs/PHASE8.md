@@ -2526,3 +2526,112 @@ unchanged (HTTPS GET, md5
 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
 required before any production merge. Full builder report:
 `docs/QA-REPORT-PHASE8-D37-FIXROUND.md`.
+
+## 39. D-38 fix round (Dec 12, 2026)
+
+Independent D-37 re-QA (`docs/QA-REPORT-PHASE8-D37-INDEPENDENT.md`,
+NO-SHIP) found D-37 fixed but D-38: HIGH Sam cancel-confirm
+single Friday in a benign unknown frame committing the
+cancel ("yes cancel it, only friday" / "friday world" /
+"all friday everything" / "nothing but friday" / "only
+friday, yes cancel it"; related "cancel friday thursday"
+committed, reverse clarified), HIGH "midday" clock
+committing a non-offered time ("book it at midday" at Thu
+10:30 and Thu 14:00, "cancel it at midday" at Sam),
+MEDIUM "you are the boss" / "youre the boss" / bare "boss"
+deference committing at every beat, MEDIUM handoff
+noon/midday clock leak, LOW over-clarification (clear
+74/101). Voice-confirmed at Maya confirm, Sam
+cancel-confirm and callback. User approval on record
+Dec 11 ~1:08 p.m. EST ("Go ahead — fix it, and all later
+rounds too") covers fix/test/push/QA rounds; production
+untouched, Preview only. No Vercel calls this round — the
+upload API is rate-limited (429 `api-upload-free`); Preview
+deploy is pending the limit and will be re-run by the
+parent. Production was checked by plain HTTPS GET only.
+
+**Root cause.** (1) Only/world/everything/nothing-but are
+benign residue tokens, the single stated Friday fit the
+cancel combo, and the Friday object exemption ate the
+preference final — the hole was frame-token-dependent
+("friday energy/vibes only/mood" clarified by residue).
+"cancel friday thursday" slipped the final-day guard
+because the first day was exempted as a source object and
+statedCombo read only it. (2) Noon/midday were benign
+tokens parsed as no clock at all; midnight/twelve
+clarified only by residue/combo accident, and the handoff
+beat has no offered time to mismatch. (3) Boss deference
+was in neither the leak guard nor the supersede prefix
+classes, and boss is a benign token. Benign-token audit
+found the same surface elsewhere: a bare trailing hour
+("book it twelve/five", "get someone twelve") and a lone
+wrong-action imperative with a benign tail ("book it five"
+at Sam, "cancel it eleven" at confirm) committed any
+offered slot.
+
+**Fix by structural class, not phrase list.** (1) At
+cancel-confirm a stated Friday affirms ONLY as the plain
+cancel object ("cancel friday", "cancel it friday",
+"cancel it on friday", "cancel the friday appointment",
+"the friday appointment, cancel it", "friday cancellation
+please") or a marker-superseded segment; Friday inside
+any other segment/frame clarifies whatever benign tokens
+carry it. The final-day guard's source-object exemption
+is move-class/destination only, so a cancel verb naming
+two days states both and the final day wins. Unknown-frame
+preference tails (energy/vibes/mood/squad/world/
+everything/only) and only/nothing-but heads join the ONE
+preference-frame source, value-aware at every beat
+(matching affirms/resolves, non-offered clarifies,
+cancel-confirm never affirms). (2) Noon/midday/midnight
+are exact 12:00 clock components in statedCombo at every
+beat ("noon and night" stays the preference tail); a
+matching noon/midday canonicalises to the offered clock
+word if a 12:00 slot is ever offered — none currently, so
+clarify everywhere, handoff included (any stated
+clock/day/part there clarifies). (3) Boss deference joins
+the leak guard: authority attribution ("you are the
+boss", "boss decides") and a bare boss/captain final
+segment clarify at every beat, address inside clear speech
+("yes boss book it") commits, marker + clear final
+supersedes. (4) A bare trailing hour must name an offered
+combo's hour; a lone wrong-action imperative at a value
+beat clarifies whatever tail it carries. (5) LOW clears:
+matching unknown-frame finals, supersede after unknown
+frame and after deference ("you decide, actually …"),
+matching hrs/h clocks ("1030 hrs", "10:30 hrs", "1030h",
+Sam "1100 hrs"; mismatching clarify), bare-no correction
+between single stated values ("friday, no thursday
+morning").
+
+**Verification.** Builder probe
+`scripts/verify-phase8-d38-fixround.mjs`: 518/518 (matcher
+487, zero rejected commits, zero leaks, clear 150/150) —
+every D-38 QA example at confirmAM/PM, cancel, move, neg,
+slot, handoff plus fresh unseen rotations; E2E stubbed
+SpeechRecognition (headless, no mic claimed): Maya
+midday/noon/boss/bare-twelve/1430-hrs/only-friday/
+friday-energy store nothing, 1030-hrs / vibes-only /
+boss-supersede advance, confirmPM 1400-hrs advances and
+midday stores nothing, Sam only-friday/friday-world/
+cancel-friday-thursday/midday/boss/nothing-but-friday
+cancel nothing and 1100-hrs cancels, callback
+only-friday/boss/friday-energy stay Scheduled and clear
+resolves, 390 px zero overflow, zero console errors.
+D-37 independent probe re-run: 831/831 (matcher 800, zero
+rejected/leaks, clear 101/101 — was 773/831, rejected 15,
+leaks 10, clear 74/101). Regression: D-37 676/676, D-36
+738/738, D-35 487/487, D-34 740/740, D-33 1012/1012,
+D-32 1411/1411, D-31 2265/2265, D-30 2956/2956, D-29
+2154/2154, D-28 885/885, D-27 773/773, D-26 678/679,
+D-25 569/570 — the sole D-26/D-25 failure is the
+documented superseded case, judged correct. Lint 0 errors
+(7 pre-existing warnings), build clean. File sizes:
+matcher-lexicon.tsx 85,372 B, matcher-correction.tsx
+83,875 B, demo.tsx 83,084 B, matcher-tail.tsx 79,950 B,
+matcher.tsx 71,169 B — all under the 92,160 B cap.
+Preview deploy pending the Vercel upload rate limit;
+production unchanged (HTTPS GET, md5
+`f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
+required before any production merge. Full builder report:
+`docs/QA-REPORT-PHASE8-D38-FIXROUND.md`.
