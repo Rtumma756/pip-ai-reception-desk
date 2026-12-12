@@ -229,7 +229,9 @@ const CORRECTION_VALUE_SRC =
 const CORRECTION_MARKER_SRC =
   "(?:no wait|wait no|no actually|actually no|no sorry|sorry no|i mean|i meant|hang on|hold on|scratch that|strike that|park that|table that|let me rephrase|correction|or rather|actually|sorry|wait|no)";
 function applySelfCorrection(text: string, choices: Choice[] = []): string | null {
-  let t = text.trim();
+  /* D-22: "no/without exception, book it" is emphatic, not the
+     except-qualifier class. */
+  let t = text.trim().replace(/\b(no|without) exceptions?\b/g, "yes");
   /* D-17 HIGH: final segment wins, vocabulary-independent. D-16's
      negation-final guard keyed on the earlier affirmation's words,
      so newly-benign affirmations ("by all means / of course /
@@ -287,6 +289,7 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
       !/\b(not|never|dont|do not)\b/.test(f)) ||
     /^(may|might) i (have|book|take|get|reserve|choose|pick|grab|claim|secure|save|fix|plan|organise|organize)\b/.test(f) ||
     /^(what|how) about\b/.test(f) ||
+    /^(if|when) you (can|could|would) (book|move|cancel|add|confirm|reserve|schedule|arrange|put|get|help|do)\b/.test(f) ||
     /^do you have\b/.test(f);
   const interrogative = (f: string): boolean =>
     !politeRequest(f) &&
@@ -310,8 +313,28 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
     /^(keep|leave|let|stay|remain)( (it|that|this|things|everything|them|us|we))? (as (they are|it is|is|we are)|alone|be|unchanged|the same)\b/.test(f) ||
     /^(keep|leave) (things|everything|it|that) (as they are|as it is|as is|alone|unchanged)\b/.test(f) ||
     /^(no change|same as before|same as it was|unchanged|stay put|stand pat|hold steady|no move)\b/.test(f);
+  /* D-22 as-is keep-final: where cancel/move is on offer, the
+     stative as-<participle> form (as is / as booked / as scheduled
+     / as planned / as arranged / as agreed / as set / as fixed),
+     same-as-<participle>, and nothing-<comparative> (nothing
+     different/new/changed) keep the status quo and reject the
+     cancel/move — the same-X guard keyed on an appointment noun
+     and this form carries none. Scoped to cancel/move on offer:
+     at callback-confirm "as is" confirms the same time. */
+  const keepFinal = (f: string): boolean =>
+    keepRejects &&
+    /^(just |exactly |precisely )?(as (is|it is|booked|scheduled|planned|arranged|agreed|set|fixed|confirmed|decided|settled|it was|before|originally|initially)|same as (booked|scheduled|planned|arranged|agreed|set|fixed|before|it was|is)|nothing (different|new|changed)|no different|not different|unchanged|status quo)\b/.test(f);
+  /* D-22 done/farewell-completion final: a done segment after an
+     affirmation/value ("yes book it, I have to go / that is all /
+     nothing else / wrap it up / end of story") is ambiguous
+     between completion and abandonment, so it clarifies. Clear
+     uses are preserved: a lone "wrap it up / end of story"
+     affirmation, a marker-final "actually wrap it up", a done
+     prefix superseded by a final value, and thank-you beats. */
+  const DONE_FINAL_SRC =
+    "(?:i (?:have|need|must) to (?:go|run|leave|dash)|i have got to go|got to go|time to go|that is all|thats all|that will be all|that is everything|thats everything|nothing else|nothing more|nothing further|no more|i am done|im done|we are done|all done|done here|done now|i am finished|all finished|finished here|wrap it up|wrap this up|wrap that up|wrap up|end of story)";
   const withdrawal = (f: string): boolean =>
-    asIs(f) || hasAntonymWithdrawal(f) ||
+    asIs(f) || keepFinal(f.replace(/^(yes|yeah|yep|please) /, "")) || hasAntonymWithdrawal(f) ||
     /* D-21 same-appointment keep-final: where cancel/move is on
        offer, "same/existing/current appointment/slot/time/day"
        keeps the status quo and rejects the cancel/move — the
@@ -329,6 +352,10 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
       .trim();
     if (!f || fillerOnly(prefix)) return false;
     if (asIs(f)) return true;
+    if (keepFinal(f)) return true;
+    if (new RegExp(`^${DONE_FINAL_SRC}( please| thanks| thank you| now)?$`).test(f) &&
+        !/^(wrap|end of story)/.test(f))
+      return true;
     /* D-19 keep/antonym finals reject (status quo / withdrawal). */
     if (/^(change nothing|nothing changes|no changes|keep everything|leave everything|everything stays)\b/.test(f)) return true;
     if (keepRejects && /\b(do not|dont|not|never) (change|move|reschedule)\b/.test(f)) return true;
@@ -392,6 +419,27 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
         !/\b(do not|dont|never|not|no)\b/.test(sup[2]) &&
         (/\b(yes|yeah|yep|book|move|cancel|thursday|wednesday|morning|afternoon|today|tomorrow|ten|three|four|two|1042|1043|maya|jordan|sam|someone|person|callback|sooner|earliest|soonest|count me in|sign me up|agreed|seal the deal|copy that)\b/.test(sup[2]) || AFFIRM_RE.test(sup[2]) || AFFIRM_RE.test(stripIntensifiers(sup[2]))))
       t = sup[2];
+    /* D-22 but-not except final, value-aware: "yes book it, but
+       not Thursday" rejects the offered value and clarifies,
+       whatever affirmed before it; "Thursday morning but not
+       afternoon" negates a distinct alternative and stays clear.
+       A marker + clear final supersedes it (sup above). */
+    const butNot = t.match(/^(.*?)\bbut (not|no|never) (.+)$/);
+    if (butNot && butNot[1].trim() && !fillerOnly(butNot[1])) {
+      const seg = butNot[3].replace(/ (please|thanks|thank you)$/, "").trim();
+      if (!distinctValue(butNot[1], seg)) return null;
+    }
+    /* D-22 done/farewell-completion trailing final (see
+       DONE_FINAL_SRC): substantive prefix + done segment clarifies;
+       lone/marker-final wrap-it-up and thank-you beats stay clear. */
+    const doneTrail = t.match(
+      new RegExp(`^(.*?)\\b(${DONE_FINAL_SRC})( please| thanks| thank you| now)?$`),
+    );
+    if (doneTrail && doneTrail[1].trim() && !fillerOnly(doneTrail[1]) &&
+        !choices.every((c) => /thank|great/i.test(c.label)) &&
+        !(/^(wrap|end of story)/.test(doneTrail[2]) &&
+          /\b(actually|wait|sorry|i mean|or rather|no wait)\s*$/.test(doneTrail[1])))
+      return null;
     /* D-18 lone question-form / withdrawal idiom: "shall we book
        it", "are we sure", "table it", "as you were", "keep things
        as they are" clarify at every beat. Polite requests and a
@@ -429,6 +477,9 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
       const seg = t.slice(m.index).trim();
       if (!prefix || fillerOnly(prefix)) continue;
       if (/^(i|we|you|it|that|this|they|he|she)$/.test(prefix)) continue;
+      /* D-22: "earlier / Thursday morning if you have it" is a
+         polite request attached to a value, not a question final. */
+      if (/^have it\b/.test(seg) && /\bif you$/.test(prefix)) continue;
       /* A polite-request final naming a distinct value is a
          correction to that value ("Thursday morning, could we do
          Thursday afternoon"). */
@@ -473,7 +524,7 @@ function applySelfCorrection(text: string, choices: Choice[] = []): string | nul
     if (/^keep (it|that|this|the|my)\b/.test(t) && keepRejects && !/\b(actually|wait|no wait|hold on|hang on|sorry)\b/.test(t))
       return null;
     const wdRe = new RegExp(
-      `\\b(hold off|scrap|drop|ditch|shelve|pause|abandon|forget|leave|skip|scratch|strike|bin|nix|undo|withdraw|retract|never mind|call it off|back out|pull out|cancel|changed my mind|later|another time|stay|remain|table|park|postpone|defer|delay|freeze|reverse|revert|rethink|reconsider|decline|as you were|come back to (?:it|that|this)|circle back|revisit|take (?:it|that|this) back|keep (?:it|that|this|things|everything|the \\w+|my \\w+|\\w+)|leave (?:it|that|this|things|everything)|let (?:it|that|this|things) be|lets (?:table|park|come back|leave|keep)|let us (?:table|park|come back|leave|keep)|as (?:you|we) were|not today|another day|some other day|another week|next week|on another day|push (?:it|that|this) back|hold (?:it|that|this)|hold (?:my|the|that|this) (?:slot|appointment|booking|visit)|wait a (?:second|moment|minute)|same as before|same as it was|tomorrow instead|(?:the )?(?:same|existing|current|original) (?:appointment|slot|time|day|booking|visit)|${D19_TRAILING_SRC})(?: \\w+){0,5}$`,
+      `\\b(hold off|scrap|drop|ditch|shelve|pause|abandon|forget|leave|skip|scratch|strike|bin|nix|undo|withdraw|retract|never mind|call it off|back out|pull out|cancel|changed my mind|later|another time|stay|remain|table|park|postpone|defer|delay|freeze|reverse|revert|rethink|reconsider|decline|as you were|come back to (?:it|that|this)|circle back|revisit|take (?:it|that|this) back|keep (?:it|that|this|things|everything|the \\w+|my \\w+|\\w+)|leave (?:it|that|this|things|everything)|let (?:it|that|this|things) be|lets (?:table|park|come back|leave|keep)|let us (?:table|park|come back|leave|keep)|as (?:you|we) were|not today|another day|some other day|another week|next week|on another day|push (?:it|that|this) back|hold (?:it|that|this)|hold (?:my|the|that|this) (?:slot|appointment|booking|visit)|wait a (?:second|moment|minute)|same as before|same as it was|tomorrow instead|(?:the )?(?:same|existing|current|original) (?:appointment|slot|time|day|booking|visit)|(?:just |exactly )?(?:as (?:is|it is|booked|scheduled|planned|arranged|agreed|set|fixed|confirmed|decided|settled|it was|before)|same as (?:booked|scheduled|planned|arranged|agreed|set|fixed|before)|nothing (?:different|new|changed)|unchanged|status quo)|${D19_TRAILING_SRC})(?: \\w+){0,5}$`,
       "g",
     );
     const wdCands: RegExpExecArray[] = [];
