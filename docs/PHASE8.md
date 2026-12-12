@@ -2301,3 +2301,118 @@ production unchanged (HTTPS GET, md5
 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
 required before any production merge. Full builder report:
 `docs/QA-REPORT-PHASE8-D35-FIXROUND.md`.
+
+## 37. D-36 fix round (Dec 12, 2026)
+
+Independent D-35 re-QA (`docs/QA-REPORT-PHASE8-D35-INDEPENDENT.md`,
+NO-SHIP) found D-35 fixed but D-36: HIGH preference finals
+"friday is my day / has my vote" committing the offered value
+at slot/neg/Sam (beat asymmetry), HIGH exact-hour part-of-day
+clock ("book it at ten in the morning" booked Thu 10:30) plus
+approximator "ten thirty something" committing exact, MEDIUM
+deference "back to you / your move / do as you please" (+
+entirely forms) leaking at nearly every beat with wrong-action
+supersede committing ("do as you please, actually move it",
+Sam "back to you, actually book it"), LOW over-clarification
+(clear 61/101). Voice-confirmed at Maya confirm, Sam
+cancel-confirm and callback. User approval on record Dec 11
+~1:08 p.m. EST ("Go ahead — fix it, and all later rounds too")
+covers fix/test/push/QA rounds; production untouched, Preview
+only. No Vercel calls this round — the upload API is
+rate-limited (429 `api-upload-free`); Preview deploy is
+pending the limit and will be re-run by the parent.
+Production was checked by plain HTTPS GET only.
+
+**Root cause.** The preference final-segment guard and the
+residual guard carried separate, drifted frame lists, and
+neither had is-my-day / has-my-vote — confirm/move/handoff
+clarified only by accident of the smuggled-day rule, while at
+slot/neg an earlier stated value filled the offered combo
+first and at cancel-confirm the Friday object exemption ate
+the day. The clock component treated an hour-only clock with
+a part of day as the bare hour naming the offered hour
+("at ten" for 10:30), so "ten in the morning" (stated 10:00)
+matched; the approximator hedge class had "or something" but
+not bare value-adjacent "something". Back-to-you / your-move /
+do-as-you-please were in neither the every-beat deference
+leak guard nor the marker-supersede prefix classes, and the
+wrong-action supersede guard only fired for enumerated
+guard-class prefixes, so a marker final naming a different
+action than the beat committed the affirmed chip.
+
+**Fix by structural class, not phrase list.** (1) ONE
+preference-frame source (tail frames + head frames) now feeds
+both the final-segment guard and the residual guard, so beat
+coverage cannot drift: is-my-day / has-my-vote / takes-it /
+takes-the-day / carries-the-day / vote-goes-to /
+every-single-time / all-day-every-day / through-thick-and-
+thin / for-life / is-the-winner / heart-or-mind-set-on /
+noon-and-night join the audited frames value-aware at EVERY
+beat symmetrically (non-offered clarifies incl. slot/neg/
+cancel, matching affirms/resolves, cancel-confirm never
+affirms, marker + clear final supersedes, wrong-action final
+clarifies). (2) An hour-only clock carrying a part of day
+(in the morning/afternoon/evening, o'clock, am/pm, digit or
+word) states that exact hour: ten in the morning clarifies
+at Thu 10:30, eleven in the morning commits at Sam 11:00,
+two in the afternoon commits at Thu 14:00, three in the
+afternoon / tomorrow ten in the morning resolve at neg; the
+bare hour "at ten" still names the offered hour. An
+approximator final after a stated value (something / ish /
+or so / give or take / more or less / approx / thereabouts)
+is the hedge class and clarifies, supersede preserved.
+(3) The deference family generalises at every beat —
+(over|back) to you, your move/turn/lead/call/choice/
+decision/pick/shout, do as you please/wish/like, as you
+please, floor is yours, ball is in your court, after you,
+lead the way (+ entirely/then/now forms) — in the leak guard
+and the supersede prefixes; ANY marker final at a value beat
+naming a different action than the beat offers clarifies,
+whatever the prefix class, and a lone wrong-action
+imperative at a value beat clarifies ("move it" alone booked
+at book-confirm). (4) LOW clears: matching preference
+frames, word-clock sharp/on-the-dot ("ten thirty sharp",
+"fourteen hundred sharp"), minutes-past/to ("thirty minutes
+past ten"), digit-hundred ("15 hundred" neg, "14 hundred",
+"11 hundred"; "23 hundred" clarifies), correction finals
+keeping the prefix action ("book it at 2230, sorry 1030",
+"cancel it at 2300, sorry eleven am", "twenty to eleven,
+sorry half ten"), stacked negated days ("not friday, not
+monday, thursday morning book it"), floor-is-yours supersede.
+Slot "thursday at half past two" still clarifies — it states
+2:30 against the offered 2:00, judged correct, not a clear.
+
+**Verification.** Builder probe
+`scripts/verify-phase8-d36-fixround.mjs`: 738/738 (matcher
+706, zero rejected commits, zero leaks, clear 129/129) —
+every D-36 QA example at confirmAM/PM, cancel, move, neg,
+slot, handoff plus fresh unseen rotations; E2E stubbed
+SpeechRecognition (headless, no mic claimed): Maya
+back-to-you/your-move/do-as-you-please, ten-in-the-morning,
+ten-thirty-something, friday-is-my-day/has-my-vote store
+nothing, ten-thirty-sharp / back-to-you supersede /
+thursday-morning-takes-it advance, confirmPM two in the
+afternoon advances and one in the afternoon stores nothing,
+Sam friday-is-my-day/has-my-vote, deference finals,
+wrong-action supersede and eleven-something cancel nothing
+and eleven in the morning cancels, callback back-to-you/
+your-move/do-as-you-please/friday-is-my-day stay Scheduled
+and clear resolves, 390 px zero overflow, zero console
+errors. D-35 independent probe re-run: 575/576, zero
+rejected/leaks, clear 100/101 (was 61/101), sole fail slot
+"thursday at half past two" judged correct (stated 2:30 vs
+offered 2:00). Regression: D-35 487/487, D-34 740/740, D-33
+1012/1012, D-32 1411/1411, D-31 2265/2265, D-30 2956/2956,
+D-29 2154/2154, D-28 885/885, D-27 773/773, D-26 678/679,
+D-25 569/570 — the sole D-26/D-25 failure is the documented
+superseded case ("book thursday afternoon please" at a
+Thursday-morning confirm clarifies, the D-32 full-value rule
+itself), judged correct. Lint 0 errors (7 pre-existing
+warnings), build clean. File sizes: matcher-lexicon.tsx
+85,239 B, demo.tsx 83,084 B, matcher-correction.tsx 80,770 B,
+matcher.tsx 71,169 B, matcher-tail.tsx 67,751 B — all under
+the 92,160 B cap. Preview deploy pending the Vercel upload
+rate limit; production unchanged (HTTPS GET, md5
+`f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
+required before any production merge. Full builder report:
+`docs/QA-REPORT-PHASE8-D36-FIXROUND.md`.
