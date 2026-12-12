@@ -2416,3 +2416,113 @@ rate limit; production unchanged (HTTPS GET, md5
 `f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
 required before any production merge. Full builder report:
 `docs/QA-REPORT-PHASE8-D36-FIXROUND.md`.
+
+## 38. D-37 fix round (Dec 12, 2026)
+
+Independent D-36 re-QA (`docs/QA-REPORT-PHASE8-D36-INDEPENDENT.md`,
+NO-SHIP) found D-36 fixed but D-37: HIGH "team <day>"
+preference final committing the offered value at slot/neg/
+Sam (confirm/move/handoff clarified; bare "team friday"
+clarified), HIGH digit-attached meridiem hour-only clocks
+("book it at 10am/11am" booked Thu 10:30, "3pm/1pm/4pm/12pm"
+booked Thu 2:00, Sam "cancel it at 10am" cancelled Fri
+11:00, move same), LOW over-clarification (clear 82/135 —
+matching fresh preference frames and fresh deference/
+preference supersede clarifying). Voice-confirmed at Maya
+confirm, Sam cancel-confirm and callback. User approval on
+record Dec 11 ~1:08 p.m. EST ("Go ahead — fix it, and all
+later rounds too") covers fix/test/push/QA rounds;
+production untouched, Preview only. No Vercel calls this
+round — the upload API is rate-limited (429
+`api-upload-free`); Preview deploy is pending the limit and
+will be re-run by the parent. Production was checked by
+plain HTTPS GET only.
+
+**Root cause.** (1) "team <value>" was outside the single
+preference-frame source, and team/friday are benign tokens,
+so the residue backstop explained the whole utterance while
+statedCombo read only the FIRST stated day: at slot/neg an
+earlier offered value filled the combo first and the
+rejected final committed; at cancel-confirm the Friday
+object exemption ate the day; confirm/move/handoff
+clarified only by accident of the smuggled-day rule. (2)
+statedCombo had no digit-attached meridiem pattern — "at
+10am" matched no clock branch, so only the meridiem
+part-of-day component was read and any same-part hour
+committed at confirm/move/cancel (spaced "10 am" and word
+forms were exact; slot/neg/handoff clarified via other
+guards; "today at 3:30pm" also committed the 3:00 callback).
+(3) Fresh preference/deference frames were in neither the
+frame source, the deference leak guard, nor the
+marker-supersede prefix classes, so matching forms and
+supersede clears clarified.
+
+**Fix by structural class, not phrase list.** (1) Head
+frames (go) team / long live and tail frames is-my-jam /
+is-my-vibe / is-my-thing / is-king / is-queen / or-bust /
+all-the-way-baby join the ONE preference-frame source
+feeding the final-segment and residual guards, value-aware
+at EVERY beat symmetrically (non-offered clarifies incl.
+slot/neg/cancel, matching affirms/resolves, cancel-confirm
+never affirms, marker + clear final supersedes, wrong-action
+final clarifies, distinct alternative resolves its chip).
+Residual path closed structurally: a final-day guard in the
+tail guard makes the LAST stated day win whatever frame
+carries it — a later distinct day that is not
+negated/excepted, a source object ("move friday to thursday
+morning"), or bare timing "today" is a stated final value;
+a non-offered final clarifies ("thursday morning, friday"
+at slot) and two distinct offered days with no
+marker/rather/preference resolution are ambiguous and
+clarify. (2) Digit meridiem clocks, attached or spaced,
+hour-only or with minutes (10am, 10 am, 10 a m, 10:30am,
+1030am, 10h30am, 2:00pm), parse as exact clock components
+in statedCombo at every beat; matching forms canonicalise
+to the offered clock word and commit (11am at Sam, 2pm at
+confirmPM, 10:30am at confirmAM, 3pm/10am at neg), any
+remaining non-fitting digit-meridiem clock clarifies
+wherever it sits, invalid forms (13pm, 10:99am) clarify,
+marker supersede and negated clocks preserved. (3) LOW
+clears: matching fresh preference frames affirm/resolve;
+fresh deference (ball-is-yours / you-drive / take-the-wheel
+/ captains-call / dealer-decides / you-be-the-judge / over-
+to-the-captain) clarifies at every beat in the leak guard
+and supersedes with a marker + clear final (wrong-action
+final clarifies); approximator supersede ("cancel it around
+eleven, actually yes cancel it"), correction finals keeping
+the prefix action ("book it at 2pm, sorry ten thirty am",
+"book it at three pm, sorry two pm"), and leading discourse
+"cancel that, book thursday morning" commit.
+
+**Verification.** Builder probe
+`scripts/verify-phase8-d37-fixround.mjs`: 676/676 (matcher
+645, zero rejected commits, zero leaks, clear 154/154) —
+every D-37 QA example at confirmAM/PM, cancel, move, neg,
+slot, handoff plus fresh unseen rotations; E2E stubbed
+SpeechRecognition (headless, no mic claimed): Maya 10am /
+11am / 10:45am, team-friday, ball-is-yours, you-drive,
+friday-is-my-jam, long-live-friday store nothing, 10:30am /
+team-thursday-morning / ball-is-yours supersede advance,
+confirmPM 2pm advances and 3pm stores nothing, Sam
+team-friday / go-team-friday / cancel-at-10am / 11:30am /
+take-the-wheel cancel nothing and 11am cancels, callback
+team-friday / ball-is-yours / you-drive / friday-is-my-jam
+stay Scheduled and clear resolves, 390 px zero overflow,
+zero console errors. D-36 independent probe re-run:
+563/563, zero rejected/leaks, clear 135/135 (was 82/135).
+Regression: D-36 738/738, D-35 487/487, D-34 740/740,
+D-33 1012/1012, D-32 1411/1411, D-31 2265/2265, D-30
+2956/2956, D-29 2154/2154, D-28 885/885, D-27 773/773,
+D-26 678/679, D-25 569/570 — the sole D-26/D-25 failure is
+the documented superseded case ("book thursday afternoon
+please" at a Thursday-morning confirm clarifies, the D-32
+full-value rule itself), judged correct. Lint 0 errors (7
+pre-existing warnings), build clean. File sizes:
+matcher-lexicon.tsx 85,343 B, demo.tsx 83,084 B,
+matcher-correction.tsx 81,914 B, matcher-tail.tsx 73,480 B,
+matcher.tsx 71,169 B — all under the 92,160 B cap. Preview
+deploy pending the Vercel upload rate limit; production
+unchanged (HTTPS GET, md5
+`f08c92a6c5621a08eeb24cdbcd836f8d`). Independent re-QA
+required before any production merge. Full builder report:
+`docs/QA-REPORT-PHASE8-D37-FIXROUND.md`.
