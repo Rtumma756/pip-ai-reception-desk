@@ -577,6 +577,9 @@ export default function DemoCall({
       lifecycleState?: string;
       lateMinutes?: number;
       staffStatus?: string;
+      /* F1: a within-grace late re-report clears the staff-decision
+         staffStatus so status/state stop contradicting each other. */
+      clearStaffStatus?: boolean;
       routeTo?: { routedTo: string; reason: string; rule: string };
     },
   ) => {
@@ -736,10 +739,14 @@ export default function DemoCall({
            branch overrides it. Transcript/rows still file. */
         status:
           record.staffStatus ??
-          (prev.staffStatus && rows.status !== "Cancelled"
-            ? prev.staffStatus
-            : rows.status),
-        staffStatus: record.staffStatus ?? prev.staffStatus,
+          (extra?.clearStaffStatus
+            ? rows.status
+            : prev.staffStatus && rows.status !== "Cancelled"
+              ? prev.staffStatus
+              : rows.status),
+        staffStatus: extra?.clearStaffStatus
+          ? undefined
+          : record.staffStatus ?? prev.staffStatus,
         notes: prev.notes,
         createdAt: prev.createdAt ?? now,
         callbackAt: record.callbackAt ?? prev.callbackAt,
@@ -1596,6 +1603,7 @@ export default function DemoCall({
   useEffect(() => {
     lc.bind({
       scenario, beat, slot, action, preferred, profile, transcript,
+      filedTicketId: () => filedIdRef.current,
       setTranscript, voiceOn, paused, speakLine,
       stopListening: voice.stopListening, clearHeard: voice.clearHeard,
       setVoiceError: voice.setVoiceError,

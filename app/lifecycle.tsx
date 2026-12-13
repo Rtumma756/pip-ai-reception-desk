@@ -1290,6 +1290,7 @@ export function LifecycleSection({
 type OverlayDeps = {
   scenario: Scenario; beat: number; slot: Slot; action: Action;
   preferred: string | null; profile: BusinessProfile;
+  filedTicketId: () => string | null;
   transcript: { who: string; text: string; heard?: string; talkSecs?: number; matched?: boolean; matchedLabel?: string }[];
   setTranscript: (t: OverlayDeps["transcript"]) => void;
   voiceOn: boolean; paused: boolean;
@@ -1352,17 +1353,81 @@ export function useLifecycleOverlay() {
     if (tag === "lc-back") { d.setTranscript(withCaller); setOverlay(null); return; }
     if (tag === "lc-person") { d.setTranscript(withCaller); setOverlay(null); d.requestHandoff(); return; }
     if (tag === "lc-bring") { finish("bring"); return; }
+    /* F1: a second overlay action in one call must not overwrite
+       the first. Overlay filings carry the caller's identity (the
+       beyond-grace late path always did); a late re-report updates
+       the existing unresolved late ticket wherever it was filed
+       (board or in-call — D3 extended); a different action landing
+       while the call ticket carries an unresolved lifecycle state
+       files its own ticket and re-files the call ticket with its
+       identity rows untouched, so caller, kind/state, needs-human
+       and the staff queue survive every ordering. An exact repeat
+       (confirm→confirm, change→change) updates/dedupes instead of
+       filing a duplicate. */
+    const ticketsNow = loadTickets();
+    const callId = d.filedTicketId();
+    const callTicket = callId ? ticketsNow.find((x) => x.id === callId) : undefined;
+    const label = overlay.slotLabel ?? "";
+    const stateOf = (x?: SavedTicket) => x?.lifecycleState ?? "";
+    const unresolvedOnCall =
+      (callTicket?.lifecycleKind === "late" &&
+        /^(Staff decision pending|Within grace)/.test(stateOf(callTicket))) ||
+      (callTicket?.lifecycleKind === "confirm" &&
+        /^(Change requested|Confirmed on the call)/.test(stateOf(callTicket)));
+    const identityRows = callTicket ? {
+      caller: callTicket.caller, need: callTicket.need, status: callTicket.status,
+      slot: callTicket.slot, preferred: callTicket.preferred,
+      callback: callTicket.callback, outcome: callTicket.outcome,
+    } : base;
+    const fileSeparate = (input: Parameters<typeof newTicket>[0]) =>
+      mergeWriteTickets([...loadTickets(), newTicket(input)]);
+    const repeatOf = (statePrefix: string) => ticketsNow.find((x) =>
+      x.lifecycleKind === "confirm" && x.caller === d.scenario.caller &&
+      (x.appointmentLabel ?? "") === label && stateOf(x).startsWith(statePrefix));
     if (tag === "lc-confirm-yes") {
       boardConfirm(d.scenario.caller, overlay.slotLabel);
+      const event = ev("appointment-confirmed", "Appointment confirmed (simulated)", label);
+      const repeat = repeatOf("Confirmed on the call");
+      if (repeat && repeat.id !== callId) { finish("done", { events: [event] }, identityRows); return; }
+      if (unresolvedOnCall && !repeat) {
+        fileSeparate({
+          caller: d.scenario.caller, need: "Confirm appointment", status: "Resolved",
+          slot: label || "—", preferred: label || "—",
+          callback: "Confirmed on the call (simulated) — no real message sent",
+          outcome: `Confirmed ${label} on the call (simulated)`,
+          kind: "confirm", appointmentLabel: label,
+          lifecycleState: "Confirmed on the call (simulated)",
+          event, pipText: CONFIRM_DONE_LINE,
+        });
+        finish("done", { events: [event] }, identityRows);
+        return;
+      }
       finish("done", {
         lifecycleKind: "confirm", appointmentLabel: overlay.slotLabel ?? undefined,
         lifecycleState: "Confirmed on the call (simulated)",
-        events: [ev("appointment-confirmed", "Appointment confirmed (simulated)", overlay.slotLabel ?? "")],
-      });
+        events: [event],
+      }, { ...base, caller: d.scenario.caller });
       return;
     }
     if (tag === "lc-change") {
       boardNote(d.scenario.caller, overlay.slotLabel, "Change requested — staff to confirm (simulated)");
+      const event = ev("change-requested", "Change requested (simulated)",
+        `${label} stays booked until staff confirm`);
+      const repeat = repeatOf("Change requested");
+      if (repeat && repeat.id !== callId) { finish("change", { events: [event] }, identityRows); return; }
+      if (unresolvedOnCall && !repeat) {
+        fileSeparate({
+          caller: d.scenario.caller, need: "Change appointment",
+          status: "Open — change requested", slot: label || "—", preferred: label || "—",
+          callback: "Change requested — staff to confirm (simulated)",
+          outcome: `${label} stays booked until staff confirm`,
+          kind: "confirm", appointmentLabel: label, needsHuman: true,
+          lifecycleState: "Change requested — stays booked until staff confirm (simulated)",
+          event, pipText: CONFIRM_CHANGE_LINE,
+        });
+        finish("change", { events: [event] }, identityRows);
+        return;
+      }
       finish("change", {
         /* D6: change requests route Priya — Reception (spec §1),
            not the generic needs-human Nurse Alex route. */
@@ -1371,9 +1436,8 @@ export function useLifecycleOverlay() {
           reason: "Change request — front desk (simulated)", rule: "R4" },
         appointmentLabel: overlay.slotLabel ?? undefined,
         lifecycleState: "Change requested — stays booked until staff confirm (simulated)",
-        events: [ev("change-requested", "Change requested (simulated)",
-          `${overlay.slotLabel ?? ""} stays booked until staff confirm`)],
-      });
+        events: [event],
+      }, { ...base, caller: d.scenario.caller });
       return;
     }
     if (tag.startsWith("lc-late-")) {
@@ -1382,36 +1446,70 @@ export function useLifecycleOverlay() {
       boardNote(d.scenario.caller, overlay.slotLabel,
         within ? `Running ${minutes} min late — within grace (simulated)`
           : `Running ${minutes} min late — staff decision pending (simulated)`);
-      /* D3: if the board already filed an unresolved late ticket
-         for this person+appointment, update that one ticket in
-         place instead of filing a second staff-decision ticket on
-         the call record. D6: beyond-grace routes Priya (spec §5). */
-      const ticketsNow = loadTickets();
-      const existing = ticketsNow.find((x) => x.lifecycleKind === "late" &&
-        x.scenario === "Appointment lifecycle (simulated)" &&
-        x.caller === d.scenario.caller &&
-        x.appointmentLabel === overlay.slotLabel &&
-        ((x.lifecycleState ?? "").startsWith("Staff decision pending") ||
-         (x.lifecycleState ?? "").startsWith("Within grace")));
+      /* D3 + F1: if an unresolved late ticket already exists for
+         this person+appointment — filed from the board OR earlier
+         in this call — update that one ticket in place instead of
+         overwriting the call ticket or filing a second
+         staff-decision ticket. D6: beyond-grace routes Priya. */
+      const event = ev(within ? "late-within-grace" : "late-staff-decision",
+        within ? "Running late — within grace (simulated)" : "Late arrival — staff decision (simulated)",
+        `${minutes} minutes late for ${label}; grace ${d.profile.lateGraceMinutes} minutes`);
+      const status = within ? "Open — running late, within grace" : "Open — late arrival, staff decision";
+      const callback = within ? "Within grace — check in on arrival (simulated)"
+        : "Staff decision pending — front desk to confirm options (simulated)";
+      const outcome = within
+        ? `Running ${minutes} minutes late — within the ${d.profile.lateGraceMinutes}-minute grace period`
+        : `Running ${minutes} minutes late — past the ${d.profile.lateGraceMinutes}-minute grace period`;
+      const lateUnresolved = (x?: SavedTicket): x is SavedTicket => !!x &&
+        x.lifecycleKind === "late" && x.caller === d.scenario.caller &&
+        /^(Staff decision pending|Within grace)/.test(stateOf(x));
+      /* Label match first; empty-label fallback covers a late report
+         filed before booking (no label yet) re-reported after. */
+      const existing = [callTicket, ...ticketsNow].find((x) =>
+        lateUnresolved(x) && (x.appointmentLabel ?? "") === label) ??
+        [callTicket, ...ticketsNow].find((x) =>
+          lateUnresolved(x) && ((x.appointmentLabel ?? "") === "" || label === ""));
       if (existing) {
         patchTicket(ticketsNow, existing.id, {
-          status: within ? "Open — running late, within grace" : "Open — late arrival, staff decision",
+          status, callback, outcome,
           staffStatus: within ? undefined : "Open — late arrival, staff decision",
           needsHuman: !within, lateMinutes: minutes,
           ...(existing.assigneeSource === "manual" ? {} :
             { assignee: "Priya — Reception", routedTo: "Priya — Reception" }),
           lifecycleState: within ? "Within grace (simulated)" : "Staff decision pending (simulated)",
-          outcome: within ? `Running ${minutes} minutes late — within the ${d.profile.lateGraceMinutes}-minute grace period`
-            : `Running ${minutes} minutes late — past the ${d.profile.lateGraceMinutes}-minute grace period`,
-        }, ev(within ? "late-within-grace" : "late-staff-decision",
-          within ? "Running late — within grace (simulated)" : "Late arrival — staff decision (simulated)",
-          `${minutes} minutes late for ${overlay.slotLabel ?? ""}; grace ${d.profile.lateGraceMinutes} minutes`));
+        }, event);
         mergeWriteTickets(ticketsNow);
-        finish(within ? "within" : "beyond", {
-          events: [ev(within ? "late-within-grace" : "late-staff-decision",
-            within ? "Running late — within grace (simulated)" : "Late arrival — staff decision (simulated)",
-            `${minutes} minutes late; grace ${d.profile.lateGraceMinutes} minutes`)],
+        if (existing.id === callId) {
+          /* The late ticket IS the call ticket: mirror the patch
+             through persist so its re-file cannot resurrect the
+             early-beat caller "—" or the staff-decision status. */
+          finish(within ? "within" : "beyond", {
+            lifecycleKind: "late", appointmentLabel: overlay.slotLabel ?? undefined,
+            lifecycleState: within ? "Within grace (simulated)" : "Staff decision pending (simulated)",
+            lateMinutes: minutes, needsHuman: !within,
+            ...(within ? { clearStaffStatus: true }
+              : { staffStatus: "Open — late arrival, staff decision",
+                  routeTo: { routedTo: "Priya — Reception",
+                    reason: "Late arrival — front desk decides (simulated)", rule: "R4" } }),
+            events: [event],
+          }, { ...identityRows, caller: d.scenario.caller, status, callback, outcome });
+        } else {
+          finish(within ? "within" : "beyond", { events: [event] }, identityRows);
+        }
+        return;
+      }
+      if (unresolvedOnCall) {
+        /* Confirm/change already on the call ticket: the late
+           report gets its own ticket; neither overwrites the other. */
+        fileSeparate({
+          caller: d.scenario.caller, need: "Late arrival", status,
+          slot: label || "—", preferred: label || "—", callback, outcome,
+          kind: "late", appointmentLabel: label,
+          lifecycleState: within ? "Within grace (simulated)" : "Staff decision pending (simulated)",
+          needsHuman: !within, lateMinutes: minutes, event,
+          pipText: within ? LATE_WITHIN_LINE : LATE_BEYOND_LINE,
         });
+        finish(within ? "within" : "beyond", { events: [event] }, identityRows);
         return;
       }
       finish(within ? "within" : "beyond", {
@@ -1421,11 +1519,9 @@ export function useLifecycleOverlay() {
         ...(within ? {} : { staffStatus: "Open — late arrival, staff decision",
           routeTo: { routedTo: "Priya — Reception",
             reason: "Late arrival — front desk decides (simulated)", rule: "R4" } }),
-        events: [ev(within ? "late-within-grace" : "late-staff-decision",
-          within ? "Running late — within grace (simulated)" : "Late arrival — staff decision (simulated)",
-          `${minutes} minutes late; grace ${d.profile.lateGraceMinutes} minutes`)],
-      }, within ? undefined : { ...base, status: "Open — late arrival, staff decision",
-        caller: d.scenario.caller, callback: "Staff decision pending — front desk to confirm options (simulated)" });
+        events: [event],
+      }, within ? { ...base, caller: d.scenario.caller }
+        : { ...base, status, caller: d.scenario.caller, callback });
     }
   };
   /* Voice inside the overlay: exact chip text only (frozen

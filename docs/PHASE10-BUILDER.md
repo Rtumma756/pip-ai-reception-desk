@@ -204,3 +204,56 @@ section in served HTML. Production untouched: no production
 deploy, no alias move, never re-pinned to
 `dpl_Aou9dSGL3XwghmgRJmcLygbe4RTN`. Independent re-QA is the
 next step; no merge without parent sequencing.
+
+## Fix round 2 (F1, 2026-12-12)
+
+Independent re-QA verdict NO-SHIP on one new defect F1 (MEDIUM):
+a second in-call overlay action overwrote the call ticket — caller
+became "—", lifecycleKind/state were clobbered, and a beyond-grace
+late staff decision silently left the staff queue/summary while
+status still read "Open — late arrival, staff decision" (S5e/S5f,
+S10a/S10b). D1–D9 verified fixed; no other defect.
+
+Fix (app/lifecycle.tsx overlay `choose()`, plus two small
+app/demo.tsx supports — `filedTicketId` dep and a
+`clearStaffStatus` persist flag; matcher untouched, diff empty):
+
+- Every overlay filing now carries the caller's identity rows
+  (confirm/change/within-grace previously re-filed early-beat
+  rows with caller "—"; beyond-grace already carried identity).
+- Late re-report: D3 dedupe extended to in-call-filed tickets —
+  an unresolved late ticket for the same person+appointment
+  (board- or call-filed, empty-label fallback for pre-booking
+  reports) is updated in place; when it IS the call ticket the
+  patch is mirrored through persist and a within-grace re-report
+  clears the staff-decision staffStatus, so caller, state, status,
+  needs-human and queue/summary agree at every step.
+- A different second action (confirm/change after late, late
+  after confirm/change, confirm↔change) landing while the call
+  ticket carries an unresolved lifecycle state files its own
+  lifecycle ticket (caller identity, Priya routing, needs-human
+  where applicable) and re-files the call ticket with its
+  identity rows untouched — neither action overwrites the other,
+  and the late staff decision stays queued. Exact repeats
+  (confirm→confirm, change→change) update/dedupe, no duplicates.
+- Resolved states (staff override etc.) do not block filing on
+  the call ticket as before.
+
+Self-test (local production build, headless, stubbed SR): new
+`scripts/verify-phase10-fixround2.mjs` **26/26** — all orderings
+late→confirm, late→change, late→late (5/10/25 both directions),
+confirm→late, change→late, within-grace variants, confirm↔change,
+exact repeats, board-mixed, override-then-confirm, and the same
+paths for Jordan (booked + pre-booking late) and Maya.
+Re-QA adversarial probe **40/40**, independent probe **91/91**,
+fix-round probe **12/12**, `verify-phase10` **70/70**, regression
+spot whitelist **630/630** (wrong commits 0/478, clear 134/134),
+phase9 **57/57**, merge **20/20**; build clean, lint 0 errors
+(7 pre-existing warnings), 390/834/1440 zero overflow and zero
+console errors (inside independent probe), files ≤ 92,160 B
+(demo 91,393; lifecycle 86,974), matcher diff empty.
+
+Preview: PENDING-DEPLOY
+Production untouched: no production deploy, no alias move, never
+re-pinned to `dpl_Aou9dSGL3XwghmgRJmcLygbe4RTN`. Independent
+re-QA is the next step; no merge without parent sequencing.
