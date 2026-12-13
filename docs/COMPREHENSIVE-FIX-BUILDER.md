@@ -119,7 +119,10 @@ test), clock fixed 2026-12-11T15:08Z — same method as QA.
   Phase 14 70/70.
 - Matcher diff vs `2c61b96`: 0 bytes. App source files all
   ≤ 92,160 B (largest demo.tsx 91,743 B, lifecycle.tsx 91,337 B).
-- Preview: __ (one attempt via scripts/deploy-vercel.mjs).
+- Preview: https://pip-ai-reception-desk-qrk9lwtfj-rtumma756.vercel.app
+  (`dpl_G7m9tTq7Jb7ydxsUwKJrcAhbTBQD`, one attempt via
+  scripts/deploy-vercel.mjs; HTTP 200 with Phase 14 copy in
+  served HTML after build).
   Headless Chromium egress to Vercel is blocked in this
   environment, so behavioural evidence is the identical local
   production build; Preview verified by HTTP + served copy.
