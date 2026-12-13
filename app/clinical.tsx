@@ -76,6 +76,9 @@ export type ClinicalRecord = {
   /* D4: identity-failed / referral-status enquiry queue record —
      counted and closed separately, never a lifecycle stage. */
   enquiry?: boolean;
+  /* Phase 12 N1: closed by generic inbox resolve (housekeeping —
+     no clinical decision implied); excluded from open counts. */
+  closed?: boolean;
 };
 
 export type ClinicalStore = { records: ClinicalRecord[]; seq: number };
@@ -172,6 +175,7 @@ export function clearClinicalStore(): void {
 }
 
 const isOpen = (r: ClinicalRecord): boolean => {
+  if (r.closed) return false;
   if (r.enquiry) return !r.state.startsWith("Enquiry closed");
   switch (r.kind) {
     case "refill": return /^(Awaiting|Incomplete)/.test(r.state);
@@ -192,6 +196,21 @@ export function clinicalSummary(store: ClinicalStore): ClinicalSummary {
     messages: open("message"), pharmacy: open("pharmacy"),
     enquiries: store.records.filter((r) => r.enquiry && isOpen(r)).length,
   };
+}
+
+/* Phase 12 N1: generic inbox "Mark resolved" closes the linked
+   open clinical record too, so queue counts stay consistent. This
+   is staff housekeeping only — it never approves a refill,
+   discloses a result, or accepts a referral. Returns the synced
+   state, or null when no open record is linked to the ticket. */
+export function closeClinicalForTicket(ticketId: string): string | null {
+  const store = loadClinical();
+  const r = store.records.find((x) => x.ticketId === ticketId && isOpen(x));
+  if (!r) return null;
+  r.closed = true;
+  r.state = "Closed by staff from inbox — no clinical decision made by PIP (simulated)";
+  saveClinical(store);
+  return r.state;
 }
 
 /* ---------- ticket helpers (same store as every other ticket) --- */

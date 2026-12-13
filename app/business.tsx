@@ -167,6 +167,13 @@ export type SavedTicket = TicketRows & {
   clinicalQueue?: string;
   clinicalDetail?: string;
   clinicalTurnaround?: string;
+  /* Phase 12: admin, coverage & money. Absent on older tickets. */
+  adminKind?: "intake" | "billing" | "waiver" | "records" | "contact";
+  adminState?: string;
+  adminQueue?: string;
+  adminDetail?: string;
+  adminTurnaround?: string;
+  adminFee?: string;
 };
 
 /* Phase 7: callback times are Toronto time, and say so wherever they
@@ -290,6 +297,20 @@ const TIMELINE_ORDER = [
   "clinician-message",
   "pharmacy-clarification",
   "pharmacy-answered",
+  "intake-filed",
+  "intake-forms",
+  "intake-checked",
+  "billing-enquiry",
+  "billing-decision",
+  "waiver-requested",
+  "waiver-decision",
+  "fee-disputed",
+  "payment-recorded",
+  "records-requested",
+  "records-consent",
+  "records-disclosure",
+  "contact-update",
+  "contact-updated",
   "late-decision-withdrawn",
   "human-handoff",
   "needs-human",
@@ -442,6 +463,12 @@ export type BusinessProfile = {
   closeTime: string; // "17:00" 24h
   /* Phase 10: stated late-arrival grace rule (minutes). */
   lateGraceMinutes: number;
+  /* Phase 12: labelled SAMPLE fee schedule (dollars) — the only
+     source of fee amounts PIP may quote; staff confirm finals. */
+  missedFee: number;
+  recordsFee: number;
+  formFee: number;
+  uninsuredFee: number;
 };
 
 export const PROFILE_STORE_KEY = "pip-profile-v1";
@@ -458,7 +485,14 @@ export const DEFAULT_PROFILE: BusinessProfile = {
   openTime: "09:00",
   closeTime: "17:00",
   lateGraceMinutes: 10,
+  missedFee: 40,
+  recordsFee: 30,
+  formFee: 25,
+  uninsuredFee: 75,
 };
+
+const feeOr = (v: unknown, dflt: number): number =>
+  typeof v === "number" && v >= 0 && v <= 10000 ? Math.round(v) : dflt;
 
 export function loadProfile(): BusinessProfile {
   try {
@@ -495,6 +529,11 @@ export function loadProfile(): BusinessProfile {
         p.lateGraceMinutes >= 0 && p.lateGraceMinutes <= 60
           ? Math.round(p.lateGraceMinutes)
           : DEFAULT_PROFILE.lateGraceMinutes,
+      /* Phase 12 sample fees: pre-Phase-12 profiles gain defaults. */
+      missedFee: feeOr(p.missedFee, DEFAULT_PROFILE.missedFee),
+      recordsFee: feeOr(p.recordsFee, DEFAULT_PROFILE.recordsFee),
+      formFee: feeOr(p.formFee, DEFAULT_PROFILE.formFee),
+      uninsuredFee: feeOr(p.uninsuredFee, DEFAULT_PROFILE.uninsuredFee),
     };
   } catch {
     return DEFAULT_PROFILE;
@@ -565,6 +604,14 @@ export function ticketMatches(t: SavedTicket, query: string): boolean {
     t.clinicalQueue ?? "",
     t.clinicalDetail ?? "",
     t.clinicalTurnaround ?? "",
+    /* Phase 12: admin kind/state/queue/detail/turnaround/fee. */
+    t.adminKind ?? "",
+    t.adminKind ? `admin ${t.adminKind}` : "",
+    t.adminState ?? "",
+    t.adminQueue ?? "",
+    t.adminDetail ?? "",
+    t.adminTurnaround ?? "",
+    t.adminFee ?? "",
     t.createdAt ?? "",
     t.preferred,
     ...(t.notes ?? []).map((n) => n.text),
@@ -645,6 +692,13 @@ const EXPORT_COLUMNS = [
   "Clinical queue",
   "Clinical detail",
   "Turnaround",
+  /* Phase 12 */
+  "Admin kind",
+  "Admin state",
+  "Admin queue",
+  "Admin detail",
+  "Admin turnaround",
+  "Admin fee (sample schedule)",
 ] as const;
 
 /* Phase 6: one captured utterance as an export cell — the raw heard
@@ -713,6 +767,12 @@ export function ticketsToCsv(list: SavedTicket[]): string {
       t.clinicalQueue ?? "",
       t.clinicalDetail ?? "",
       t.clinicalTurnaround ?? "",
+      t.adminKind ?? "",
+      t.adminState ?? "",
+      t.adminQueue ?? "",
+      t.adminDetail ?? "",
+      t.adminTurnaround ?? "",
+      t.adminFee ?? "",
     ]
       .map(esc)
       .join(","),
@@ -794,6 +854,13 @@ export function ticketsToJson(list: SavedTicket[]): string {
     clinicalQueue: t.clinicalQueue ?? null,
     clinicalDetail: t.clinicalDetail ?? null,
     clinicalTurnaround: t.clinicalTurnaround ?? null,
+    /* Phase 12 */
+    adminKind: t.adminKind ?? null,
+    adminState: t.adminState ?? null,
+    adminQueue: t.adminQueue ?? null,
+    adminDetail: t.adminDetail ?? null,
+    adminTurnaround: t.adminTurnaround ?? null,
+    adminFee: t.adminFee ?? null,
   }));
   return JSON.stringify(rows, null, 2);
 }
@@ -949,6 +1016,7 @@ export function ProfileSettings({
   const [openTime, setOpenTime] = useState(profile.openTime);
   const [closeTime, setCloseTime] = useState(profile.closeTime);
   const [lateGrace, setLateGrace] = useState(String(profile.lateGraceMinutes));
+  const [fees, setFees] = useState({ missed: String(profile.missedFee), records: String(profile.recordsFee), form: String(profile.formFee), uninsured: String(profile.uninsuredFee) });
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -968,6 +1036,7 @@ export function ProfileSettings({
       setOpenTime(profile.openTime);
       setCloseTime(profile.closeTime);
       setLateGrace(String(profile.lateGraceMinutes));
+      setFees({ missed: String(profile.missedFee), records: String(profile.recordsFee), form: String(profile.formFee), uninsured: String(profile.uninsuredFee) });
     });
   }, [profile]);
 
@@ -995,6 +1064,10 @@ export function ProfileSettings({
       openTime: openTime || DEFAULT_PROFILE.openTime,
       closeTime: closeTime || DEFAULT_PROFILE.closeTime,
       lateGraceMinutes: Math.min(60, Math.max(0, parseInt(lateGrace, 10) || 0)),
+      missedFee: feeOr(parseInt(fees.missed, 10), DEFAULT_PROFILE.missedFee),
+      recordsFee: feeOr(parseInt(fees.records, 10), DEFAULT_PROFILE.recordsFee),
+      formFee: feeOr(parseInt(fees.form, 10), DEFAULT_PROFILE.formFee),
+      uninsuredFee: feeOr(parseInt(fees.uninsured, 10), DEFAULT_PROFILE.uninsuredFee),
     });
     setSaved(true);
     window.setTimeout(() => setSaved(false), 4000);
@@ -1040,6 +1113,24 @@ export function ProfileSettings({
           <span>Late-arrival grace (minutes)</span>
           <input type="number" min={0} max={60} value={lateGrace} onChange={(e) => setLateGrace(e.target.value)} aria-label="Late-arrival grace period in minutes" />
         </label>
+        {([
+          ["missed", "Sample missed-appointment fee ($)"],
+          ["records", "Sample copy-of-records fee ($)"],
+          ["form", "Sample form-completion fee ($)"],
+          ["uninsured", "Sample uninsured-visit fee ($)"],
+        ] as const).map(([key, label]) => (
+          <label className="field" key={key}>
+            <span>{label}</span>
+            <input type="number" min={0} max={10000} value={fees[key]}
+              onChange={(e) => setFees((f) => ({ ...f, [key]: e.target.value }))}
+              aria-label={label} />
+          </label>
+        ))}
+        <p className="tickets-sub field-wide">
+          Sample fee schedule (simulated) — the only amounts PIP may
+          quote; staff confirm every final amount. No payment is taken
+          in this demo and no card details are ever asked for.
+        </p>
         <label className="field field-wide">
           <span>Address / directions</span>
           <input value={address} onChange={(e) => setAddress(e.target.value)} aria-label="Address and directions" />
@@ -1100,6 +1191,11 @@ export type ClinicalSummary = {
   enquiries: number;
 };
 
+export type AdminSummary = {
+  intake: number; billing: number; waiver: number;
+  records: number; contact: number; enquiries: number;
+};
+
 export type LiveCallInfo = {
   caller: string;
   need: string;
@@ -1117,6 +1213,7 @@ export function Dashboard({
   liveCall,
   lifecycleSummary,
   clinicalSummary,
+  adminSummary,
 }: {
   tickets: SavedTicket[];
   profile: BusinessProfile;
@@ -1135,6 +1232,8 @@ export function Dashboard({
   lifecycleSummary?: LifecycleSummary | null;
   /* Phase 11: clinical queue counts, from the clinical store. */
   clinicalSummary?: ClinicalSummary | null;
+  /* Phase 12: admin queue counts, from the admin store. */
+  adminSummary?: AdminSummary | null;
 }) {
   const [query, setQuery] = useState("");
   /* Phase 5: "Clear saved tickets" clears the dashboard search too.
@@ -1492,6 +1591,29 @@ export function Dashboard({
             callback/staff update. PIP never
             approves medication or discloses results.{" "}
             <a href="#clinical">Open the clinical queues</a>
+          </p>
+        </div>
+      ) : null}
+
+      {adminSummary ? (
+        <div className="morning-queue" aria-label="Admin, coverage and money queues summary (simulated)">
+          <h4>Admin, coverage &amp; money queues (simulated)</h4>
+          <p className="cc-sub">
+            Routed to staff, never decided by PIP: {adminSummary.intake}{" "}
+            new-patient intake{adminSummary.intake === 1 ? "" : "s"} open ·{" "}
+            {adminSummary.billing} coverage/billing enquir
+            {adminSummary.billing === 1 ? "y" : "ies"} open ·{" "}
+            {adminSummary.waiver} missed-fee/waiver review
+            {adminSummary.waiver === 1 ? "" : "s"} open ·{" "}
+            {adminSummary.records} document/records request
+            {adminSummary.records === 1 ? "" : "s"} open ·{" "}
+            {adminSummary.contact} contact update
+            {adminSummary.contact === 1 ? "" : "s"} open ·{" "}
+            {adminSummary.enquiries} identity enquir
+            {adminSummary.enquiries === 1 ? "y" : "ies"} awaiting a callback.
+            PIP never verifies coverage, waives fees, releases records or
+            takes payment.{" "}
+            <a href="#admin">Open the admin queues</a>
           </p>
         </div>
       ) : null}

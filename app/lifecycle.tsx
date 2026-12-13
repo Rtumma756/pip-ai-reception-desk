@@ -69,7 +69,7 @@ export type WaitEntry = {
   laterLabel: string | null;
   laterApptId: string | null;
   seq: number;
-  status: "waiting" | "accepted" | "left";
+  status: "waiting" | "accepted" | "left" | "closed";
   ticketId?: string;
 };
 export type Offer = {
@@ -78,7 +78,7 @@ export type Offer = {
   slotLabel: string;
   waitId: string;
   patient: string;
-  status: "pending" | "accepted" | "declined" | "expired";
+  status: "pending" | "accepted" | "declined" | "expired" | "closed";
   ticketId?: string;
 };
 export type Reminder = {
@@ -86,7 +86,7 @@ export type Reminder = {
   apptId: string;
   patient: string;
   slotLabel: string;
-  status: "pending" | "confirmed" | "cancelled" | "rescheduled";
+  status: "pending" | "confirmed" | "cancelled" | "rescheduled" | "closed";
   ticketId?: string;
 };
 export type LifecycleStore = {
@@ -181,6 +181,29 @@ export function lifecycleSummary(store: LifecycleStore, tickets: SavedTicket[]):
       (t) => t.lifecycleKind === "late" && (t.lifecycleState ?? "").startsWith("Staff decision pending"),
     ).length,
   };
+}
+
+/* Phase 12 N1: generic inbox "Mark resolved" closes linked open
+   lifecycle queue records (waiting waitlist entry, pending offer,
+   pending reminder, no-show follow-up) so board/CC counts stay
+   consistent. Appointments are never cancelled by this; the late-
+   decision count derives from the ticket and is synced by the
+   caller. Returns true when a record was closed. */
+export function closeLifecycleForTicket(ticketId: string): boolean {
+  const store = loadLifecycle();
+  let changed = false;
+  for (const w of store.waitlist)
+    if (w.ticketId === ticketId && w.status === "waiting") { w.status = "closed"; changed = true; }
+  for (const o of store.offers)
+    if (o.ticketId === ticketId && o.status === "pending") { o.status = "closed"; changed = true; }
+  for (const r of store.reminders)
+    if (r.ticketId === ticketId && r.status === "pending") { r.status = "closed"; changed = true; }
+  for (const a of store.appointments)
+    if (a.ticketId === ticketId && a.status === "no-show" && a.followUp !== "Closed") {
+      a.followUp = "Closed"; changed = true;
+    }
+  if (changed) saveLifecycle(store);
+  return changed;
 }
 
 /* ---------- ticket helpers (same store as every other ticket) --- */

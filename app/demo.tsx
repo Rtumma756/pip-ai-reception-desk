@@ -20,6 +20,7 @@ import {
   ticketsToCsv,
   ticketsToJson,
   torontoTime,
+  type AdminSummary,
   type BusinessProfile,
   type ClinicalSummary,
   type LifecycleSummary,
@@ -86,6 +87,10 @@ import {
   ClinicalSection, clearClinicalStore, clinicalChoices, clinicalLine,
   useClinicalOverlay,
 } from "./clinical";
+import {
+  AdminInboxLine, AdminSection, EntryChips, adminChoices, adminExtras,
+  adminLine, clearAdminStore, preserveAdmin, useAdminOverlay,
+} from "./admin";
 import { useSpeech } from "./speech";
 import { ReviewPanel, ReviewQueue, reviewStateFor, routeFor, useTicketActions } from "./review";
 import { ShareDemoButton } from "./share";
@@ -198,6 +203,10 @@ export default function DemoCall({
   const cl = useClinicalOverlay();
   const clinical = cl.overlay;
   const [clinicalSummary, setClinicalSummary] = useState<ClinicalSummary | null>(null);
+  /* Phase 12: admin overlay + queue summary. */
+  const ad = useAdminOverlay();
+  const admin = ad.overlay;
+  const [adminSummary, setAdminSummary] = useState<AdminSummary | null>(null);
   const [lifecycleSummary, setLifecycleSummary] = useState<LifecycleSummary | null>(null);
   useEffect(() => {
     queueMicrotask(() => {
@@ -225,7 +234,7 @@ export default function DemoCall({
   const voice = useVoiceCapture({
     onFinal: (f) => handleVoiceFinal(f),
     canRestart: () =>
-      started && handoff !== "done" && (overlay !== null || clinical !== null || safety !== null || handoff === "offer" || negotiation !== null || beat < scenario.beats.length - 1),
+      started && handoff !== "done" && (overlay !== null || clinical !== null || admin !== null || safety !== null || handoff === "offer" || negotiation !== null || beat < scenario.beats.length - 1),
     lang: voiceId === "warm-uk" ? "en-GB" : "en-US",
   });
   /* ---------- Phase 3: callback scheduling state ---------- */
@@ -283,6 +292,8 @@ export default function DemoCall({
           : (scenario.beats[beat].mood ?? beat);
   const pipLine = !started
     ? ""
+    : admin !== null
+      ? adminLine(admin, profile).text
     : clinical !== null
       ? clinicalLine(clinical).text
     : overlay !== null
@@ -323,7 +334,7 @@ export default function DemoCall({
       if (fresh) {
         clearTicketStore();
         clearLifecycleStore();
-        clearClinicalStore();
+        clearClinicalStore(); clearAdminStore();
         setLifecycleTick((n) => n + 1);
         setTickets([]);
       } else {
@@ -369,7 +380,9 @@ export default function DemoCall({
     window.__pipMatchSpeech = (spoken: string) => {
       const m = matchSpeechToChoice(
         spoken,
-        clinical
+        admin
+          ? adminChoices(admin)
+          : clinical
           ? clinicalChoices(clinical)
           : overlay
           ? overlayChoices(overlay)
@@ -383,7 +396,7 @@ export default function DemoCall({
       );
       return m ? m.label : null;
     };
-  }, [scenario, beat, ctx, handoff, negotiation, safety, overlay, clinical]);
+  }, [scenario, beat, ctx, handoff, negotiation, safety, overlay, clinical, admin]);
 
   /* ---------- Phase 4: export test hooks ----------
      Read-only views of the ticket list for headless probing: the same
@@ -473,6 +486,7 @@ export default function DemoCall({
       appendCallerUtterance(f.text, f.talkSecs, true);
       return;
     }
+    if (admin && !safety && ad.handleVoice(f)) return;
     if (clinical && !safety && cl.handleVoice(f)) return;
     if (overlay && !safety && lc.handleVoice(f)) return;
     /* Phase 9: safety keywords interrupt any beat (explicit lists,
@@ -786,6 +800,7 @@ export default function DemoCall({
         clinicalQueue: prev.clinicalQueue,
         clinicalDetail: prev.clinicalDetail,
         clinicalTurnaround: prev.clinicalTurnaround,
+        ...preserveAdmin(prev),
         lifecycleKind: record.lifecycleKind ?? prev.lifecycleKind,
         appointmentLabel: record.appointmentLabel ?? prev.appointmentLabel,
         lifecycleState: record.lifecycleState ?? prev.lifecycleState,
@@ -1075,6 +1090,7 @@ export default function DemoCall({
     setSafety(ahState);
     lc.reset();
     cl.reset();
+    ad.reset();
     setPhoneNumber(null);
     setHandoff(null);
     setNegotiation(null);
@@ -1364,7 +1380,9 @@ export default function DemoCall({
   };
 
   const currentLineId =
-    clinical !== null
+    admin !== null
+      ? adminLine(admin, profile).lineId
+    : clinical !== null
       ? clinicalLine(clinical).lineId
       : overlay !== null
       ? overlayLine(overlay, profile).lineId
@@ -1449,7 +1467,7 @@ export default function DemoCall({
   const clearTickets = () => {
     clearTicketStore();
     clearLifecycleStore();
-    clearClinicalStore();
+    clearClinicalStore(); clearAdminStore();
     setLifecycleTick((n) => n + 1);
     setTickets([]);
     setSelectedTicketId(null);
@@ -1536,6 +1554,7 @@ export default function DemoCall({
     clinicalQueue: liveTicketRecord?.clinicalQueue,
     clinicalDetail: liveTicketRecord?.clinicalDetail,
     clinicalTurnaround: liveTicketRecord?.clinicalTurnaround,
+    ...adminExtras(liveTicketRecord),
     lifecycleKind: liveTicketRecord?.lifecycleKind,
     appointmentLabel: liveTicketRecord?.appointmentLabel,
     lifecycleState: liveTicketRecord?.lifecycleState,
@@ -1650,20 +1669,22 @@ export default function DemoCall({
     });
   });
 
-  /* Phase 11: clinical overlay deps, refreshed every render. */
+  /* Phase 11/12: clinical + admin overlay deps, refreshed every
+     render. Filing writes the ticket store directly — refresh the
+     inbox state so panel/inbox/CC agree immediately. */
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
-    cl.bind({
+    const deps = {
       scenario, transcript, setTranscript, voiceOn, paused, speakLine,
       stopListening: voice.stopListening, clearHeard: voice.clearHeard,
       setVoiceError: voice.setVoiceError,
-      appendUtterance: (text, secs) => appendCallerUtterance(text, secs, false),
+      appendUtterance: (text: string, secs: number) => appendCallerUtterance(text, secs, false),
       isIOS: isIOSDevice,
-      onUrgent: (turns) => openSafety({ view: "urgent" }, turns),
-      /* Clinical filing writes the ticket store directly — refresh
-         the inbox state so panel/inbox/CC agree immediately. */
+      onUrgent: (turns: Turn[]) => openSafety({ view: "urgent" }, turns),
       bumpTick: () => { setTickets(loadTickets()); setLifecycleTick((n) => n + 1); },
-    });
+    };
+    cl.bind(deps);
+    ad.bind({ ...deps, profile });
   });
 
   /* Opening a ticket from any queue clears any excluding filter /
@@ -1865,7 +1886,9 @@ export default function DemoCall({
                         ? `Grace period: ${profile.lateGraceMinutes} minutes — later than that, the front desk decides (simulated).`
                         : `${scenario.caller.split(" ")[0]} replies — tap one to continue the call:`}
                     </p>
-                    {(clinical
+                    {(admin
+                      ? adminChoices(admin)
+                      : clinical
                       ? clinicalChoices(clinical)
                       : overlay
                       ? overlayChoices(overlay)
@@ -1881,42 +1904,26 @@ export default function DemoCall({
                         key={c.label}
                         type="button"
                         className="chip"
-                        onClick={() => (clinical ? cl.choose(c) : overlay ? lc.choose(c) : safety ? chooseSafety(c) : choose(c))}
+                        onClick={() => (admin ? ad.choose(c) : clinical ? cl.choose(c) : overlay ? lc.choose(c) : safety ? chooseSafety(c) : choose(c))}
                       >
                         {c.label}
                       </button>
                     ))}
                   </div>
-                  {/* Phase 9: safety front door, from call start. */}
-                  {safety === null && overlay === null && clinical === null && handoff === null && negotiation === null ? (
-                    <div className="safety-chips" role="group" aria-label="Safety and clinic help — simulated">
-                      <button type="button" className="chip urgent-chip" onClick={() => openSafety({ view: "urgent" })}>
-                        This is urgent
-                      </button>
-                      <button type="button" className="chip" onClick={() => openSafety({ view: "faq" })}>
-                        Clinic questions
-                      </button>
-                      <button type="button" className="chip" onClick={() => openSafety({ view: "identity" })}>
-                        My appointment details
-                      </button>
-                      <button type="button" className="chip" onClick={() => lc.open("confirm")}>
-                        Confirm my appointment
-                      </button>
-                      <button type="button" className="chip" onClick={() => lc.open("late")}>
-                        I&rsquo;m running late
-                      </button>
-                      <button type="button" className="chip" onClick={() => cl.open()}>
-                        Refill, results or referral
-                      </button>
-                    </div>
+                  {/* Phase 9–12 entry chips (app/admin.tsx EntryChips). */}
+                  {safety === null && overlay === null && clinical === null && admin === null && handoff === null && negotiation === null ? (
+                    <EntryChips
+                      onUrgent={() => openSafety({ view: "urgent" })}
+                      onFaq={() => openSafety({ view: "faq" })}
+                      onIdentity={() => openSafety({ view: "identity" })}
+                      onConfirm={() => lc.open("confirm")}
+                      onLate={() => lc.open("late")}
+                      onClinical={() => cl.open()}
+                      onAdmin={() => ad.open()}
+                      onHandoff={requestHandoff}
+                    />
                   ) : null}
-                  {/* Phase 7: human handoff, available during intake. */}
-                  {safety === null && overlay === null && clinical === null && handoff === null && negotiation === null ? (
-                    <button type="button" className="ctl handoff-btn" onClick={requestHandoff}>
-                      Speak to a person
-                    </button>
-                  ) : null}
-                  {safety === null && overlay === null && clinical === null && beat >= 1 ? (
+                  {safety === null && overlay === null && clinical === null && admin === null && beat >= 1 ? (
                     <PhoneCapture
                       current={liveTicketRecord?.phoneNumber ?? phoneNumber}
                       onSave={savePhone}
@@ -2130,6 +2137,7 @@ export default function DemoCall({
                         Clinical ({t.clinicalKind}): {t.clinicalState ?? ""} · {t.clinicalQueue ?? ""}
                       </small>
                     ) : null}
+                    <AdminInboxLine t={t} />
                     {t.priority === "Urgent" || t.afterHours || t.phoneNumber ? (
                       <small className="row-callback">
                         {t.priority === "Urgent" ? "Priority: Urgent" : ""}
@@ -2251,6 +2259,10 @@ export default function DemoCall({
         onSelectTicket={selectTicket}
       />
 
+      {/* ---------- Phase 12: admin, coverage & money queues ---------- */}
+      <AdminSection tickets={tickets} setTickets={setTickets} tick={lifecycleTick}
+        onSummary={setAdminSummary} onSelectTicket={selectTicket} profile={profile} />
+
       {/* ---------- Phase 4: business dashboard ----------
           Call history, ticket counts, export, and the business profile —
           all from the same ticket list as the inbox above. */}
@@ -2272,6 +2284,7 @@ export default function DemoCall({
         onSimulateCallback={launchCallback}
         lifecycleSummary={lifecycleSummary}
         clinicalSummary={clinicalSummary}
+        adminSummary={adminSummary}
         onSelectTicket={selectTicket}
       />
     </>

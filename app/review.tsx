@@ -23,6 +23,9 @@ import {
   type SavedTicket,
 } from "./business";
 import { callbackSlots, defaultPurposeFor, type CallbackSlot } from "./callback";
+import { closeAdminForTicket } from "./admin";
+import { closeClinicalForTicket } from "./clinical";
+import { closeLifecycleForTicket } from "./lifecycle";
 
 export type ReviewState = "New" | "Reviewed" | "Approved";
 
@@ -417,16 +420,46 @@ export function useTicketActions(deps: {
   const resolveTicket = (id: string) => {
     /* Phase 7: resolving clears the needs-human flag — the timeline
        keeps the record that it was flagged. Phase 8: staff status
-       wins over a live call's re-file (PHASE8.md §4). */
+       wins over a live call's re-file (PHASE8.md §4).
+       Phase 12 N1: generic resolve also closes/syncs any linked
+       open clinical/lifecycle/admin queue record (housekeeping
+       only — no clinical, waiver, records or payment decision is
+       implied), so section/CC queue counts stay consistent with
+       the ticket. The queue actions remain how a real decision
+       is recorded. */
+    const current = loadTickets().find((t) => t.id === id);
+    if (!current || ticketBucket(current.status) === "Cancelled") return;
+    const clinicalState = closeClinicalForTicket(id);
+    const adminState = closeAdminForTicket(id);
+    const lifecycleClosed = closeLifecycleForTicket(id);
+    const latePending = current.lifecycleKind === "late" &&
+      (current.lifecycleState ?? "").startsWith("Staff decision pending");
+    const synced = [
+      clinicalState ? "clinical queue record closed" : "",
+      adminState ? "admin queue record closed" : "",
+      lifecycleClosed || latePending ? "lifecycle queue record closed" : "",
+    ].filter(Boolean).join(", ");
     mutateTicket(id, (t) => ({
       status: "Resolved",
       staffStatus: "Resolved",
       needsHuman: false,
+      ...(clinicalState ? { clinicalState } : {}),
+      ...(adminState ? { adminState } : {}),
+      ...(latePending
+        ? { lifecycleState: "Late decision closed by staff from inbox (simulated)" }
+        : lifecycleClosed && t.lifecycleState
+          ? { lifecycleState: "Closed by staff from inbox (simulated)" }
+          : {}),
+      ...(synced
+        ? { outcome: `${t.outcome} · Resolved from inbox — ${synced}; no clinical, waiver, records or payment decision was made by PIP (simulated)` }
+        : {}),
       timeline: appendTimeline(t.timeline, [
         {
           type: "staff-resolved",
           label: "Resolved by staff",
-          detail: t.assignee ?? "Staff (simulated)",
+          detail: synced
+            ? `${t.assignee ?? "Staff (simulated)"} · ${synced} — housekeeping only, no decision implied (simulated)`
+            : t.assignee ?? "Staff (simulated)",
           at: new Date().toISOString(),
         },
       ]),

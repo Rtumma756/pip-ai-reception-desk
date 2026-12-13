@@ -120,6 +120,13 @@ export type TicketPanelExtras = {
   clinicalQueue?: string;
   clinicalDetail?: string;
   clinicalTurnaround?: string;
+  /* Phase 12 */
+  adminKind?: string;
+  adminState?: string;
+  adminQueue?: string;
+  adminDetail?: string;
+  adminTurnaround?: string;
+  adminFee?: string;
 };
 
 /* Live ticket panel — shows the current call's ticket. Shared by the
@@ -236,6 +243,19 @@ export function TicketPanel({
               {rows.clinicalQueue ? ` · Queue: ${rows.clinicalQueue}` : ""}
               {rows.clinicalDetail ? ` · ${rows.clinicalDetail}` : ""}
               {rows.clinicalTurnaround ? ` · ${rows.clinicalTurnaround}` : ""}
+            </dd>
+          </div>
+        ) : null}
+        {rows.adminKind ? (
+          <div className="ticket-row">
+            <dt>Admin request (simulated)</dt>
+            <dd>
+              {rows.adminKind}
+              {rows.adminState ? ` · ${rows.adminState}` : ""}
+              {rows.adminQueue ? ` · Queue: ${rows.adminQueue}` : ""}
+              {rows.adminDetail ? ` · ${rows.adminDetail}` : ""}
+              {rows.adminFee ? ` · ${rows.adminFee}` : ""}
+              {rows.adminTurnaround ? ` · ${rows.adminTurnaround}` : ""}
             </dd>
           </div>
         ) : null}
