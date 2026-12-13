@@ -134,3 +134,11 @@ avoided):
 - Production untouched (Phase 7; no alias moved, never re-pinned
   to `dpl_Aou9dSGL3XwghmgRJmcLygbe4RTN`). Preview deployment
   recorded in the follow-up note below.
+
+D-W6 Preview: `dpl_FQbF1Gcjva4VnqtSqxfqsZT6Fbm9`,
+https://pip-ai-reception-desk-rh40hiw6l-rtumma756.vercel.app
+(target null, alias [] — Preview only). Verified HTTP 200 with
+the new hero copy ("Example businesses below — clinic-first…")
+and Simulated labelling in served HTML after build completed.
+Production https://pip-ai-reception-desk-rtumma756.vercel.app
+untouched (Phase 7, HTTP 200; no alias moved).
