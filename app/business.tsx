@@ -174,6 +174,12 @@ export type SavedTicket = TicketRows & {
   adminDetail?: string;
   adminTurnaround?: string;
   adminFee?: string;
+  /* Phase 13: call-center operations. Absent on older tickets. */
+  opsKind?: "hold" | "voicemail" | "mass-reschedule" | "complaint" | "non-patient" | "proxy" | "language" | "accessibility";
+  opsState?: string;
+  opsQueue?: string;
+  opsDetail?: string;
+  opsTurnaround?: string;
 };
 
 /* Phase 7: callback times are Toronto time, and say so wherever they
@@ -612,6 +618,13 @@ export function ticketMatches(t: SavedTicket, query: string): boolean {
     t.adminDetail ?? "",
     t.adminTurnaround ?? "",
     t.adminFee ?? "",
+    /* Phase 13: operations kind/state/queue/detail/turnaround. */
+    t.opsKind ?? "",
+    t.opsKind ? `operations ${t.opsKind}` : "",
+    t.opsState ?? "",
+    t.opsQueue ?? "",
+    t.opsDetail ?? "",
+    t.opsTurnaround ?? "",
     t.createdAt ?? "",
     t.preferred,
     ...(t.notes ?? []).map((n) => n.text),
@@ -699,6 +712,12 @@ const EXPORT_COLUMNS = [
   "Admin detail",
   "Admin turnaround",
   "Admin fee (sample schedule)",
+  /* Phase 13 */
+  "Operations kind",
+  "Operations state",
+  "Operations queue",
+  "Operations detail",
+  "Operations turnaround",
 ] as const;
 
 /* Phase 6: one captured utterance as an export cell — the raw heard
@@ -773,6 +792,11 @@ export function ticketsToCsv(list: SavedTicket[]): string {
       t.adminDetail ?? "",
       t.adminTurnaround ?? "",
       t.adminFee ?? "",
+      t.opsKind ?? "",
+      t.opsState ?? "",
+      t.opsQueue ?? "",
+      t.opsDetail ?? "",
+      t.opsTurnaround ?? "",
     ]
       .map(esc)
       .join(","),
@@ -861,6 +885,12 @@ export function ticketsToJson(list: SavedTicket[]): string {
     adminDetail: t.adminDetail ?? null,
     adminTurnaround: t.adminTurnaround ?? null,
     adminFee: t.adminFee ?? null,
+    /* Phase 13 */
+    opsKind: t.opsKind ?? null,
+    opsState: t.opsState ?? null,
+    opsQueue: t.opsQueue ?? null,
+    opsDetail: t.opsDetail ?? null,
+    opsTurnaround: t.opsTurnaround ?? null,
   }));
   return JSON.stringify(rows, null, 2);
 }
@@ -1196,6 +1226,12 @@ export type AdminSummary = {
   records: number; contact: number; enquiries: number;
 };
 
+export type OperationsSummary = {
+  hold: number; voicemail: number; massReschedule: number;
+  complaints: number; nonPatient: number; proxy: number;
+  language: number; accessibility: number;
+};
+
 export type LiveCallInfo = {
   caller: string;
   need: string;
@@ -1214,6 +1250,7 @@ export function Dashboard({
   lifecycleSummary,
   clinicalSummary,
   adminSummary,
+  operationsSummary,
 }: {
   tickets: SavedTicket[];
   profile: BusinessProfile;
@@ -1234,6 +1271,8 @@ export function Dashboard({
   clinicalSummary?: ClinicalSummary | null;
   /* Phase 12: admin queue counts, from the admin store. */
   adminSummary?: AdminSummary | null;
+  /* Phase 13: operations queue counts, from the operations store. */
+  operationsSummary?: OperationsSummary | null;
 }) {
   const [query, setQuery] = useState("");
   /* Phase 5: "Clear saved tickets" clears the dashboard search too.
@@ -1614,6 +1653,33 @@ export function Dashboard({
             PIP never verifies coverage, waives fees, releases records or
             takes payment.{" "}
             <a href="#admin">Open the admin queues</a>
+          </p>
+        </div>
+      ) : null}
+
+      {operationsSummary ? (
+        <div className="morning-queue" aria-label="Call-center operations queues summary (simulated)">
+          <h4>Call-center operations queues (simulated)</h4>
+          <p className="cc-sub">
+            Simulated queue, voicemail and offers — no real telephony:{" "}
+            {operationsSummary.hold} in virtual hold / awaiting callback
+            when free · {operationsSummary.voicemail} voicemail
+            {operationsSummary.voicemail === 1 ? "" : "s"} awaiting
+            callback · {operationsSummary.massReschedule} schedule-change
+            offer{operationsSummary.massReschedule === 1 ? "" : "s"}{" "}
+            awaiting approval/response (nobody silently cancelled) ·{" "}
+            {operationsSummary.complaints} complaint/feedback item
+            {operationsSummary.complaints === 1 ? "" : "s"} in the manager
+            queue · {operationsSummary.nonPatient} non-patient message
+            {operationsSummary.nonPatient === 1 ? "" : "s"} open ·{" "}
+            {operationsSummary.proxy} caregiver/proxy item
+            {operationsSummary.proxy === 1 ? "" : "s"} open ·{" "}
+            {operationsSummary.language} language/interpreter task
+            {operationsSummary.language === 1 ? "" : "s"} open ·{" "}
+            {operationsSummary.accessibility} accessibility task
+            {operationsSummary.accessibility === 1 ? "" : "s"} open.
+            PIP does not interpret and provides no TTY/relay/ASL service.{" "}
+            <a href="#operations">Open the operations queues</a>
           </p>
         </div>
       ) : null}

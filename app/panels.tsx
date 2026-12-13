@@ -127,6 +127,12 @@ export type TicketPanelExtras = {
   adminDetail?: string;
   adminTurnaround?: string;
   adminFee?: string;
+  /* Phase 13 */
+  opsKind?: string;
+  opsState?: string;
+  opsQueue?: string;
+  opsDetail?: string;
+  opsTurnaround?: string;
 };
 
 /* Live ticket panel — shows the current call's ticket. Shared by the
@@ -259,6 +265,18 @@ export function TicketPanel({
             </dd>
           </div>
         ) : null}
+        {rows.opsKind ? (
+          <div className="ticket-row">
+            <dt>Call-center operations (simulated)</dt>
+            <dd>
+              {rows.opsKind}
+              {rows.opsState ? ` · ${rows.opsState}` : ""}
+              {rows.opsQueue ? ` · Queue: ${rows.opsQueue}` : ""}
+              {rows.opsDetail ? ` · ${rows.opsDetail}` : ""}
+              {rows.opsTurnaround ? ` · ${rows.opsTurnaround}` : ""}
+            </dd>
+          </div>
+        ) : null}
         <div className="ticket-row">
           <dt>Outcome</dt>
           <dd>{rows.outcome}</dd>
@@ -332,5 +350,53 @@ export function TranscriptTurn({ turn }: { turn: Turn }) {
       <b>{turn.who}:</b> {turn.text}
       {voiceNote ? <span className="turn-voice">{voiceNote}</span> : null}
     </p>
+  );
+}
+
+/* Inbox search + status-filter toolbar, moved verbatim from
+   app/demo.tsx in Phase 13 to fund the operations wiring under the
+   per-file cap (split before growing; behaviour unchanged). */
+export type TicketFilter = "All" | "Open" | "Scheduled" | "Resolved" | "Cancelled";
+export function TicketSearchBar({ query, onQuery, filter, onFilter, countFor }: {
+  query: string;
+  onQuery: (q: string) => void;
+  filter: TicketFilter;
+  onFilter: (f: TicketFilter) => void;
+  countFor: (f: TicketFilter) => number;
+}) {
+  return (
+    <>
+      {/* Phase 4: search across tickets — caller, ticket number,
+          need, keyword. Combines with the status filter above. */}
+      <div className="ticket-search">
+        <input
+          className="search-input"
+          type="search"
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          placeholder="Search tickets — caller, ticket number, or keyword"
+          aria-label="Search tickets by caller, ticket number, or keyword"
+        />
+        {query ? (
+          <button type="button" className="ctl" onClick={() => onQuery("")}>
+            Clear
+          </button>
+        ) : null}
+      </div>
+
+      <div className="ticket-filters" role="group" aria-label="Filter tickets by status">
+        {(["All", "Open", "Scheduled", "Resolved", "Cancelled"] as const).map((f) => (
+          <button
+            key={f}
+            type="button"
+            className="filter-chip"
+            aria-pressed={filter === f}
+            onClick={() => onFilter(f)}
+          >
+            {f} ({countFor(f)})
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

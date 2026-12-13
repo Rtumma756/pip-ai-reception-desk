@@ -221,7 +221,7 @@ export function AdminInboxLine({ t }: { t: SavedTicket }) {
 export function EntryChips(p: {
   onUrgent: () => void; onFaq: () => void; onIdentity: () => void;
   onConfirm: () => void; onLate: () => void; onClinical: () => void;
-  onAdmin: () => void; onHandoff: () => void;
+  onAdmin: () => void; onOperations: () => void; onHandoff: () => void;
 }) {
   return (
     <>
@@ -246,6 +246,9 @@ export function EntryChips(p: {
         </button>
         <button type="button" className="chip" onClick={p.onAdmin}>
           Admin, coverage or fees
+        </button>
+        <button type="button" className="chip" onClick={p.onOperations}>
+          Queue, messages &amp; preferences
         </button>
       </div>
       <button type="button" className="ctl handoff-btn" onClick={p.onHandoff}>

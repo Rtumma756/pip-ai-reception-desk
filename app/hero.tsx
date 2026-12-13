@@ -195,13 +195,30 @@ function adminTitle(t: SavedTicket): string {
   }
 }
 
+/* Phase 13: operations tickets labelled by their actual event —
+   simulated queue/voicemail/offers, never a real call claim. */
+function opsTitle(t: SavedTicket): string {
+  switch (t.opsKind) {
+    case "hold": return "Virtual Hold";
+    case "voicemail": return "Voicemail Callback";
+    case "mass-reschedule": return "Schedule-Change Offer";
+    case "complaint": return "Complaint — Manager Queue";
+    case "non-patient": return "Non-Patient Message";
+    case "proxy": return "Caregiver Message";
+    case "language": return "Interpreter Booking";
+    case "accessibility": return "Accessibility Preference";
+    default: return t.need;
+  }
+}
+
 export function deriveActivity(tickets: SavedTicket[]): ActivityCard[] {
   const events: (ActivityCard & { seq: number; at: number | null })[] = [];
   tickets.forEach((t, i) => {
     const base = i * 10;
     const lifecycleOnly = t.scenario === "Appointment lifecycle (simulated)" ||
       t.scenario === "Clinical requests (simulated)" ||
-      t.scenario === "Admin, coverage & money (simulated)";
+      t.scenario === "Admin, coverage & money (simulated)" ||
+      t.scenario === "Call-center operations (simulated)";
     if (!lifecycleOnly) events.push({
       key: `${t.id}-answered`, kind: "call", seq: base,
       at: eventTime(timelineTime(t, "inbound") ?? t.createdAt),
@@ -210,11 +227,12 @@ export function deriveActivity(tickets: SavedTicket[]): ActivityCard[] {
     events.push({
       key: `${t.id}-request`, kind: "request", seq: base + 1,
       at: eventTime(timelineTime(t, "ticket-created") ?? t.createdAt),
-      title: t.adminKind ? adminTitle(t)
+      title: t.opsKind ? opsTitle(t)
+        : t.adminKind ? adminTitle(t)
         : t.clinicalKind ? clinicalTitle(t)
         : lifecycleOnly ? lifecycleTitle(t) : "Service Request Created",
       detail: lifecycleOnly
-        ? `${t.caller} · ${t.adminState ?? t.clinicalState ?? t.appointmentLabel ?? t.id}`
+        ? `${t.caller} · ${t.opsState ?? t.adminState ?? t.clinicalState ?? t.appointmentLabel ?? t.id}`
         : `${t.id} · ${t.need}`,
     });
     const booked = !lifecycleOnly &&
