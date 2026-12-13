@@ -450,7 +450,7 @@ export function LifecycleSection({
   const loadedRef = useRef(false);
 
   const reload = () => setStore(loadLifecycle());
-  useEffect(() => { queueMicrotask(() => { loadedRef.current = true; reload(); }); }, [tick]);
+  useEffect(() => { queueMicrotask(() => { loadedRef.current = true; reload(); }); }, [tick, tickets]);
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === LIFECYCLE_STORE_KEY) reload();

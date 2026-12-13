@@ -29,6 +29,7 @@ const text = () => page.evaluate(() => document.body.innerText);
 const tickets = () => page.evaluate(() => window.__pipTickets());
 const store = () => page.evaluate(() => window.__pipAdmin());
 const clinicalStore = () => page.evaluate(() => window.__pipClinical());
+const lifecycleStore = () => page.evaluate(() => window.__pipLifecycle());
 const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 const speak = async (phrase) => {
   await page.evaluate((p) => { window.__nextPhrase = p; }, phrase);
@@ -533,6 +534,87 @@ check("N1 late generic resolve syncs lifecycle count",
   && /Late decision closed by staff from inbox/.test(
     all.find((x) => x.id === lateTicket.id).lifecycleState)
   && (await page.getByLabel("See Sam Rivera anyway staff override").count()) === 0);
+
+/* ---- D1 fix round: generic resolve refreshes lifecycle board
+   + Command Center counts in-session (no reload), every record
+   kind. Relative before/after counts parsed from both surfaces. */
+const boardCounts = (txt) => ({
+  waiting: Number((txt.match(/(\d+) waiting/) || [])[1]),
+  offers: Number((txt.match(/(\d+) offers? pending/) || [])[1]),
+  reminders: Number((txt.match(/(\d+) reminders? pending/) || [])[1]),
+  noShows: Number((txt.match(/(\d+) no-shows? to follow up/) || [])[1]),
+});
+const ccCounts = (txt) => ({
+  waiting: Number((txt.match(/(\d+) on\s+the waitlist/) || [])[1]),
+  offers: Number((txt.match(/(\d+) backfill offers? pending/) || [])[1]),
+  reminders: Number((txt.match(/(\d+) simulated reminders? awaiting/) || [])[1]),
+  noShows: Number((txt.match(/(\d+) no-shows? awaiting\s+follow-up/) || [])[1]),
+});
+const dropped = (before, after, key) =>
+  after.board[key] === before.board[key] - 1 && after.cc[key] === before.cc[key] - 1;
+const countsNow = async () => { const txt = await text(); return { board: boardCounts(txt), cc: ccCounts(txt) }; };
+/* waitlist kind */
+await page.locator("#lifecycle").scrollIntoViewIfNeeded();
+await page.getByLabel("Waitlist name, synthetic").fill("D1 Waiter");
+await click("Join waitlist (simulated)"); await sleep(500);
+let lc = await lifecycleStore();
+const d1Wait = lc.waitlist.find((w) => w.patient === "D1 Waiter" && w.status === "waiting");
+let beforeC = await countsNow();
+await openTicket(d1Wait.ticketId); await click("Mark resolved"); await sleep(600);
+t = await text();
+check("D1 waitlist generic resolve drops board+CC counts in-session",
+  dropped(beforeC, { board: boardCounts(t), cc: ccCounts(t) }, "waiting")
+  && (await page.getByLabel("Remove D1 Waiter from waitlist").count()) === 0);
+/* offer kind: staff-offer an open slot to the waitlist */
+await page.locator("#lifecycle").scrollIntoViewIfNeeded();
+await page.getByRole("button", { name: /Offer .* to waitlist/ }).first().click(); await sleep(600);
+lc = await lifecycleStore();
+const d1Offer = lc.offers.find((o) => o.status === "pending");
+beforeC = await countsNow();
+await openTicket(d1Offer.ticketId); await click("Mark resolved"); await sleep(600);
+t = await text();
+check("D1 offer generic resolve drops board+CC counts in-session",
+  !!d1Offer && dropped(beforeC, { board: boardCounts(t), cc: ccCounts(t) }, "offers"));
+/* no-show kind */
+lc = await lifecycleStore();
+const d1Appt = lc.appointments.find((a) => a.patient && (a.status === "booked" || a.status === "confirmed"));
+await page.locator("#lifecycle").scrollIntoViewIfNeeded();
+await page.getByLabel(`Mark ${d1Appt.patient} ${d1Appt.slotLabel} no-show simulated`).click(); await sleep(600);
+lc = await lifecycleStore();
+const d1NoShow = lc.appointments.find((a) => a.id === d1Appt.id);
+beforeC = await countsNow();
+await openTicket(d1NoShow.ticketId); await click("Mark resolved"); await sleep(600);
+t = await text();
+check("D1 no-show generic resolve drops board+CC counts in-session",
+  dropped(beforeC, { board: boardCounts(t), cc: ccCounts(t) }, "noShows"));
+/* reminder kind: a pending reminder carries no ticketId in the
+   normal flow (it is set only when the reminder is answered), so
+   the close-on-resolve branch is defensive. Simulate a linked
+   pending reminder by attaching it to a fresh waitlist ticket in
+   storage, reload so the board shows it, then generic-resolve:
+   both counts must drop without a further reload. */
+await page.locator("#lifecycle").scrollIntoViewIfNeeded();
+await page.getByLabel("Waitlist name, synthetic").fill("D1 Reminder Link");
+await click("Join waitlist (simulated)"); await sleep(500);
+lc = await lifecycleStore();
+const d1Link = lc.waitlist.find((w) => w.patient === "D1 Reminder Link" && w.status === "waiting");
+const d1RemAppt = lc.appointments.find((a) => a.patient
+  && (a.status === "booked" || a.status === "confirmed")
+  && !lc.reminders.some((r) => r.apptId === a.id && r.status === "pending"));
+await page.getByLabel(`Queue simulated reminder for ${d1RemAppt.patient} ${d1RemAppt.slotLabel}`).click(); await sleep(600);
+await page.evaluate((ticketId) => {
+  const s = JSON.parse(localStorage.getItem("pip-lifecycle-v1"));
+  const r = s.reminders.filter((x) => x.status === "pending" && !x.ticketId).pop();
+  r.ticketId = ticketId;
+  localStorage.setItem("pip-lifecycle-v1", JSON.stringify(s));
+}, d1Link.ticketId);
+await page.reload({ waitUntil: "domcontentloaded" }); await sleep(900);
+beforeC = await countsNow();
+await openTicket(d1Link.ticketId); await click("Mark resolved"); await sleep(600);
+t = await text();
+const afterC = { board: boardCounts(t), cc: ccCounts(t) };
+check("D1 reminder generic resolve drops board+CC counts in-session",
+  dropped(beforeC, afterC, "reminders") && dropped(beforeC, afterC, "waiting"));
 
 /* ---- search / export / downloads ---- */
 await page.locator("#tickets").scrollIntoViewIfNeeded();
