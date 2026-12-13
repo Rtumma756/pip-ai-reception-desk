@@ -3,6 +3,10 @@
 import { useEffect, useState } from "react";
 
 import type { TicketRows, Turn } from "./demo";
+import {
+  SAVE_FAILED_EVENT, cleanList, cleanRecord, isRecord, noteIgnored,
+  noteSaveFailed, storageSaveFailed,
+} from "./store-guard";
 import { callerUtterances, fmtTalkSecs, hasVoiceTurns, talkTimeSecs } from "./voice";
 
 /* ---------- Phase 4: the business side ----------
@@ -25,12 +29,91 @@ const TICKET_COUNTER_KEY = "pip-ticket-counter-v1";
    createdAt / assignee / notes fields) and ticketBucket live in
    app/business.tsx — the dashboard shares them. */
 
+/* D-C1: validate every stored ticket on load. A ticket missing a
+   core field (id/scenario/rows) is dropped — never shown as a
+   fabricated ghost; wrong-typed optional fields are stripped;
+   invalid transcript turns / notes / timeline entries are dropped
+   from their lists. Valid tickets pass through untouched. */
+const TICKET_OPT_STRINGS = [
+  "callbackAt", "createdAt", "assignee", "callbackPurpose",
+  "caseReference", "callbackCompletedAt", "reviewUpdatedAt",
+  "reviewedBy", "routedTo", "routingReason", "routingRule",
+  "staffStatus", "updatedAt", "phoneNumber", "promisedWindow",
+  "urgentBranch", "appointmentLabel", "lifecycleState", "barrier",
+  "clinicalState", "clinicalQueue", "clinicalDetail",
+  "clinicalTurnaround", "adminState", "adminQueue", "adminDetail",
+  "adminTurnaround", "adminFee", "opsState", "opsQueue", "opsDetail",
+  "opsTurnaround",
+] as const;
+
+function cleanTicket(v: unknown): SavedTicket | null {
+  const t = cleanRecord<SavedTicket>(
+    v,
+    ["id", "scenario", "status", "caller", "need", "preferred",
+     "slot", "callback", "outcome"],
+    {
+      ...Object.fromEntries(TICKET_OPT_STRINGS.map((f) => [f, "string"])),
+      needsHuman: "boolean", callbackAgreedInCall: "boolean",
+      afterHours: "boolean", lateMinutes: "number",
+      reviewState: ["New", "Reviewed", "Approved"],
+      assigneeSource: ["routing", "manual"],
+      callbackSource: ["in-call", "post-call", "staff-adjusted"],
+      priority: ["Urgent", "Normal"],
+      identityState: ["verified", "failed"],
+      lifecycleKind: ["confirm", "reminder", "waitlist", "backfill", "late", "no-show"],
+      clinicalKind: ["refill", "results", "referral-out", "referral-in", "message", "pharmacy"],
+      adminKind: ["intake", "billing", "waiver", "records", "contact"],
+      opsKind: ["hold", "voicemail", "mass-reschedule", "complaint",
+        "non-patient", "proxy", "language", "accessibility",
+        "recall", "check-in", "check-out"],
+    },
+  );
+  if (!t || !isRecord(v)) return null;
+  /* Nested lists: repair by dropping invalid entries; a non-array
+     transcript becomes empty (no turns are ever fabricated), a
+     non-array notes/timeline field is stripped. */
+  let out: SavedTicket | null = null;
+  const patch = (f: string, val: unknown) => {
+    if (!out) out = { ...t };
+    if (val === undefined) delete (out as Record<string, unknown>)[f];
+    else (out as Record<string, unknown>)[f] = val;
+  };
+  const turns = cleanList<Turn>(v.transcript, (x) =>
+    cleanRecord<Turn>(x, ["who", "text"], {
+      heard: "string", matchedLabel: "string", talkSecs: "number",
+      matched: "boolean", capped: "boolean",
+    }));
+  if (!Array.isArray(v.transcript) || turns.length !== v.transcript.length
+      || turns.some((x, i) => x !== (v.transcript as unknown[])[i]))
+    patch("transcript", turns);
+  for (const [f, req, opt] of [
+    ["notes", ["text", "at"], {}],
+    ["timeline", ["type", "label"], { detail: "string", at: "string" }],
+  ] as const) {
+    if (!(f in v) || v[f] === undefined) continue;
+    if (!Array.isArray(v[f])) { patch(f, undefined); continue; }
+    const list = cleanList(v[f], (x) => cleanRecord(x, [...req], { ...opt }));
+    if (list.length !== (v[f] as unknown[]).length
+        || list.some((x, i) => x !== (v[f] as unknown[])[i]))
+      patch(f, list);
+  }
+  return out ?? t;
+}
+
 export function loadTickets(): SavedTicket[] {
   try {
     const raw = localStorage.getItem(TICKET_STORE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SavedTicket[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    const cleaned = cleanList(parsed, cleanTicket);
+    /* Duplicate ids (tamper / partial write): keep the last copy,
+       the same winner the two-tab merge would pick. */
+    const byId = new Map<string, SavedTicket>();
+    for (const t of cleaned) byId.set(t.id, t);
+    const list = [...byId.values()];
+    noteIgnored("the ticket store", parsed.length - list.length);
+    return list;
   } catch {
     return [];
   }
@@ -47,8 +130,16 @@ export function clearTicketStore() {
 }
 
 export function peekTicketNumber(): number {
-  const raw = localStorage.getItem(TICKET_COUNTER_KEY);
-  return raw ? parseInt(raw, 10) || 1001 : 1001;
+  try {
+    const raw = localStorage.getItem(TICKET_COUNTER_KEY);
+    const n = raw ? parseInt(raw, 10) : NaN;
+    /* Counter values this app writes are always >= 1001; anything
+       else (tamper, partial write) restarts from 1001 and the
+       alloc guard below skips numbers already in the store. */
+    return Number.isFinite(n) && n >= 1001 ? n : 1001;
+  } catch {
+    return 1001;
+  }
 }
 
 export function allocTicketNumber(): number {
@@ -57,7 +148,13 @@ export function allocTicketNumber(): number {
   const taken = new Set(loadTickets().map((t) => t.id));
   let next = peekTicketNumber();
   while (taken.has(`PIP-${next}`)) next += 1;
-  localStorage.setItem(TICKET_COUNTER_KEY, String(next + 1));
+  try {
+    localStorage.setItem(TICKET_COUNTER_KEY, String(next + 1));
+  } catch {
+    /* D-C2: quota/denied — numbering continues in memory and the
+       taken-set guard above still prevents duplicate ids. */
+    noteSaveFailed();
+  }
   return next;
 }
 
@@ -84,7 +181,9 @@ export function mergeWriteTickets(list: SavedTicket[]): SavedTicket[] {
   try {
     localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(merged));
   } catch {
-    /* Storage unavailable — the in-memory list still updates. */
+    /* D-C2: storage unavailable — the in-memory list still
+       updates, and the save-failed note says so honestly. */
+    noteSaveFailed();
   }
   return merged;
 }
@@ -526,11 +625,11 @@ export function loadProfile(): BusinessProfile {
       whatToBring:
         typeof p.whatToBring === "string" ? p.whatToBring : DEFAULT_PROFILE.whatToBring,
       openTime:
-        typeof p.openTime === "string" && /^\d{2}:\d{2}$/.test(p.openTime)
+        typeof p.openTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(p.openTime)
           ? p.openTime
           : DEFAULT_PROFILE.openTime,
       closeTime:
-        typeof p.closeTime === "string" && /^\d{2}:\d{2}$/.test(p.closeTime)
+        typeof p.closeTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(p.closeTime)
           ? p.closeTime
           : DEFAULT_PROFILE.closeTime,
       lateGraceMinutes:
@@ -553,7 +652,9 @@ export function saveProfile(p: BusinessProfile): void {
   try {
     localStorage.setItem(PROFILE_STORE_KEY, JSON.stringify(p));
   } catch {
-    /* Storage unavailable — the in-memory profile still works. */
+    /* D-C2: storage unavailable — the in-memory profile still
+       works, and the save-failed note says so honestly. */
+    noteSaveFailed();
   }
 }
 
@@ -1249,6 +1350,28 @@ export type LiveCallInfo = {
   ticketId: string;
 };
 
+/* D-C2: honest in-product note when a browser-storage write has
+   failed (quota/denied). Renders nothing while saves succeed, so
+   the normal Command Center is unchanged; the demo keeps working
+   in memory either way. */
+function StorageSaveNote() {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const check = () => setFailed(storageSaveFailed());
+    queueMicrotask(check);
+    window.addEventListener(SAVE_FAILED_EVENT, check);
+    return () => window.removeEventListener(SAVE_FAILED_EVENT, check);
+  }, []);
+  if (!failed) return null;
+  return (
+    <p className="tickets-sub" role="status">
+      Saving to this browser failed (storage full or blocked) — this
+      simulated demo keeps working in memory, but changes may not
+      survive a reload.
+    </p>
+  );
+}
+
 export function Dashboard({
   tickets,
   profile,
@@ -1398,6 +1521,7 @@ export function Dashboard({
             {hoursPeriod} Every call that filed a ticket in this browser,
             newest first. Simulated demo data, no real calls.
           </p>
+          <StorageSaveNote />
         </div>
         <span
           className="ai-online-pill"

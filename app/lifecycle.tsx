@@ -22,6 +22,7 @@ import {
   type SavedTicket,
   type TicketEvent,
 } from "./business";
+import { noteSaveFailed, parseLifecycleStore } from "./store-guard";
 import { faqAnswer, safetyIntentForVoice } from "./safety";
 import { matchSpeechToChoice } from "./matcher";
 import {
@@ -141,13 +142,13 @@ export function seedLifecycle(): LifecycleStore {
   };
 }
 
+/* D-C1: validate every stored record on load (store-guard) —
+   incomplete appointments/waitlist/offers/reminders are dropped,
+   no booking state is fabricated, valid records untouched. */
 export function loadLifecycle(): LifecycleStore {
   try {
-    const raw = localStorage.getItem(LIFECYCLE_STORE_KEY);
-    if (!raw) return seedLifecycle();
-    const p = JSON.parse(raw) as LifecycleStore;
-    if (!Array.isArray(p.appointments) || !Array.isArray(p.waitlist)) return seedLifecycle();
-    return { ...seedLifecycle(), ...p };
+    return parseLifecycleStore(
+      localStorage.getItem(LIFECYCLE_STORE_KEY), seedLifecycle);
   } catch {
     return seedLifecycle();
   }
@@ -155,7 +156,7 @@ export function loadLifecycle(): LifecycleStore {
 export function saveLifecycle(store: LifecycleStore): void {
   try {
     localStorage.setItem(LIFECYCLE_STORE_KEY, JSON.stringify(store));
-  } catch { /* in-memory state still updates */ }
+  } catch { /* D-C2: in-memory state still updates */ noteSaveFailed(); }
 }
 export function clearLifecycleStore(): void {
   try { localStorage.removeItem(LIFECYCLE_STORE_KEY); } catch { /* nothing to clear */ }

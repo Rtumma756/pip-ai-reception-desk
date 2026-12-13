@@ -32,6 +32,9 @@ import {
   type SavedTicket,
   type TicketEvent,
 } from "./business";
+import {
+  cleanList, cleanRecord, isRecord, noteIgnored, noteSaveFailed, safeSeq,
+} from "./store-guard";
 import { matchSpeechToChoice } from "./matcher";
 import { safetyIntentForVoice, verifyIdentity } from "./safety";
 import type { Choice, Scenario } from "./scenarios";
@@ -247,13 +250,57 @@ export function seedOps(): OpsStore {
   };
 }
 
+/* D-C1: validate every stored record on load — incomplete
+   records/consents/preferences are dropped (consent is never
+   fabricated: an unknown consent status drops the record, and a
+   wrong-typed consent list falls back to the seed list so a
+   recorded revocation is never lost), wrong-typed optional
+   fields stripped, valid records untouched. An invalid batch
+   falls back to the unapproved seed batch — approval is never
+   fabricated. A store whose shape is wrong reseeds. */
 export function loadOps(): OpsStore {
   try {
     const raw = localStorage.getItem(OPS_STORE_KEY);
     if (!raw) return seedOps();
-    const p = JSON.parse(raw) as OpsStore;
-    if (!Array.isArray(p.records)) return seedOps();
-    const store = { ...seedOps(), ...p };
+    const p: unknown = JSON.parse(raw);
+    if (!isRecord(p) || !Array.isArray(p.records)) return seedOps();
+    const records = cleanList<OpsRecord>(p.records, (x) =>
+      cleanRecord<OpsRecord>(x,
+        ["id", "patient", "detail", "state", "queue", "turnaround", "source"],
+        { ticketId: "string", category: "string", tier: "string",
+          original: "string", offered: "string", age: "string",
+          position: "number", closed: "boolean",
+          safeToLeave: "boolean", redFlag: "boolean" },
+        { kind: ["hold", "voicemail", "mass-reschedule", "complaint",
+                 "non-patient", "proxy", "language", "accessibility"] }));
+    const seed = seedOps();
+    const consents = Array.isArray(p.consents)
+      ? cleanList<ConsentRecord>(p.consents, (x) =>
+          cleanRecord<ConsentRecord>(x,
+            ["id", "patient", "caregiver", "scope", "source"],
+            { caregiverCode: "string" },
+            { status: ["active", "pending", "revoked"] }))
+      : seed.consents;
+    const preferences = Array.isArray(p.preferences)
+      ? cleanList<PreferenceRecord>(p.preferences, (x) =>
+          cleanRecord<PreferenceRecord>(x, ["patient"],
+            { language: "string", interpreter: "string",
+              accessibility: "string", supportPerson: "string" }))
+      : seed.preferences;
+    const batch = isRecord(p.batch)
+      && typeof p.batch.approved === "boolean"
+      && typeof p.batch.provider === "string"
+      && typeof p.batch.day === "string"
+      ? { approved: p.batch.approved, provider: p.batch.provider,
+          day: p.batch.day }
+      : seed.batch;
+    noteIgnored("the operations store",
+      p.records.length - records.length
+      + (Array.isArray(p.consents) ? p.consents.length - consents.length : 0));
+    const store: OpsStore = {
+      records, consents, preferences, batch,
+      seq: safeSeq(p.seq, [...records, ...consents].map((r) => r.id)),
+    };
     /* Phase 14 D1 backfill: a stored seed consent from before the
        caregiver-code check gains its synthetic sample code. */
     for (const c of store.consents)
@@ -266,7 +313,7 @@ export function loadOps(): OpsStore {
 export function saveOps(store: OpsStore): void {
   try {
     localStorage.setItem(OPS_STORE_KEY, JSON.stringify(store));
-  } catch { /* in-memory state still updates */ }
+  } catch { /* D-C2: in-memory state still updates */ noteSaveFailed(); }
 }
 export function clearOpsStore(): void {
   try { localStorage.removeItem(OPS_STORE_KEY); } catch { /* nothing to clear */ }

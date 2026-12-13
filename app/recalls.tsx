@@ -33,6 +33,9 @@ import {
   type SavedTicket,
   type TicketEvent,
 } from "./business";
+import {
+  cleanList, cleanRecord, isRecord, noteIgnored, noteSaveFailed, safeSeq,
+} from "./store-guard";
 import { matchSpeechToChoice } from "./matcher";
 import { safetyIntentForVoice, verifyIdentity } from "./safety";
 import type { Choice, Scenario } from "./scenarios";
@@ -170,13 +173,31 @@ export function seedFront(): FrontStore {
   };
 }
 
+/* D-C1: validate every stored record on load — incomplete
+   records are dropped (no recall/check-in state is fabricated),
+   wrong-typed optional fields stripped (an unknown feeFlag never
+   becomes a fee), valid records untouched. The permanent opt-out
+   list keeps only real names; a wrong-typed opt-out list falls
+   back to the seed list so a recorded opt-out is never lost. */
 export function loadFront(): FrontStore {
   try {
     const raw = localStorage.getItem(FRONT_STORE_KEY);
     if (!raw) return seedFront();
-    const p = JSON.parse(raw) as FrontStore;
-    if (!Array.isArray(p.records)) return seedFront();
-    return { ...seedFront(), ...p };
+    const p: unknown = JSON.parse(raw);
+    if (!isRecord(p) || !Array.isArray(p.records)) return seedFront();
+    const records = cleanList<FrontRecord>(p.records, (x) =>
+      cleanRecord<FrontRecord>(x,
+        ["id", "patient", "detail", "state", "queue", "turnaround", "source"],
+        { ticketId: "string", category: "string", due: "string",
+          slot: "string", followUp: "string", closed: "boolean",
+          formsOutstanding: "boolean",
+          feeFlag: ["form", "uninsured", null] },
+        { kind: ["recall", "check-in", "check-out"] }));
+    const optOuts = Array.isArray(p.optOuts)
+      ? p.optOuts.filter((s): s is string => typeof s === "string" && !!s.trim())
+      : seedFront().optOuts;
+    noteIgnored("the front-desk store", p.records.length - records.length);
+    return { records, optOuts, seq: safeSeq(p.seq, records.map((r) => r.id)) };
   } catch {
     return seedFront();
   }
@@ -184,7 +205,7 @@ export function loadFront(): FrontStore {
 export function saveFront(store: FrontStore): void {
   try {
     localStorage.setItem(FRONT_STORE_KEY, JSON.stringify(store));
-  } catch { /* in-memory state still updates */ }
+  } catch { /* D-C2: in-memory state still updates */ noteSaveFailed(); }
 }
 export function clearFrontStore(): void {
   try { localStorage.removeItem(FRONT_STORE_KEY); } catch { /* nothing to clear */ }

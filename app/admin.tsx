@@ -28,6 +28,9 @@ import {
   type SavedTicket,
   type TicketEvent,
 } from "./business";
+import {
+  cleanList, cleanRecord, isRecord, noteIgnored, noteSaveFailed, safeSeq,
+} from "./store-guard";
 import { matchSpeechToChoice } from "./matcher";
 import { safetyIntentForVoice, verifyIdentity } from "./safety";
 import type { Choice, Scenario } from "./scenarios";
@@ -149,13 +152,24 @@ export function seedAdmin(): AdminStore {
   };
 }
 
+/* D-C1: validate every stored record on load — incomplete
+   records are dropped (no admin/fee/records state is ever
+   fabricated), wrong-typed optional fields stripped, valid
+   records untouched. A store whose shape is wrong reseeds. */
 export function loadAdmin(): AdminStore {
   try {
     const raw = localStorage.getItem(ADMIN_STORE_KEY);
     if (!raw) return seedAdmin();
-    const p = JSON.parse(raw) as AdminStore;
-    if (!Array.isArray(p.records)) return seedAdmin();
-    return { ...seedAdmin(), ...p };
+    const p: unknown = JSON.parse(raw);
+    if (!isRecord(p) || !Array.isArray(p.records)) return seedAdmin();
+    const records = cleanList<AdminRecord>(p.records, (x) =>
+      cleanRecord<AdminRecord>(x,
+        ["id", "patient", "detail", "state", "queue", "turnaround", "source"],
+        { fee: "string", ticketId: "string",
+          enquiry: "boolean", closed: "boolean" },
+        { kind: ["intake", "billing", "waiver", "records", "contact"] }));
+    noteIgnored("the admin queue store", p.records.length - records.length);
+    return { records, seq: safeSeq(p.seq, records.map((r) => r.id)) };
   } catch {
     return seedAdmin();
   }
@@ -163,7 +177,7 @@ export function loadAdmin(): AdminStore {
 export function saveAdmin(store: AdminStore): void {
   try {
     localStorage.setItem(ADMIN_STORE_KEY, JSON.stringify(store));
-  } catch { /* in-memory state still updates */ }
+  } catch { /* D-C2: in-memory state still updates */ noteSaveFailed(); }
 }
 export function clearAdminStore(): void {
   try { localStorage.removeItem(ADMIN_STORE_KEY); } catch { /* nothing to clear */ }

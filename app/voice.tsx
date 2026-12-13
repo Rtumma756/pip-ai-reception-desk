@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { Turn } from "./demo";
+import { cleanList, cleanRecord, noteIgnored } from "./store-guard";
 
 /* ---------- Phase 6: caller voice capture (split from app/demo.tsx) ----------
    Everything about the caller's voice input lives here — the recognition
@@ -83,7 +84,12 @@ export function loadDiag(): DiagEvent[] {
     const raw = localStorage.getItem(DIAG_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as DiagEvent[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    /* D-C1: drop incomplete diagnostic entries, keep valid ones. */
+    const list = cleanList<DiagEvent>(parsed, (x) =>
+      cleanRecord<DiagEvent>(x, ["t", "event", "detail"]));
+    noteIgnored("the voice diagnostics store", parsed.length - list.length);
+    return list;
   } catch {
     return [];
   }

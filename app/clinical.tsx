@@ -26,6 +26,9 @@ import {
   type SavedTicket,
   type TicketEvent,
 } from "./business";
+import {
+  cleanList, cleanRecord, isRecord, noteIgnored, noteSaveFailed, safeSeq,
+} from "./store-guard";
 import { matchSpeechToChoice } from "./matcher";
 import { safetyIntentForVoice, verifyIdentity } from "./safety";
 import type { Choice, Scenario } from "./scenarios";
@@ -154,13 +157,25 @@ export function seedClinical(): ClinicalStore {
   };
 }
 
+/* D-C1: validate every stored record on load — incomplete
+   records are dropped (no clinical state is ever fabricated),
+   wrong-typed optional fields stripped, valid records untouched.
+   A store whose overall shape is wrong reseeds, as before. */
 export function loadClinical(): ClinicalStore {
   try {
     const raw = localStorage.getItem(CLINICAL_STORE_KEY);
     if (!raw) return seedClinical();
-    const p = JSON.parse(raw) as ClinicalStore;
-    if (!Array.isArray(p.records)) return seedClinical();
-    return { ...seedClinical(), ...p };
+    const p: unknown = JSON.parse(raw);
+    if (!isRecord(p) || !Array.isArray(p.records)) return seedClinical();
+    const records = cleanList<ClinicalRecord>(p.records, (x) =>
+      cleanRecord<ClinicalRecord>(x,
+        ["id", "patient", "detail", "state", "queue", "turnaround", "source"],
+        { ticketId: "string", stage: "string", sender: "string",
+          missing: "strings", enquiry: "boolean", closed: "boolean" },
+        { kind: ["refill", "results", "referral-out", "referral-in",
+                 "message", "pharmacy"] }));
+    noteIgnored("the clinical queue store", p.records.length - records.length);
+    return { records, seq: safeSeq(p.seq, records.map((r) => r.id)) };
   } catch {
     return seedClinical();
   }
@@ -168,7 +183,7 @@ export function loadClinical(): ClinicalStore {
 export function saveClinical(store: ClinicalStore): void {
   try {
     localStorage.setItem(CLINICAL_STORE_KEY, JSON.stringify(store));
-  } catch { /* in-memory state still updates */ }
+  } catch { /* D-C2: in-memory state still updates */ noteSaveFailed(); }
 }
 export function clearClinicalStore(): void {
   try { localStorage.removeItem(CLINICAL_STORE_KEY); } catch { /* nothing to clear */ }
