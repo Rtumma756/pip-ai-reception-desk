@@ -253,7 +253,11 @@ phase9 **57/57**, merge **20/20**; build clean, lint 0 errors
 console errors (inside independent probe), files ≤ 92,160 B
 (demo 91,393; lifecycle 86,974), matcher diff empty.
 
-Preview: PENDING-DEPLOY
+Preview deployed (one attempt via `scripts/deploy-vercel.mjs`):
+https://pip-ai-reception-desk-o4u3em47j-rtumma756.vercel.app
+(deployment `dpl_2Caf8LJ9i19bu85NFneQg5hrFrMg`, target null,
+alias [] — Preview only). Verified HTTP 200, correct title and
+lifecycle section in served HTML after build completed.
 Production untouched: no production deploy, no alias move, never
 re-pinned to `dpl_Aou9dSGL3XwghmgRJmcLygbe4RTN`. Independent
 re-QA is the next step; no merge without parent sequencing.
