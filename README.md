@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PIP — AI Reception Desk (simulated demo)
 
-## Getting Started
+PIP is a simulated AI reception desk for a clinic, built as a free,
+in-browser demo. It answers simulated calls by voice or tap, files a
+ticket for every call, and routes work to staff queues — appointments
+and lifecycle (book / confirm / remind / reschedule / cancel / waitlist
+backfill / late / no-show), clinical-adjacent requests (refills,
+results enquiries, referrals, messages, pharmacy), admin and money
+(intake, coverage questions, fee quotes, waivers, records requests),
+operations (overflow hold, voicemail, mass reschedule, complaints,
+non-patient and caregiver/proxy consent gates, language and
+accessibility preferences), and front-desk recalls with permanent
+opt-outs plus check-in / check-out.
 
-First, run the development server:
+## Honest scope
+
+- **Simulated throughout.** Synthetic patients and sample values only;
+  data lives in the browser's localStorage. There is no real telephony,
+  SMS, email, payment, EMR, or clinical system behind it, and PIP never
+  triages, diagnoses, approves prescriptions, discloses results, or
+  takes card details — those route to humans, and the UI says so.
+- **Always free.** Free tiers only; no paid keys or spending.
+- Corrupt or tampered saved data is validated on load: incomplete
+  records are dropped, consent fails closed (message-taking only),
+  and an unverifiable opt-out list pauses recall outreach for staff
+  review rather than silently re-contacting anyone.
+
+## Run locally
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev     # http://localhost:3000
+npm run build   # production build
+npm run lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Where things live
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `app/` — the demo (call scenes, boards, Command Center, hero, tour).
+  The speech matcher (`app/matcher.tsx`) is frozen: voice commits only
+  on a tight whitelist of exact clear forms; everything else clarifies,
+  with tap chips primary.
+- `docs/` — phase specs, builder notes, QA reports, and
+  `docs/WHOLESOME-ROADMAP.md` (coverage map + done-checklist).
+- `scripts/verify-*.mjs` — headless-Chromium probe suites (stubbed
+  speech recognition; real voice/mic is verified on a real phone).
+  `scripts/deploy-vercel.mjs` deploys a Preview build.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Production serves the Phase 7 build until a later phase is promoted
+after QA and a real-phone test; Preview builds are where new work is
+verified first.

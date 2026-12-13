@@ -394,6 +394,9 @@ export function OperationsSection({
                         "proxy-message"))))}
               </ul>
             )}
+            {store.consents.length === 0 ? (
+              <p className="cc-empty">No consent records on file — message-taking only + staff review for every patient (simulated).</p>
+            ) : null}
             <ul className="live-conv-list" aria-label="Consent records (simulated)">
               {store.consents.map((c) => (
                 <li key={c.id} className="lifecycle-row">

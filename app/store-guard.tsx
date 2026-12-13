@@ -124,18 +124,33 @@ export function cleanList<T>(
   return out;
 }
 
+/* D-W4: duplicate ids in a stored list (tamper / partial write)
+   collapse to the last copy — the same winner the ticket store
+   and the two-tab merge pick — so board summaries never
+   double-count one record. */
+export function dedupeById<T extends { id: string }>(list: T[]): T[] {
+  const byId = new Map<string, T>();
+  for (const r of list) byId.set(r.id, r);
+  return [...byId.values()];
+}
+
 /* A store sequence counter that can never re-mint an existing id:
    the stored value when sane, at least the seed floor, and at
-   least the largest numeric id suffix already present. */
+   least the largest numeric id suffix already present. D-W1:
+   counters are capped to a sane range — a tampered huge value
+   (or huge id suffix) is ignored rather than minting a malformed
+   exponential-notation id like `adm-1e+21`. */
+const SEQ_MAX = 999_999_999;
 export function safeSeq(v: unknown, ids: Iterable<string>): number {
   let seq =
     typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : 100;
+  if (seq > SEQ_MAX) seq = 100;
   seq = Math.max(seq, 100);
   for (const id of ids) {
-    const m = /-(\d+)$/.exec(id);
+    const m = /-(\d{1,9})$/.exec(id);
     if (m) seq = Math.max(seq, Number(m[1]));
   }
-  return seq;
+  return Math.min(seq, SEQ_MAX);
 }
 
 /* Lifecycle store shape (structural — the record types live in
@@ -171,32 +186,32 @@ export function parseLifecycleStore<T extends LifecycleLike>(
       || !Array.isArray(p.waitlist)) return seed();
   const strOrNull = (x: unknown, f: string) =>
     isRecord(x) && (typeof x[f] === "string" || x[f] === null);
-  const appointments = cleanList(p.appointments, (x) =>
+  const appointments = dedupeById(cleanList(p.appointments, (x) =>
     strOrNull(x, "patient") ? cleanRecord<RawRecord & { id: string }>(x,
       ["id", "slotLabel", "day", "provider", "source"],
       { note: "string", barrier: "string", followUp: "string",
         ticketId: "string", ticketRefs: "number" },
       { part: ["morning", "afternoon"],
         status: ["open", "booked", "confirmed", "cancelled",
-                 "no-show", "checked-in-late"] }) : null);
-  const waitlist = cleanList(p.waitlist, (x) =>
+                 "no-show", "checked-in-late"] }) : null));
+  const waitlist = dedupeById(cleanList(p.waitlist, (x) =>
     strOrNull(x, "laterLabel") && strOrNull(x, "laterApptId")
       && isRecord(x) && typeof x.seq === "number"
       && Number.isFinite(x.seq)
       ? cleanRecord<RawRecord & { id: string }>(x, ["id", "patient", "preference"],
           { ticketId: "string" },
           { status: ["waiting", "accepted", "left", "closed"] })
-      : null);
-  const offers = cleanList(p.offers, (x) =>
+      : null));
+  const offers = dedupeById(cleanList(p.offers, (x) =>
     cleanRecord<RawRecord & { id: string }>(x, ["id", "apptId", "slotLabel", "waitId", "patient"],
       { ticketId: "string" },
-      { status: ["pending", "accepted", "declined", "expired", "closed"] }));
+      { status: ["pending", "accepted", "declined", "expired", "closed"] })));
   const reminders = "reminders" in p
-    ? cleanList(p.reminders, (x) =>
+    ? dedupeById(cleanList(p.reminders, (x) =>
         cleanRecord<RawRecord & { id: string }>(x, ["id", "apptId", "patient", "slotLabel"],
           { ticketId: "string" },
           { status: ["pending", "confirmed", "cancelled",
-                     "rescheduled", "closed"] }))
+                     "rescheduled", "closed"] })))
     : seed().reminders;
   const dropped = p.appointments.length - appointments.length
     + p.waitlist.length - waitlist.length

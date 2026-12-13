@@ -132,11 +132,15 @@ export function clearTicketStore() {
 export function peekTicketNumber(): number {
   try {
     const raw = localStorage.getItem(TICKET_COUNTER_KEY);
-    const n = raw ? parseInt(raw, 10) : NaN;
-    /* Counter values this app writes are always >= 1001; anything
-       else (tamper, partial write) restarts from 1001 and the
-       alloc guard below skips numbers already in the store. */
-    return Number.isFinite(n) && n >= 1001 ? n : 1001;
+    /* D-W1: only a plain integer in a sane range is trusted.
+       Counter values this app writes are always >= 1001 and far
+       below the cap; anything else (tamper — including a huge
+       value that would mint a malformed `PIP-1e+21` — partial
+       write, float, junk) restarts from 1001 and the alloc guard
+       below skips numbers already in the store. */
+    if (!raw || !/^\d{1,9}$/.test(raw.trim())) return 1001;
+    const n = Number(raw.trim());
+    return n >= 1001 && n <= 999_999_999 ? n : 1001;
   } catch {
     return 1001;
   }

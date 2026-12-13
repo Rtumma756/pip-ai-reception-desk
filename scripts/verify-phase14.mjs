@@ -61,7 +61,8 @@ await sleep(900);
 await click("Next"); await click("Next");
 let t = await text();
 check("tour updated to complete flow set",
-  /Tickets, callbacks, recalls, check-in\/out and outcomes/.test(t));
+  // D-W5: step 3 now also enumerates clinical/admin/operations queues.
+  /Tickets, callbacks, clinical, admin and operations queues, recalls and check-in\/out/.test(t));
 try { await click("Skip tour"); } catch { /* seen */ }
 t = await text();
 check("front-desk section + boundary copy", /recalls & check-in\/out/i.test(t)

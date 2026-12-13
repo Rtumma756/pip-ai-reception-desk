@@ -27,7 +27,8 @@ import {
   type TicketEvent,
 } from "./business";
 import {
-  cleanList, cleanRecord, isRecord, noteIgnored, noteSaveFailed, safeSeq,
+  cleanList, cleanRecord, dedupeById, isRecord, noteIgnored,
+  noteSaveFailed, safeSeq,
 } from "./store-guard";
 import { matchSpeechToChoice } from "./matcher";
 import { safetyIntentForVoice, verifyIdentity } from "./safety";
@@ -167,13 +168,13 @@ export function loadClinical(): ClinicalStore {
     if (!raw) return seedClinical();
     const p: unknown = JSON.parse(raw);
     if (!isRecord(p) || !Array.isArray(p.records)) return seedClinical();
-    const records = cleanList<ClinicalRecord>(p.records, (x) =>
+    const records = dedupeById(cleanList<ClinicalRecord>(p.records, (x) =>
       cleanRecord<ClinicalRecord>(x,
         ["id", "patient", "detail", "state", "queue", "turnaround", "source"],
         { ticketId: "string", stage: "string", sender: "string",
           missing: "strings", enquiry: "boolean", closed: "boolean" },
         { kind: ["refill", "results", "referral-out", "referral-in",
-                 "message", "pharmacy"] }));
+                 "message", "pharmacy"] })));
     noteIgnored("the clinical queue store", p.records.length - records.length);
     return { records, seq: safeSeq(p.seq, records.map((r) => r.id)) };
   } catch {

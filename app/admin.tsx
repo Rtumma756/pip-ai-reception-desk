@@ -29,7 +29,8 @@ import {
   type TicketEvent,
 } from "./business";
 import {
-  cleanList, cleanRecord, isRecord, noteIgnored, noteSaveFailed, safeSeq,
+  cleanList, cleanRecord, dedupeById, isRecord, noteIgnored,
+  noteSaveFailed, safeSeq,
 } from "./store-guard";
 import { matchSpeechToChoice } from "./matcher";
 import { safetyIntentForVoice, verifyIdentity } from "./safety";
@@ -162,12 +163,12 @@ export function loadAdmin(): AdminStore {
     if (!raw) return seedAdmin();
     const p: unknown = JSON.parse(raw);
     if (!isRecord(p) || !Array.isArray(p.records)) return seedAdmin();
-    const records = cleanList<AdminRecord>(p.records, (x) =>
+    const records = dedupeById(cleanList<AdminRecord>(p.records, (x) =>
       cleanRecord<AdminRecord>(x,
         ["id", "patient", "detail", "state", "queue", "turnaround", "source"],
         { fee: "string", ticketId: "string",
           enquiry: "boolean", closed: "boolean" },
-        { kind: ["intake", "billing", "waiver", "records", "contact"] }));
+        { kind: ["intake", "billing", "waiver", "records", "contact"] })));
     noteIgnored("the admin queue store", p.records.length - records.length);
     return { records, seq: safeSeq(p.seq, records.map((r) => r.id)) };
   } catch {

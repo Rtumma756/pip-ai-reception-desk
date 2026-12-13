@@ -678,7 +678,7 @@ const FEATURES = [
   },
   {
     title: "Built for Your Industry",
-    body: "Templates and best practices for clinics, law firms, hotels and more.",
+    body: "Example businesses below — clinic-first, with settings that adapt PIP to your practice.",
     href: "#industries",
     go: "See examples",
     icon: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5",

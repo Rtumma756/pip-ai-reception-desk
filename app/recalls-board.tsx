@@ -208,6 +208,20 @@ export function FrontDeskSection({
             the waiting room) · {summary.checkOuts} check-out
             {summary.checkOuts === 1 ? "" : "s"} ready/open (simulated).
           </p>
+          {store.outreachPaused ? (
+            <p className="ticket-hint" role="alert">
+              Recall outreach is paused for staff review — the stored
+              opt-out list could not be verified, so nobody is
+              contacted until staff review the opt-out list below
+              (simulated).{" "}
+              {btn("Staff reviewed opt-out list — resume simulated outreach",
+                "Staff reviewed opt-out list resume simulated outreach",
+                () => commit((s) => {
+                  s.outreachPaused = false;
+                  return "Staff reviewed the opt-out list — simulated recall outreach resumed. Opted-out patients remain permanently excluded (simulated).";
+                }))}
+            </p>
+          ) : null}
           {notice ? <p className="ticket-hint" role="status">{notice}</p> : null}
         </div>
       </div>

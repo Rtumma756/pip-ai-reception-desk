@@ -33,7 +33,8 @@ import {
   type TicketEvent,
 } from "./business";
 import {
-  cleanList, cleanRecord, isRecord, noteIgnored, noteSaveFailed, safeSeq,
+  cleanList, cleanRecord, dedupeById, isRecord, noteIgnored,
+  noteSaveFailed, safeSeq,
 } from "./store-guard";
 import { matchSpeechToChoice } from "./matcher";
 import { safetyIntentForVoice, verifyIdentity } from "./safety";
@@ -252,40 +253,53 @@ export function seedOps(): OpsStore {
 
 /* D-C1: validate every stored record on load — incomplete
    records/consents/preferences are dropped (consent is never
-   fabricated: an unknown consent status drops the record, and a
-   wrong-typed consent list falls back to the seed list so a
-   recorded revocation is never lost), wrong-typed optional
-   fields stripped, valid records untouched. An invalid batch
-   falls back to the unapproved seed batch — approval is never
-   fabricated. A store whose shape is wrong reseeds. */
+   fabricated: an unknown consent status drops the record),
+   wrong-typed optional fields stripped, valid records untouched.
+   An invalid batch falls back to the unapproved seed batch —
+   approval is never fabricated. D-W2 fail-closed: the seed
+   consents (incl. Maya's active sample) load ONLY on a genuine
+   first visit (store absent). A present-but-corrupt store or a
+   wrong-typed/missing consent list yields NO consents —
+   message-taking only + staff review for everyone — so a prior
+   revocation can never be resurrected as active by corruption.
+   D-W4: duplicate record/consent ids collapse to the last copy;
+   duplicate preferences collapse by patient. */
 export function loadOps(): OpsStore {
   try {
     const raw = localStorage.getItem(OPS_STORE_KEY);
     if (!raw) return seedOps();
-    const p: unknown = JSON.parse(raw);
-    if (!isRecord(p) || !Array.isArray(p.records)) return seedOps();
-    const records = cleanList<OpsRecord>(p.records, (x) =>
-      cleanRecord<OpsRecord>(x,
-        ["id", "patient", "detail", "state", "queue", "turnaround", "source"],
-        { ticketId: "string", category: "string", tier: "string",
-          original: "string", offered: "string", age: "string",
-          position: "number", closed: "boolean",
-          safeToLeave: "boolean", redFlag: "boolean" },
-        { kind: ["hold", "voicemail", "mass-reschedule", "complaint",
-                 "non-patient", "proxy", "language", "accessibility"] }));
     const seed = seedOps();
+    let p: unknown;
+    try {
+      p = JSON.parse(raw);
+    } catch {
+      return { ...seed, consents: [] };
+    }
+    if (!isRecord(p)) return { ...seed, consents: [] };
+    const records = Array.isArray(p.records)
+      ? dedupeById(cleanList<OpsRecord>(p.records, (x) =>
+          cleanRecord<OpsRecord>(x,
+            ["id", "patient", "detail", "state", "queue", "turnaround", "source"],
+            { ticketId: "string", category: "string", tier: "string",
+              original: "string", offered: "string", age: "string",
+              position: "number", closed: "boolean",
+              safeToLeave: "boolean", redFlag: "boolean" },
+            { kind: ["hold", "voicemail", "mass-reschedule", "complaint",
+                     "non-patient", "proxy", "language", "accessibility"] })))
+      : seed.records;
     const consents = Array.isArray(p.consents)
-      ? cleanList<ConsentRecord>(p.consents, (x) =>
+      ? dedupeById(cleanList<ConsentRecord>(p.consents, (x) =>
           cleanRecord<ConsentRecord>(x,
             ["id", "patient", "caregiver", "scope", "source"],
             { caregiverCode: "string" },
-            { status: ["active", "pending", "revoked"] }))
-      : seed.consents;
+            { status: ["active", "pending", "revoked"] })))
+      : [];
     const preferences = Array.isArray(p.preferences)
-      ? cleanList<PreferenceRecord>(p.preferences, (x) =>
+      ? [...new Map(cleanList<PreferenceRecord>(p.preferences, (x) =>
           cleanRecord<PreferenceRecord>(x, ["patient"],
             { language: "string", interpreter: "string",
               accessibility: "string", supportPerson: "string" }))
+          .map((x) => [x.patient, x] as const)).values()]
       : seed.preferences;
     const batch = isRecord(p.batch)
       && typeof p.batch.approved === "boolean"
@@ -295,7 +309,7 @@ export function loadOps(): OpsStore {
           day: p.batch.day }
       : seed.batch;
     noteIgnored("the operations store",
-      p.records.length - records.length
+      (Array.isArray(p.records) ? p.records.length - records.length : 0)
       + (Array.isArray(p.consents) ? p.consents.length - consents.length : 0));
     const store: OpsStore = {
       records, consents, preferences, batch,
@@ -307,7 +321,8 @@ export function loadOps(): OpsStore {
       if (c.id === "consent-maya" && !c.caregiverCode) c.caregiverCode = "4417";
     return store;
   } catch {
-    return seedOps();
+    /* Storage itself unavailable: fail closed on consent too. */
+    return { ...seedOps(), consents: [] };
   }
 }
 export function saveOps(store: OpsStore): void {

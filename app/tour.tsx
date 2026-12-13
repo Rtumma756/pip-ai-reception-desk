@@ -77,7 +77,7 @@ const STEPS: TourStep[] = [
   },
   {
     title: "Find it in the inbox",
-    line: "Tickets, callbacks, recalls, check-in/out and outcomes — all in one place below.",
+    line: "Tickets, callbacks, clinical, admin and operations queues, recalls and check-in/out — all in one place below.",
     tint: "tour-tint-3",
     art: <ArtInbox />,
   },

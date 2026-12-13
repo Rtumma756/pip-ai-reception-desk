@@ -34,7 +34,8 @@ import {
   type TicketEvent,
 } from "./business";
 import {
-  cleanList, cleanRecord, isRecord, noteIgnored, noteSaveFailed, safeSeq,
+  cleanList, cleanRecord, dedupeById, isRecord, noteIgnored,
+  noteSaveFailed, safeSeq,
 } from "./store-guard";
 import { matchSpeechToChoice } from "./matcher";
 import { safetyIntentForVoice, verifyIdentity } from "./safety";
@@ -85,6 +86,14 @@ export type FrontStore = {
      here, no recall outreach can ever be sent to them. */
   optOuts: string[];
   seq: number;
+  /* D-W3 fail-safe: set when the stored opt-out list was corrupt
+     (wrong-typed / missing / entries lost), so its completeness
+     cannot be trusted. While set, ALL simulated recall outreach
+     is paused pending staff review of the opt-out list — nobody
+     is silently re-contacted. Staff clear it from the board
+     after review; patient-initiated responses/opt-outs still
+     work. Absent on a healthy store. */
+  outreachPaused?: boolean;
 };
 
 const seed = (
@@ -176,30 +185,69 @@ export function seedFront(): FrontStore {
 /* D-C1: validate every stored record on load — incomplete
    records are dropped (no recall/check-in state is fabricated),
    wrong-typed optional fields stripped (an unknown feeFlag never
-   becomes a fee), valid records untouched. The permanent opt-out
-   list keeps only real names; a wrong-typed opt-out list falls
-   back to the seed list so a recorded opt-out is never lost. */
+   becomes a fee), valid records untouched. D-W4: duplicate
+   record ids collapse to the last copy.
+   D-W3 fail-safe opt-outs: seed opt-outs load only on a genuine
+   first visit (store absent). In a present store, recoverable
+   names are always preserved (array entries; a bare string or
+   object values when wrong-typed; the seed name; anyone whose
+   record already says opted out). If the list was wrong-typed,
+   missing, or entries were lost, completeness cannot be proven,
+   so outreachPaused is set: all simulated outreach is refused
+   with a staff-review note until staff review and resume it
+   from the board — a permanent opt-out is never silently
+   re-contacted. A previously saved pause survives reloads. */
 export function loadFront(): FrontStore {
   try {
     const raw = localStorage.getItem(FRONT_STORE_KEY);
     if (!raw) return seedFront();
-    const p: unknown = JSON.parse(raw);
-    if (!isRecord(p) || !Array.isArray(p.records)) return seedFront();
-    const records = cleanList<FrontRecord>(p.records, (x) =>
-      cleanRecord<FrontRecord>(x,
-        ["id", "patient", "detail", "state", "queue", "turnaround", "source"],
-        { ticketId: "string", category: "string", due: "string",
-          slot: "string", followUp: "string", closed: "boolean",
-          formsOutstanding: "boolean",
-          feeFlag: ["form", "uninsured", null] },
-        { kind: ["recall", "check-in", "check-out"] }));
-    const optOuts = Array.isArray(p.optOuts)
-      ? p.optOuts.filter((s): s is string => typeof s === "string" && !!s.trim())
-      : seedFront().optOuts;
-    noteIgnored("the front-desk store", p.records.length - records.length);
-    return { records, optOuts, seq: safeSeq(p.seq, records.map((r) => r.id)) };
+    const seed = seedFront();
+    let p: unknown;
+    try {
+      p = JSON.parse(raw);
+    } catch {
+      return { ...seed, outreachPaused: true };
+    }
+    if (!isRecord(p)) return { ...seed, outreachPaused: true };
+    const records = Array.isArray(p.records)
+      ? dedupeById(cleanList<FrontRecord>(p.records, (x) =>
+          cleanRecord<FrontRecord>(x,
+            ["id", "patient", "detail", "state", "queue", "turnaround", "source"],
+            { ticketId: "string", category: "string", due: "string",
+              slot: "string", followUp: "string", closed: "boolean",
+              formsOutstanding: "boolean",
+              feeFlag: ["form", "uninsured", null] },
+            { kind: ["recall", "check-in", "check-out"] })))
+      : seed.records;
+    const names = new Set<string>();
+    let corrupt = p.outreachPaused === true;
+    if (Array.isArray(p.optOuts)) {
+      for (const v of p.optOuts) {
+        if (typeof v === "string") { if (v.trim()) names.add(v); }
+        else if (v !== null) corrupt = true; /* a lost entry */
+      }
+    } else {
+      corrupt = true;
+      if (typeof p.optOuts === "string" && p.optOuts.trim())
+        names.add(p.optOuts.trim());
+      else if (isRecord(p.optOuts))
+        for (const v of Object.values(p.optOuts))
+          if (typeof v === "string" && v.trim()) names.add(v);
+      for (const n of seed.optOuts) names.add(n);
+      for (const r of records)
+        if (r.state.startsWith("Opted out")
+            || r.detail.includes("Opted out of recall contact — permanent"))
+          names.add(r.patient);
+    }
+    noteIgnored("the front-desk store",
+      (Array.isArray(p.records) ? p.records.length - records.length : 0));
+    return {
+      records, optOuts: [...names],
+      seq: safeSeq(p.seq, records.map((r) => r.id)),
+      ...(corrupt ? { outreachPaused: true } : {}),
+    };
   } catch {
-    return seedFront();
+    return { ...seedFront(), outreachPaused: true };
   }
 }
 export function saveFront(store: FrontStore): void {
@@ -337,6 +385,8 @@ export function sendRecallOutreach(
 ): string {
   const r = s.records.find((x) => x.id === recordId);
   if (!r || r.kind !== "recall") return "That recall record was not found (simulated).";
+  if (s.outreachPaused)
+    return "Recall outreach is paused — the stored opt-out list could not be verified, so nobody is contacted until staff review the opt-out list and resume outreach (simulated). No outreach was sent.";
   if (s.optOuts.includes(r.patient) || r.state.startsWith("Opted out"))
     return `${r.patient} has opted out of recall contact — no repeat contact. Outreach refused; the opt-out is permanent in this demo store (simulated).`;
   if (r.state.startsWith("Simulated outreach sent"))
@@ -357,6 +407,8 @@ export function sendRecallOutreach(
 export function sendAllRecallOutreach(
   s: FrontStore, t: SavedTicket[],
 ): string {
+  if (s.outreachPaused)
+    return "Recall outreach is paused — the stored opt-out list could not be verified, so nobody is contacted until staff review the opt-out list and resume outreach (simulated). No outreach was sent to anyone.";
   let sent = 0; let skippedOptOut = 0; let skippedOther = 0;
   for (const r of s.records.filter((x) => x.kind === "recall" && x.category !== "identity-failed")) {
     if (s.optOuts.includes(r.patient)) { skippedOptOut += 1; continue; }
