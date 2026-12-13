@@ -130,11 +130,22 @@ Build clean; lint 0 errors (7 pre-existing warnings).
   **26/26**; verify-merge **20/20**; verify-phase10 **70/70**
   (G1-updated check); verify-phase10-fixround **12/12**;
   verify-phase10-fixround2 **26/26**; Phase 10 independent probe
-  **91/91**.
+  **91/91**. The Phase 10 fixround2 adversarial probe stops at its
+  T12 case, which clicks the staff-override button after a
+  main-flow cancel — that button no longer exists because G1
+  withdraws the decision (the intended Phase 11 behaviour); QA
+  should update T12 to assert withdrawal instead.
 
 ## Preview
 
-PREVIEW_PLACEHOLDER
+Preview deployed (one attempt via `scripts/deploy-vercel.mjs`):
+https://pip-ai-reception-desk-mfuim20d1-rtumma756.vercel.app
+(deployment `dpl_AJk9AzGSH2nYUNbxHkYo2TTGEiPm`, target null,
+alias [] — Preview only). Verified HTTP 200 with the clinical
+queues section ("Refills, results, referrals — routed, never
+decided") in served HTML after build completed. Headless probe
+evidence above is the local production build; independent QA
+should probe the Preview.
 
 Production untouched confirmation: only the Preview deployment
 above was created; production alias and
