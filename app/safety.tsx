@@ -291,6 +291,18 @@ export function safetyIntentForVoice(spoken: string): SafetyIntent | null {
   if (/\b(poison\w*|overdose|swallowed)\b/.test(n)) return { kind: "urgent", branch: "poison" };
   if (/\b(chest pain|trouble breathing|cant breathe|cannot breathe|stroke|severe bleeding|bleeding badly|fainted|unresponsive|allergic reaction|call 911|emergency)\b/.test(n))
     return { kind: "urgent", branch: "emergency-911" };
+  /* D5 (Phase 11 fix round): worsening-symptoms voice interrupts
+     like the "New or worsening symptoms" chip. Explicit list only:
+     "worsening badly/quickly/fast/rapidly", "symptoms (are)
+     worsening", "worsening symptoms", "new or worsening",
+     "symptoms (are) getting worse", "getting worse
+     quickly/fast/rapidly", "getting much worse", "much worse
+     now/today", "deteriorating badly/quickly/fast/rapidly".
+     Judged NOT urgent (clarify; chip stays primary): ordinary
+     "worse" alone, "a bit worse", "worse than yesterday",
+     "worsening" with no symptom/intensifier (e.g. traffic). */
+  if (/\b(worsening (badly|quickly|fast|rapidly)|symptoms (are )?worsening|worsening symptoms|new or worsening|symptoms (are )?getting worse|getting worse (quickly|fast|rapidly)|getting much worse|much worse (now|today)|deteriorating (badly|quickly|fast|rapidly))\b/.test(n))
+    return { kind: "urgent" };
   if (/\b(urgent|health811|nurse advice)\b/.test(n))
     return /\b(health811|nurse advice)\b/.test(n)
       ? { kind: "urgent", branch: "nurse-811" }

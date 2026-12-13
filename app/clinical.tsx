@@ -73,6 +73,9 @@ export type ClinicalRecord = {
   stage?: string;
   sender?: string;
   missing?: string[];
+  /* D4: identity-failed / referral-status enquiry queue record —
+     counted and closed separately, never a lifecycle stage. */
+  enquiry?: boolean;
 };
 
 export type ClinicalStore = { records: ClinicalRecord[]; seq: number };
@@ -169,6 +172,7 @@ export function clearClinicalStore(): void {
 }
 
 const isOpen = (r: ClinicalRecord): boolean => {
+  if (r.enquiry) return !r.state.startsWith("Enquiry closed");
   switch (r.kind) {
     case "refill": return /^(Awaiting|Incomplete)/.test(r.state);
     case "results": return /^(Awaiting|Missing)/.test(r.state);
@@ -181,11 +185,12 @@ const isOpen = (r: ClinicalRecord): boolean => {
 
 export function clinicalSummary(store: ClinicalStore): ClinicalSummary {
   const open = (k: ClinicalKind) =>
-    store.records.filter((r) => r.kind === k && isOpen(r)).length;
+    store.records.filter((r) => r.kind === k && !r.enquiry && isOpen(r)).length;
   return {
     refills: open("refill"), results: open("results"),
     referralsOut: open("referral-out"), referralsIn: open("referral-in"),
     messages: open("message"), pharmacy: open("pharmacy"),
+    enquiries: store.records.filter((r) => r.enquiry && isOpen(r)).length,
   };
 }
 
@@ -441,17 +446,25 @@ export function useClinicalOverlay() {
   };
 
   /* File an intake record + its own ticket (never the call ticket).
-     Returns "duplicate" when an identical open request is queued. */
+     Returns "duplicate:<ticketId>" when an open request is already
+     queued. D3: a complete refill dedupes on patient + medication +
+     pharmacy (spec §2) — a different run-out date is still the same
+     request; other kinds dedupe on the full detail. */
   const fileIntake = (
     record: Omit<ClinicalRecord, "id" | "source">,
     ticket: Omit<Parameters<typeof newClinicalTicket>[0],
       "kind" | "state" | "queue" | "detail" | "turnaround">,
-  ): "filed" | "duplicate" => {
+    opts: { allowDuplicate?: boolean } = {},
+  ): string => {
     const store = loadClinical();
-    const dup = store.records.some((r) =>
+    const dupKey = (kind: ClinicalKind, detail: string) =>
+      kind === "refill" && detail.includes(" · ")
+        ? detail.split(" · ").slice(0, 2).join(" · ") : detail;
+    const dup = opts.allowDuplicate ? undefined : store.records.find((r) =>
       r.kind === record.kind && r.patient === record.patient &&
-      r.detail === record.detail && isOpen(r));
-    if (dup) return "duplicate";
+      dupKey(r.kind, r.detail) === dupKey(record.kind, record.detail) &&
+      !!r.enquiry === !!record.enquiry && isOpen(r));
+    if (dup) return `duplicate:${dup.ticketId ?? ""}`;
     const rec: ClinicalRecord = {
       ...record, id: `clin-${++store.seq}`, source: "Filed on this call (simulated)",
     };
@@ -500,15 +513,15 @@ export function useClinicalOverlay() {
           { caller: me, need: "Prescription refill request — incomplete",
             status: "Open — refill incomplete, staff to confirm",
             callback: "Staff callback to confirm bottle details (simulated)",
-            outcome: "Refill intake incomplete — medication not guessed; staff to confirm (simulated)",
+            outcome: "Refill intake incomplete — medication not guessed; staff verifies identity and confirms bottle details before acting (simulated)",
             assignee: "Priya — Reception",
             event: ev("refill-incomplete", "Refill request incomplete (simulated)",
               "Bottle not available — staff to confirm; PIP did not guess"),
             transcript: [...withCaller, { who: "PIP", text: REFILL_INCOMPLETE_LINE }] },
         );
-        done(r === "duplicate"
-          ? "That incomplete refill request is already queued for staff — no duplicate filed. This is simulated."
-          : REFILL_INCOMPLETE_LINE, r === "duplicate" ? "tts:clinical-duplicate" : "refill-incomplete");
+        done(r.startsWith("duplicate")
+          ? `That incomplete refill request is already queued for staff${r.split(":")[1] ? ` as ticket ${r.split(":")[1]}` : ""} — no duplicate filed. This is simulated.`
+          : REFILL_INCOMPLETE_LINE, r.startsWith("duplicate") ? "tts:clinical-duplicate" : "refill-incomplete");
         return;
       }
       const med = tag === "cl-med-a"
@@ -542,14 +555,14 @@ export function useClinicalOverlay() {
         { caller: me, need: "Prescription refill request",
           status: "Open — refill awaiting clinician review",
           callback: `Clinician review (simulated) — ${turnaround}`,
-          outcome: "Refill request routed to clinician — PIP cannot approve medication (simulated)",
+          outcome: "Refill request routed to clinician — PIP cannot approve medication; clinician verifies identity before acting (simulated)",
           assignee: "Dr. Lee",
           event: ev("refill-requested", "Refill requested (simulated)", detail),
           transcript: [...withCaller, { who: "PIP", text: REFILL_DONE_LINE }] },
       );
-      done(r === "duplicate"
-        ? "That refill request is already in the clinician queue — no duplicate filed, and approval is never promised. This is simulated."
-        : REFILL_DONE_LINE, r === "duplicate" ? "tts:clinical-duplicate" : "refill-done");
+      done(r.startsWith("duplicate")
+        ? `That refill request is already in the clinician queue${r.split(":")[1] ? ` as ticket ${r.split(":")[1]}` : ""} — no duplicate filed, and approval is never promised. This is simulated.`
+        : REFILL_DONE_LINE, r.startsWith("duplicate") ? "tts:clinical-duplicate" : "refill-done");
       return;
     }
 
@@ -565,22 +578,24 @@ export function useClinicalOverlay() {
         const detail = kind === "results"
           ? "Results enquiry — identity not verified; nothing disclosed (simulated)"
           : "Referral status enquiry — identity not verified; nothing disclosed (simulated)";
-        const t = newClinicalTicket({
-          caller: me,
-          need: kind === "results" ? "Test results enquiry" : "Referral status enquiry",
-          status: "Open — identity not verified, callback to number on file",
-          callback: "Callback to the number on file (simulated)",
-          outcome: "No status or results information shared — identity not verified (simulated)",
-          kind, state: "Identity not verified — callback to number on file (simulated)",
-          queue: kind === "results" ? "Nurse callback" : "Referrals",
-          detail, turnaround: "Callback within 1 business day (simulated)",
-          assignee: "Priya — Reception", identityState: "failed",
-          event: ev(kind === "results" ? "results-enquiry" : "referral-enquiry",
-            "Identity not verified (simulated)", "Nothing disclosed — callback to number on file"),
-          transcript: [...withCaller, { who: "PIP", text: CLINICAL_IDENTITY_FAILED_LINE }],
-        });
-        mergeWriteTickets([...loadTickets(), t]);
-        d.bumpTick();
+        /* D4: file a queue record too — no invisible needs-human
+           work; the callback is counted, rowed and closable. A
+           repeat failure while one is open files no second ticket. */
+        fileIntake(
+          { kind, patient: me, detail, enquiry: true,
+            state: "Identity not verified — callback to number on file (simulated)",
+            queue: "Callback queue — identity not verified",
+            turnaround: "Callback within 1 business day (simulated)" },
+          { caller: me,
+            need: kind === "results" ? "Test results enquiry" : "Referral status enquiry",
+            status: "Open — identity not verified, callback to number on file",
+            callback: "Callback to the number on file (simulated)",
+            outcome: "No status or results information shared — identity not verified (simulated)",
+            assignee: "Priya — Reception", identityState: "failed",
+            event: ev(kind === "results" ? "results-enquiry" : "referral-enquiry",
+              "Identity not verified (simulated)", "Nothing disclosed — callback to number on file"),
+            transcript: [...withCaller, { who: "PIP", text: CLINICAL_IDENTITY_FAILED_LINE }] },
+        );
         done(CLINICAL_IDENTITY_FAILED_LINE, "clinical-identity-failed");
         return;
       }
@@ -591,25 +606,26 @@ export function useClinicalOverlay() {
       const text = ref
         ? `Your ${ref.detail.replace(" (simulated specialist)", "")} is at stage: ${ref.stage}. ${ref.state} PIP can't speed a referral up or promise an appointment — staff update you when the stage changes. This is simulated.`
         : "I don't see a referral on file for you in this simulated demo. I've ticketed it for staff to check — PIP won't guess a status.";
-      const t = newClinicalTicket({
-        caller: me, need: "Referral status enquiry",
-        status: "Open — referral status shared, staff to update",
-        callback: "Staff update when the stage changes (simulated)",
-        outcome: ref
-          ? `Referral status shared after identity check: ${ref.stage} (simulated)`
-          : "No referral on file in this demo — staff to check (simulated)",
-        kind: "referral-out",
-        state: ref ? `Status shared — ${ref.stage} (simulated)` : "No referral on file — staff to check (simulated)",
-        queue: "Referrals",
-        detail: ref ? ref.detail : "Referral status enquiry — none on file (simulated)",
-        turnaround: "Staff update when the stage changes (simulated)",
-        assignee: "Priya — Reception", identityState: "verified",
-        event: ev("referral-enquiry", "Referral status enquiry (simulated)",
-          ref ? `${ref.detail} — stage ${ref.stage}` : "No referral on file — staff to check"),
-        transcript: [...withCaller, { who: "PIP", text }],
-      });
-      mergeWriteTickets([...loadTickets(), t]);
-      d.bumpTick();
+      /* D4: enquiry queue record (not a lifecycle stage) so the
+         staff update is counted, rowed and closable. */
+      fileIntake(
+        { kind: "referral-out", patient: me, enquiry: true,
+          detail: ref ? ref.detail : "Referral status enquiry — none on file (simulated)",
+          state: ref ? `Status shared — ${ref.stage} (simulated)` : "No referral on file — staff to check (simulated)",
+          queue: "Referrals",
+          turnaround: "Staff update when the stage changes (simulated)" },
+        { caller: me, need: "Referral status enquiry",
+          status: "Open — referral status shared, staff to update",
+          callback: "Staff update when the stage changes (simulated)",
+          outcome: ref
+            ? `Referral status shared after identity check: ${ref.stage} (simulated)`
+            : "No referral on file in this demo — staff to check (simulated)",
+          assignee: "Priya — Reception", identityState: "verified",
+          event: ev("referral-enquiry", "Referral status enquiry (simulated)",
+            ref ? `${ref.detail} — stage ${ref.stage}` : "No referral on file — staff to check"),
+          transcript: [...withCaller, { who: "PIP", text }] },
+        { allowDuplicate: true },
+      );
       done(text, "tts:referral-status");
       return;
     }
@@ -646,9 +662,9 @@ export function useClinicalOverlay() {
             missingReq ? "Missing requisition (simulated)" : "Results enquiry (simulated)", detail),
           transcript: [...withCaller, { who: "PIP", text: line }] },
       );
-      done(r === "duplicate"
+      done(r.startsWith("duplicate")
         ? "That enquiry is already queued — no duplicate filed, and nothing has been disclosed. This is simulated."
-        : line, r === "duplicate" ? "tts:clinical-duplicate"
+        : line, r.startsWith("duplicate") ? "tts:clinical-duplicate"
           : missingReq ? "results-no-requisition" : "results-done");
       return;
     }
@@ -678,9 +694,9 @@ export function useClinicalOverlay() {
           event: ev("clinician-message", "Clinician message queued (simulated)", detail),
           transcript: [...withCaller, { who: "PIP", text: MESSAGE_DONE_LINE }] },
       );
-      done(r === "duplicate"
+      done(r.startsWith("duplicate")
         ? "That message is already queued for the team — no duplicate filed. This is simulated."
-        : MESSAGE_DONE_LINE, r === "duplicate" ? "tts:clinical-duplicate" : "message-done");
+        : MESSAGE_DONE_LINE, r.startsWith("duplicate") ? "tts:clinical-duplicate" : "message-done");
       return;
     }
 
@@ -710,15 +726,15 @@ export function useClinicalOverlay() {
           need: "Pharmacy clarification",
           status: "Open — pharmacy clarification, prescriber to answer",
           callback: "Prescriber/nurse answers the pharmacy (simulated)",
-          outcome: "Clarification routed to prescriber — front desk never authorizes medication (simulated)",
+          outcome: "Clarification routed to prescriber — front desk never authorizes medication; prescriber/nurse verifies identity before acting (simulated)",
           assignee: "Dr. Lee",
           event: ev("pharmacy-clarification", "Pharmacy clarification (simulated)",
             `${detail} · patient ${overlay.patient}`),
           transcript: [...withCaller, { who: "PIP", text: PHARMACY_DONE_LINE }] },
       );
-      done(r === "duplicate"
+      done(r.startsWith("duplicate")
         ? "That clarification is already in the prescriber queue — no duplicate filed. This is simulated."
-        : PHARMACY_DONE_LINE, r === "duplicate" ? "tts:clinical-duplicate" : "pharmacy-done");
+        : PHARMACY_DONE_LINE, r.startsWith("duplicate") ? "tts:clinical-duplicate" : "pharmacy-done");
       return;
     }
   };
@@ -789,31 +805,76 @@ export function ClinicalSection({
   };
 
   const summary = clinicalSummary(store);
-  const byKind = (k: ClinicalKind) => store.records.filter((r) => r.kind === k);
+  const byKind = (k: ClinicalKind) => store.records.filter((r) => r.kind === k && !r.enquiry);
 
   /* Staff actions — simulated human decisions, labelled as such.
      Guards make double-taps and stale clicks no-ops in words. */
-  const refillDecision = (id: string, kind: "approved" | "appointment" | "declined") =>
+  /* D1: an incomplete (no-bottle) refill can never be clinician-
+     approved/declined or pharmacy-notified — the medication is
+     unconfirmed. Staff may request bottle details, complete the
+     confirming callback (which unlocks clinician review), or route
+     to needs-appointment. Guarded here as well as in the buttons. */
+  const refillDecision = (id: string,
+    kind: "approved" | "appointment" | "declined" | "request-details" | "confirm-details") =>
     commit((s, t) => {
       const r = s.records.find((x) => x.id === id);
       if (!r || !isOpen(r)) return "That refill request was already decided — no change made.";
-      const label = kind === "approved" ? "Clinician approved (simulated)"
-        : kind === "appointment" ? "Clinician needs an appointment first (simulated)"
-        : "Clinician declined (simulated)";
-      r.state = `${label} — pharmacy notified by clinic staff (simulated)`;
+      const incomplete = r.state.startsWith("Incomplete");
+      if (incomplete && (kind === "approved" || kind === "declined"))
+        return "That refill is incomplete — the medication is not confirmed, so it can't be approved or declined yet. Request the bottle details or complete the confirming callback first (simulated).";
+      if (!incomplete && (kind === "request-details" || kind === "confirm-details"))
+        return "Those bottle details are already confirmed — no change made.";
       const ticketId = ensureTicket(r, t, {
         caller: r.patient, need: "Prescription refill request",
         status: "Open — refill awaiting clinician review",
         callback: "Clinician review (simulated)",
-        outcome: "Refill request routed to clinician (simulated)",
+        outcome: "Refill request routed to clinician — clinician verifies identity before acting (simulated)",
         assignee: "Dr. Lee",
         event: ev("refill-requested", "Refill requested (simulated)", r.detail),
       });
+      if (kind === "request-details") {
+        r.state = "Incomplete — bottle details requested, staff callback pending (simulated)";
+        patchTicket(t, ticketId, {
+          status: "Open — refill incomplete, staff to confirm",
+          clinicalState: r.state, needsHuman: true,
+          outcome: "Bottle details requested by staff — medication still not confirmed; staff verifies identity before acting (simulated)",
+          callback: "Staff callback to confirm bottle details (simulated)",
+        }, ev("refill-incomplete", "Bottle details requested (simulated)",
+          "Medication not confirmed — no clinician decision offered"));
+        return `Bottle details requested for ${r.patient} (simulated). Ticket ${ticketId} updated.`;
+      }
+      if (kind === "confirm-details") {
+        r.detail = "Bottle details confirmed by staff callback — medication as on bottle (simulated)";
+        r.state = "Awaiting clinician review — bottle details confirmed (simulated)";
+        r.queue = "Clinician review";
+        r.turnaround = "Clinician review within 2 business days (simulated) — approval never promised";
+        patchTicket(t, ticketId, {
+          status: "Open — refill awaiting clinician review",
+          assignee: "Dr. Lee", routedTo: "Dr. Lee", needsHuman: true,
+          clinicalState: r.state, clinicalDetail: r.detail,
+          clinicalQueue: r.queue, clinicalTurnaround: r.turnaround,
+          outcome: "Bottle details confirmed by staff callback — routed to clinician; clinician verifies identity before acting (simulated)",
+          callback: `Clinician review (simulated) — ${r.turnaround}`,
+        }, ev("refill-requested", "Bottle details confirmed — sent for clinician review (simulated)", r.detail));
+        return `${r.patient}: bottle details confirmed — now awaiting clinician review (simulated). Ticket ${ticketId} updated.`;
+      }
+      const label = kind === "approved" ? "Clinician approved (simulated)"
+        : kind === "appointment" ? "Clinician needs an appointment first (simulated)"
+        : "Clinician declined (simulated)";
+      r.state = kind === "approved"
+        ? `${label} — pharmacy notified by clinic staff (simulated)`
+        : kind === "appointment"
+          ? `${label} — staff to arrange appointment (simulated)`
+          : `${label} — staff to tell the patient (simulated)`;
       patchTicket(t, ticketId, {
         status: "Resolved", staffStatus: undefined, needsHuman: false,
         clinicalState: r.state,
         outcome: `${label} — a human decision recorded by PIP, never PIP's own (simulated)`,
-        callback: "Clinic staff notify the pharmacy (simulated) — PIP sends nothing",
+        callback: kind === "approved"
+          ? "Clinic staff notify the pharmacy (simulated) — PIP sends nothing"
+          : kind === "appointment"
+            ? "Staff to arrange an appointment (simulated)"
+            : "Staff to tell the patient (simulated)",
       }, ev("refill-decision", `${label}`, r.detail));
       return `${r.patient}: ${label.toLowerCase()}. Ticket ${ticketId} updated (simulated).`;
     });
@@ -868,10 +929,23 @@ export function ClinicalSection({
       return `${r.patient}'s message answered by the team (simulated). Ticket ${ticketId} updated.`;
     });
 
-  const referralAdvance = (id: string) =>
+  /* D7: double-tap guard — the advance button disables during the
+     transition and a repeat tap for the same referral inside
+     300 ms is a no-op in words; the expected-stage check makes a
+     stale click harmless. One stage per deliberate tap. */
+  const [advancingId, setAdvancingId] = useState<string | null>(null);
+  const referralAdvance = (id: string, expectedStage?: string) => {
+    if (advancingId === id) {
+      setNotice("That referral just moved — one stage at a time (simulated).");
+      return;
+    }
+    setAdvancingId(id);
+    setTimeout(() => setAdvancingId((cur) => (cur === id ? null : cur)), 300);
     commit((s, t) => {
       const r = s.records.find((x) => x.id === id);
-      if (!r || r.kind !== "referral-out") return null;
+      if (!r || r.kind !== "referral-out" || r.enquiry) return null;
+      if (expectedStage && r.stage !== expectedStage)
+        return "That referral already moved — one stage at a time (simulated).";
       const i = REFERRAL_STAGES.indexOf((r.stage ?? "Requested") as typeof REFERRAL_STAGES[number]);
       if (i < 0 || i >= REFERRAL_STAGES.length - 1)
         return "That referral is at its final stage — consult note received (simulated).";
@@ -899,6 +973,37 @@ export function ClinicalSection({
         outcome: `Referral stage: ${next} (simulated)${r.stage === "Booked" && i === 3 ? " — requested info supplied by staff" : ""}`,
       }, ev("referral-stage", `Referral stage: ${next} (simulated)`, `${r.detail} — ${next}`));
       return `${r.patient}'s referral moved to ${next} (simulated). Ticket ${ticketId} updated.`;
+    });
+  };
+
+  /* D4: close an identity/referral enquiry — the promised callback
+     or staff update, completed by a human (simulated). */
+  const enquiryAction = (id: string) =>
+    commit((s, t) => {
+      const r = s.records.find((x) => x.id === id);
+      if (!r || !r.enquiry || !isOpen(r))
+        return "That enquiry was already closed — no change made.";
+      const identityFailed = r.state.startsWith("Identity not verified");
+      r.state = identityFailed
+        ? "Enquiry closed — callback to number on file completed (simulated)"
+        : "Enquiry closed — staff update completed (simulated)";
+      const ticketId = ensureTicket(r, t, {
+        caller: r.patient, need: "Clinical enquiry",
+        status: "Open — enquiry", callback: "Staff callback/update (simulated)",
+        outcome: "Enquiry queued for staff (simulated)",
+        assignee: "Priya — Reception",
+        event: ev("referral-enquiry", "Enquiry queued (simulated)", r.detail),
+      });
+      patchTicket(t, ticketId, {
+        status: "Resolved", staffStatus: undefined, needsHuman: false,
+        clinicalState: r.state,
+        outcome: identityFailed
+          ? "Callback to the number on file completed by staff — nothing was disclosed by PIP (simulated)"
+          : "Referral enquiry closed by staff (simulated)",
+      }, ev(identityFailed ? "results-enquiry" : "referral-enquiry",
+        identityFailed ? "Callback to number on file completed (simulated)"
+          : "Referral enquiry closed (simulated)", r.detail));
+      return `${r.patient}: enquiry closed (simulated). Ticket ${ticketId} updated.`;
     });
 
   const inboundAction = (id: string, kind: "request" | "received" | "accept" | "return") =>
@@ -967,7 +1072,7 @@ export function ClinicalSection({
         caller: r.detail.split(" — ")[0], need: "Pharmacy clarification",
         status: "Open — pharmacy clarification, prescriber to answer",
         callback: "Prescriber/nurse answers the pharmacy (simulated)",
-        outcome: "Clarification routed — front desk never authorizes (simulated)",
+        outcome: "Clarification routed — front desk never authorizes; prescriber/nurse verifies identity before acting (simulated)",
         assignee,
         event: ev("pharmacy-clarification", "Pharmacy clarification (simulated)", r.detail),
       });
@@ -1016,8 +1121,8 @@ export function ClinicalSection({
     </li>
   );
 
-  const btn = (label: string, aria: string, onClick: () => void) => (
-    <button type="button" className="chip" aria-label={aria} onClick={onClick}>{label}</button>
+  const btn = (label: string, aria: string, onClick: () => void, disabled = false) => (
+    <button type="button" className="chip" aria-label={aria} onClick={onClick} disabled={disabled}>{label}</button>
   );
 
   return (
@@ -1047,7 +1152,10 @@ export function ClinicalSection({
             {summary.messages} clinician message
             {summary.messages === 1 ? "" : "s"} queued ·{" "}
             {summary.pharmacy} pharmacy clarification
-            {summary.pharmacy === 1 ? "" : "s"} open (simulated).
+            {summary.pharmacy === 1 ? "" : "s"} open ·{" "}
+            {summary.enquiries} identity/referral enquir
+            {summary.enquiries === 1 ? "y" : "ies"} awaiting
+            callback/staff update (simulated).
           </p>
           {notice ? <p className="ticket-hint" role="status">{notice}</p> : null}
         </div>
@@ -1065,7 +1173,11 @@ export function ClinicalSection({
             <p className="cc-empty">No refill requests yet — take one on the simulated call above.</p>
           ) : (
             <ul className="live-conv-list">
-              {byKind("refill").map((r) => row(r, <>
+              {byKind("refill").map((r) => row(r, r.state.startsWith("Incomplete") ? <>
+                {btn("Request bottle details (simulated)", `Request bottle details for ${r.patient} simulated`, () => refillDecision(r.id, "request-details"))}
+                {btn("Callback completed — bottle details confirmed (simulated)", `Callback completed bottle details confirmed for ${r.patient} simulated`, () => refillDecision(r.id, "confirm-details"))}
+                {btn("Needs appointment first (simulated)", `Clinician needs appointment first for ${r.patient} simulated`, () => refillDecision(r.id, "appointment"))}
+              </> : <>
                 {btn("Clinician approved (simulated)", `Clinician approved refill for ${r.patient} simulated`, () => refillDecision(r.id, "approved"))}
                 {btn("Needs appointment first (simulated)", `Clinician needs appointment first for ${r.patient} simulated`, () => refillDecision(r.id, "appointment"))}
                 {btn("Clinician declined (simulated)", `Clinician declined refill for ${r.patient} simulated`, () => refillDecision(r.id, "declined"))}
@@ -1110,7 +1222,7 @@ export function ClinicalSection({
               return row(r, next ? <>
                 {btn(`Advance to ${next} (simulated)`,
                   `Advance referral for ${r.patient} to ${next} simulated`,
-                  () => referralAdvance(r.id))}
+                  () => referralAdvance(r.id, r.stage), advancingId === r.id)}
               </> : null);
             })}
           </ul>
@@ -1149,6 +1261,26 @@ export function ClinicalSection({
               {btn("Close as duplicate (simulated)", `Close pharmacy clarification for ${r.patient} as duplicate simulated`, () => pharmacyAction(r.id, "duplicate"))}
             </>))}
           </ul>
+        </div>
+
+        <div className="cc-panel" aria-label="Identity and referral enquiries callback queue (simulated)">
+          <h4>Identity &amp; referral enquiries — callback queue (simulated)</h4>
+          <p className="cc-sub">
+            Identity not verified means nothing was disclosed — staff
+            call back on the number on file. Referral enquiries wait
+            for a staff update. Every open enquiry is counted above.
+          </p>
+          {store.records.filter((r) => r.enquiry).length === 0 ? (
+            <p className="cc-empty">No identity or referral enquiries yet.</p>
+          ) : (
+            <ul className="live-conv-list">
+              {store.records.filter((r) => r.enquiry).map((r) => row(r, <>
+                {btn("Callback / staff update completed (simulated)",
+                  `Close enquiry for ${r.patient} — ${r.detail} simulated`,
+                  () => enquiryAction(r.id))}
+              </>))}
+            </ul>
+          )}
         </div>
       </div>
       <p className="demo-fineprint">

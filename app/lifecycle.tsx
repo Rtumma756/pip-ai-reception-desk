@@ -249,13 +249,21 @@ function withdrawLateDecision(
     if (x.lifecycleKind !== "late" || x.caller !== patient) continue;
     if (!(x.lifecycleState ?? "").startsWith("Staff decision pending")) continue;
     if ((x.appointmentLabel ?? "") !== slotLabel && (x.appointmentLabel ?? "") !== "") continue;
+    /* D2: the late decision may live on the call ticket itself,
+       whose slot the main-flow move already updated to Thursday —
+       keep that move outcome/callback and append the withdrawal. */
+    const movedTicket = reason === "moved" && x.slot.startsWith("Thursday");
     patchTicket(tickets, x.id, {
       status: x.status === "Cancelled" ? "Cancelled" : "Resolved",
       staffStatus: undefined, needsHuman: false,
       lifecycleState: `Late decision withdrawn — appointment ${reason} (simulated)`,
-      callback: `Late decision withdrawn — appointment ${reason} (simulated)`,
+      ...(movedTicket ? {} : {
+        callback: `Late decision withdrawn — appointment ${reason} (simulated)`,
+      }),
       ...(x.status === "Cancelled" ? {} : {
-        outcome: `Late-arrival staff decision withdrawn — appointment ${reason} (simulated)`,
+        outcome: movedTicket
+          ? `${x.outcome} Late-arrival staff decision withdrawn — appointment moved (simulated).`
+          : `Late-arrival staff decision withdrawn — appointment ${reason} (simulated)`,
       }),
     }, ev("late-decision-withdrawn",
       `Late decision withdrawn — appointment ${reason} (simulated)`,
@@ -479,7 +487,10 @@ export function LifecycleSection({
            is withdrawn, not left queued. */
         withdrawLateDecision(t, "Sam Rivera", fri.slotLabel, "cancelled");
         maybeOffer(s, t, fri.id); changed = true;
-      } else if (sam.slot.startsWith("Thursday") && (sam.status === "Resolved" || sam.status === "Scheduled")) {
+      } else if (sam.slot.startsWith("Thursday")) {
+        /* D2: main-flow move — the shared call ticket may still
+           carry the open late-decision status, so the Thursday slot
+           alone is the move signal (cancel keys off status). */
         fri.patient = null; fri.status = "open";
         fri.source = "Freed — Sam rescheduled (simulated)"; fri.note = undefined;
         withdrawLateDecision(t, "Sam Rivera", fri.slotLabel, "moved");
@@ -491,8 +502,7 @@ export function LifecycleSection({
        by an earlier sync pass. */
     if (sam && sam.status === "Cancelled" &&
         withdrawLateDecision(t, "Sam Rivera", "Friday at 11:00 a.m.", "cancelled")) changed = true;
-    if (sam && sam.slot.startsWith("Thursday") &&
-        (sam.status === "Resolved" || sam.status === "Scheduled") &&
+    if (sam && sam.slot.startsWith("Thursday") && sam.status !== "Cancelled" &&
         withdrawLateDecision(t, "Sam Rivera", "Friday at 11:00 a.m.", "moved")) changed = true;
     if (changed) {
       saveLifecycle(s); setStore(s); setTickets(mergeWriteTickets(t));

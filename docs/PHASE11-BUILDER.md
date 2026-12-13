@@ -153,3 +153,86 @@ above was created; production alias and
 voice = stubbed SpeechRecognition; real mic/voice and the batched
 phone test remain parent/user gates. Independent QA is the next
 step; no merge without parent sequencing.
+
+## Fix round (independent QA CONDITIONAL SHIP, D1–D8)
+
+QA report: `docs/QA-REPORT-PHASE11-INDEPENDENT.md` on branch
+`pip-phase11-qa` (independent probe 67/75). All 8 defects fixed on
+`pip-phase11`; safety boundary held throughout; matcher untouched
+(`git diff 057f5ca -- app/matcher.tsx` empty); production untouched.
+
+- **D1 (MED) incomplete refill approval** — incomplete (no-bottle)
+  rows now offer only "Request bottle details (simulated)",
+  "Callback completed — bottle details confirmed (simulated)" and
+  "Needs appointment first (simulated)". Approve/decline are not
+  rendered and are refused in `refillDecision` while the medication
+  is unconfirmed; no pharmacy-notified state is reachable. The
+  confirming callback moves the record to "Awaiting clinician
+  review — bottle details confirmed", routes Dr. Lee, and only then
+  do clinician decisions unlock. Needs-appointment/declined states
+  no longer claim the pharmacy was notified.
+- **D2 (MED) G1 main-flow move** — the Thursday slot is now the move
+  signal regardless of ticket status (the late decision can live on
+  the call ticket itself, still carrying the open late status);
+  withdrawal appends to the preserved move outcome/callback, with
+  timeline note, queue/summary update and no override button.
+  Variants covered: main-flow cancel/move, reminder cancel/move,
+  board cancel/no-show.
+- **D3 (MED) duplicate refill** — dedupe key for a complete refill
+  is patient + medication + pharmacy (spec §2), regardless of
+  run-out date; the refusal names the existing ticket
+  ("already in the clinician queue as ticket PIP-…").
+- **D4 (MED) enquiry queue orphans** — identity-failed and
+  referral-status enquiries file an enquiry queue record
+  (`enquiry: true`, never a lifecycle stage): counted in the
+  section strip and Command Center ("identity/referral enquiries
+  awaiting callback/staff update"), rowed in the new callback
+  queue panel, closable via "Callback / staff update completed
+  (simulated)" which resolves the ticket and clears needs-human.
+  A repeat identity failure while one is open files no second
+  ticket. No invisible needs-human work remains.
+- **D5 (LOW) worsening voice** — explicit urgent-keyword list in
+  `app/safety.tsx` (matcher frozen): "worsening
+  badly/quickly/fast/rapidly", "symptoms (are) worsening",
+  "worsening symptoms", "new or worsening", "symptoms (are)
+  getting worse", "getting worse quickly/fast/rapidly", "getting
+  much worse", "much worse now/today", "deteriorating
+  badly/quickly/fast/rapidly" interrupt to the Phase 9 urgent menu
+  like the chip. Judged not urgent (clarify; chip stays primary):
+  ordinary "worse" alone, "a bit worse", "worse than yesterday",
+  "worsening" with no symptom/intensifier.
+- **D6 (LOW) verify-before-acting wording** — refill tickets
+  (complete, incomplete, staff-created) state the clinician/staff
+  verifies identity before acting; pharmacy tickets state the
+  prescriber/nurse verifies identity before acting.
+- **D7 (LOW) double-tap referral advance** — advance button
+  disables during the 300 ms transition, a repeat tap for the same
+  referral is a no-op in words, and a stale-stage click is refused;
+  one stage per deliberate tap, deliberate later advances still work.
+- **D8 (LOW) spec text drift** — `docs/PHASE11.md` refill-done line
+  corrected to the exact shipped on-screen/speak text ("Sent for
+  clinician review. A clinician reviews every refill — …");
+  `app/voice.tsx` is 20,636 B (not 20,601 B as first reported).
+
+Probe updates (legitimate behaviour changes, noted in-file):
+independent probe copied in from the QA worktree with D1–D8 cases
+added (A10b, B3–B6, D5a/D5b, F2a, H2b, I3b, L6, N1; B3 now
+unconditional; D5 reads the clinical section directly — the old
+page-split cut before the section rows); builder probe gained
+D1/D3/D4/D5/D6/D7/D8 cases and its approved-buttons count check now
+expects 0 (incomplete refill offers no approve). Phase 10
+independent + fixround2 adversarial probes copied in for regression.
+
+Self-test (local production build, headless, stubbed SR):
+build clean; lint 0 errors, 7 pre-existing warnings;
+`verify-phase11-independent` **86/86**; `verify-phase11` **66/66**;
+regression whitelist **630/630** (wrong commits 0/478, clear
+134/134), phase9 **57/57**, phase9-fixround **20/20**, rebrand
+**39/39**, rebrand-fixround **26/26**, merge **20/20**, phase10
+**70/70**, phase10-fixround **12/12**, phase10-fixround2 **26/26**,
+phase10 independent **91/91**, phase10 fixround2 adversarial
+**53/53**. 390/834/1440 zero overflow, zero console errors.
+Files: clinical 68,527 B, lifecycle 90,053 B, business 63,723 B,
+safety 26,091 B, demo 91,370 B (unchanged) — all ≤ 92,160 B.
+
+Preview: PENDING-DEPLOY

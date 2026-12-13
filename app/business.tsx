@@ -1096,6 +1096,8 @@ export type LifecycleSummary = {
 export type ClinicalSummary = {
   refills: number; results: number; referralsOut: number;
   referralsIn: number; messages: number; pharmacy: number;
+  /* Phase 11 fix round D4: identity/referral enquiry queue. */
+  enquiries: number;
 };
 
 export type LiveCallInfo = {
@@ -1484,7 +1486,10 @@ export function Dashboard({
             {clinicalSummary.messages} clinician message
             {clinicalSummary.messages === 1 ? "" : "s"} queued ·{" "}
             {clinicalSummary.pharmacy} pharmacy clarification
-            {clinicalSummary.pharmacy === 1 ? "" : "s"} open. PIP never
+            {clinicalSummary.pharmacy === 1 ? "" : "s"} open ·{" "}
+            {clinicalSummary.enquiries} identity/referral enquir
+            {clinicalSummary.enquiries === 1 ? "y" : "ies"} awaiting
+            callback/staff update. PIP never
             approves medication or discloses results.{" "}
             <a href="#clinical">Open the clinical queues</a>
           </p>

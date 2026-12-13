@@ -125,23 +125,33 @@ request" / "Start again" / "Back to my call".
   (simulated)" — "Runs out today" / "Already out" shorten the
   stated expectation to "same business day" and flag needs-human
   prominently; that is queue priority, never a clinical judgement
-  and never an approval promise. Fixed line `refill-done`:
-  "Request sent for clinician review. A clinician reviews every
-  refill request — PIP can't approve medication, so approval is
-  never promised. The pharmacy hears from the clinic, not from
-  PIP (simulated)."
+  and never an approval promise. Fixed line `refill-done` (exact
+  shipped on-screen/speak text, corrected in the fix round, D8):
+  "Sent for clinician review. A clinician reviews every refill —
+  PIP can't approve medication, so approval is never promised.
+  Simulated."
 - Incomplete (no bottle) → ticket still files, state "Incomplete —
   staff to confirm bottle details (simulated)", routed Priya —
   Reception for a confirming callback; PIP never guesses the
-  medication. Fixed line `refill-incomplete`.
+  medication. Fixed line `refill-incomplete`. Staff actions on an
+  incomplete row are only "Request bottle details (simulated)",
+  "Callback completed — bottle details confirmed (simulated)"
+  (unlocks clinician review; routed Dr. Lee) and "Needs
+  appointment first (simulated)" — clinician approve/decline and
+  any pharmacy-notified state are unreachable until the medication
+  is confirmed (fix round D1; guarded in the action handler too).
 - Duplicate: the same caller + medication + pharmacy already
   awaiting review is refused in words ("already in the clinician
-  queue"), no second ticket.
-- Staff queue actions (simulated human decisions, labelled):
+  queue as ticket PIP-…"), no second ticket — regardless of the
+  run-out date stated (fix round D3).
+- Staff queue actions on a confirmed refill (simulated human
+  decisions, labelled):
   "Clinician approved (simulated)" / "Clinician needs an
   appointment first (simulated)" / "Clinician declined
   (simulated)" — each updates record + ticket + timeline and
-  clears needs-human. PIP/front desk never approves.
+  clears needs-human. PIP/front desk never approves. Refill and
+  pharmacy tickets state that the clinician/prescriber verifies
+  identity before acting (fix round D6).
 
 ## 3. Results enquiry → nurse callback, nothing disclosed
 
@@ -165,7 +175,14 @@ someone else's details fails). Fixed line `clinical-identity-ask`.
 - **Not verified / identity mismatch** → fixed line
   `clinical-identity-failed`; ticket routed Priya, identityState
   "failed", callback to the number on file; **no status, test or
-  result information is disclosed**, and the ticket says so.
+  result information is disclosed**, and the ticket says so. The
+  promised callback also files an identity/referral enquiry queue
+  record (fix round D4): counted in the section strip and Command
+  Center, rowed in the callback queue, closable by staff
+  ("Callback / staff update completed (simulated)"); a repeat
+  failure while one is open files no second ticket. Verified
+  referral-status enquiries file the same kind of enquiry record
+  for the staff update — never a lifecycle stage.
 - Staff actions: "Nurse callback completed (simulated)" /
   "Requisition re-issued by staff (simulated)" close the loop on
   record + ticket + timeline.
@@ -185,7 +202,10 @@ Outbound lifecycle (staff queue): stages **Requested → Sent →
 Received → Info needed → Booked → Consult note received**
 (terminal). "Advance to {next stage} (simulated)" moves one stage
 at a time — no skipping, no going backwards, terminal stage
-renders its outcome with no button (double-tap safe). Each
+renders its outcome with no button. Double-tap safe (fix round
+D7): the button disables during the transition, a repeat tap
+inside 300 ms is a no-op in words, and a stale-stage click is
+refused. Each
 advance files/updates the referral's ticket + timeline event
 `referral-stage`. Advancing past "Info needed" records that the
 requested information was supplied (simulated staff note).
@@ -211,7 +231,16 @@ symptom check chips: "It's routine" files the message ticket
 turnaround "Reply within 2 business days (simulated)", fixed line
 `message-done` — "PIP can't give clinical advice; a clinician or
 nurse replies"); "New or worsening symptoms" leaves the flow for
-the Phase 9 urgent menu — PIP never triages the message. No
+the Phase 9 urgent menu — PIP never triages the message. Spoken
+worsening variants interrupt the same way (fix round D5, explicit
+keyword list in `app/safety.tsx`, matcher untouched):
+"worsening badly/quickly/fast/rapidly", "symptoms (are)
+worsening", "worsening symptoms", "new or worsening", "symptoms
+(are) getting worse", "getting worse quickly/fast/rapidly",
+"getting much worse", "much worse now/today", "deteriorating
+badly/quickly/fast/rapidly". Judged not urgent (clarify; chip
+stays primary): ordinary "worse" alone, "a bit worse", "worse
+than yesterday", "worsening" with no symptom/intensifier. No
 disclosure happens, so no identity gate; the clinician verifies
 before acting, and the ticket says so.
 
@@ -278,8 +307,12 @@ cancel/reschedule, staff board cancel — withdraws/resolves the
 pending late decision for that person+appointment with a timeline
 note ("Late decision withdrawn — appointment cancelled/moved
 (simulated)"), clears needs-human/staff status, and the queue +
-summary counts update. A probe case covers Sam late → main-flow
-cancel, plus board-cancel and reminder-move variants.
+summary counts update. Probe cases cover Sam late → main-flow
+cancel, main-flow move (fix round D2: the late decision may live
+on the call ticket itself, whose slot the move already updated to
+Thursday, so the Thursday slot — not the ticket status — is the
+move signal; the move outcome is preserved), reminder
+cancel/move, board cancel and board no-show.
 
 ## 10. Negative / alternative cases (all probed)
 

@@ -1,4 +1,6 @@
 // Phase 11 builder probe: clinical-adjacent request routing + G1.
+// Fix round: D1/D3/D4/D5/D6/D7/D8 cases added; the approved-buttons
+// count check updated (incomplete refill no longer offers approve).
 // Headless, stubbed SpeechRecognition, external routes aborted.
 // Run: node scripts/verify-phase11.mjs [baseUrl]
 import { createRequire } from "node:module";
@@ -73,6 +75,8 @@ await click("Send refill request");
 t = await text();
 check("refill done line exact", t.includes("A clinician reviews every refill — PIP can't approve medication, so approval is never promised."));
 let list = await clinical("refill", "Maya Patel");
+check("D6 refill ticket states clinician verifies identity before acting",
+  /verifies identity before acting/.test(list[0].outcome));
 check("refill ticket clinician queue same-day", list.length === 1
   && list[0].assignee === "Dr. Lee" && list[0].needsHuman === true
   && /Awaiting clinician review/.test(list[0].clinicalState)
@@ -84,11 +88,13 @@ await click("Refill, results or referral");
 await click("Prescription refill");
 await click("Sample medication A 10 mg (synthetic)");
 await click("Maplewood Pharmacy (simulated)");
-await click("Runs out today");
+await click("Runs out next week");
 await click("Send refill request");
 t = await text();
 check("duplicate refill refused, no second ticket", /already in the clinician queue/.test(t)
   && (await clinical("refill", "Maya Patel")).length === 1);
+check("D3 duplicate same med+pharmacy different run-out refused, ticket referenced",
+  /already in the clinician queue as ticket PIP-\d+/.test(t));
 await click("Back to my call");
 /* incomplete refill */
 await click("Refill, results or referral");
@@ -142,6 +148,10 @@ check("referral status stated with stage", /Dermatology referral is at stage:\s*
   && /speed a referral up/.test(t));
 check("referral enquiry ticket", (await clinical("referral-out", "Maya Patel"))
   .some((x) => /Status shared — Sent/.test(x.clinicalState)));
+t = await text();
+check("D4 identity + referral enquiries counted in queue strip",
+  /2 identity\/referral enquiries awaiting/.test(t)
+  && (await store()).records.filter((r) => r.enquiry).length === 2);
 await click("Back to my call");
 
 /* ---- clinician message + worsening symptoms -> urgent ---- */
@@ -153,6 +163,18 @@ t = await text();
 check("message done line + clinician ticket", t.includes("PIP can't give clinical advice — a clinician or nurse replies.")
   && (await clinical("message", "Maya Patel")).some((x) => x.assignee === "Dr. Lee"));
 await click("Back to my call");
+await click("Refill, results or referral");
+await click("Message for clinician");
+await click("Question about my care plan");
+await speak("it is a bit worse than yesterday");
+t = await text();
+check("D5 ordinary 'worse' clarifies, no urgent handoff",
+  /didn't match any reply/.test(t) && !/call 911 now/.test(t));
+await speak("my symptoms are getting worse quickly");
+t = await text();
+check("D5 spoken worsening variant -> Phase 9 urgent menu",
+  /If this could be an emergency, please hang up and call 911 now/.test(t));
+await click("Not an emergency — back to my call");
 await click("Refill, results or referral");
 await click("Message for clinician");
 await click("Question about my care plan");
@@ -176,6 +198,8 @@ await click("Maplewood Pharmacy (simulated)");
 await click("About Nadia Hassan (synthetic)");
 await click("Directions unclear");
 t = await text();
+check("D6 pharmacy ticket states verify-identity-before-acting",
+  (await clinical("pharmacy")).some((x) => /verifies identity before acting/.test(x.outcome)));
 check("pharmacy done line + prescriber ticket", t.includes("The front desk never authorizes medication")
   && (await clinical("pharmacy")).some((x) => x.assignee === "Dr. Lee" && /Nadia/.test(x.timeline.map((e) => e.detail || "").join(" "))));
 await click("Back to my call");
@@ -197,8 +221,28 @@ await clickLabel("Clinician approved refill for Maya Patel simulated");
 list = await clinical("refill", "Maya Patel");
 check("clinician approved resolves refill ticket", list.some((x) => x.status === "Resolved"
   && /Clinician approved \(simulated\)/.test(x.clinicalState) && x.needsHuman === false));
-check("approved refill buttons gone (double-tap safe; incomplete one remains)",
-  (await page.getByLabel("Clinician approved refill for Maya Patel simulated").count()) === 1);
+check("approved refill buttons gone (incomplete refill offers no approve — D1)",
+  (await page.getByLabel("Clinician approved refill for Maya Patel simulated").count()) === 0
+  && (await page.getByLabel("Clinician declined refill for Maya Patel simulated").count()) === 0);
+await clickLabel("Request bottle details for Maya Patel simulated");
+list = await clinical("refill", "Maya Patel");
+check("D1 request bottle details keeps incomplete, no approve",
+  list.some((x) => /Incomplete — bottle details requested/.test(x.clinicalState))
+  && (await page.getByLabel("Clinician approved refill for Maya Patel simulated").count()) === 0);
+await clickLabel("Callback completed bottle details confirmed for Maya Patel simulated");
+list = await clinical("refill", "Maya Patel");
+check("D1 confirming callback unlocks clinician review (Dr Lee)",
+  list.some((x) => /Awaiting clinician review — bottle details confirmed/.test(x.clinicalState)
+    && x.assignee === "Dr. Lee")
+  && (await page.getByLabel("Clinician approved refill for Maya Patel simulated").count()) === 1);
+await clickLabel("Clinician approved refill for Maya Patel simulated");
+check("D1 approve reachable only after bottle confirmation",
+  (await clinical("refill", "Maya Patel")).filter((x) => /Clinician approved/.test(x.clinicalState)).length === 2);
+await clickLabel("Close enquiry for Maya Patel — Results enquiry");
+check("D4 closing identity enquiry resolves ticket, count drops",
+  (await clinical("results", "Maya Patel")).some((x) => x.identityState === "failed"
+    && x.status === "Resolved" && x.needsHuman === false)
+  && /1 identity\/referral enquiry awaiting/.test(await text()));
 await clickLabel("Nurse callback completed for Maya Patel simulated");
 check("nurse callback completed resolves", (await clinical("results", "Maya Patel"))
   .some((x) => /Nurse callback completed/.test(x.clinicalState) && x.status === "Resolved"));
@@ -209,11 +253,16 @@ await clickLabel("Clinician or nurse replied to Maya Patel simulated");
 check("message replied resolves", (await clinical("message", "Maya Patel"))
   .some((x) => /replied \(simulated\)/.test(x.clinicalState) && x.status === "Resolved"));
 
-/* outbound lifecycle: Elena through every stage */
-for (const stage of ["Sent", "Received", "Info needed", "Booked", "Consult note received"]) {
+/* outbound lifecycle: Elena through every stage (D7 double-tap first) */
+await page.getByLabel("Advance referral for Elena Petrova to Sent simulated").dblclick();
+await sleep(700);
+let s = await store();
+check("D7 double-tap advance moves one stage only",
+  s.records.find((r) => r.id === "refout-elena").stage === "Sent");
+for (const stage of ["Received", "Info needed", "Booked", "Consult note received"]) {
   await clickLabel(`Advance referral for Elena Petrova to ${stage} simulated`);
 }
-let s = await store();
+s = await store();
 check("outbound lifecycle reaches consult note", s.records.find((r) => r.id === "refout-elena").stage === "Consult note received");
 check("terminal referral has no advance button",
   (await page.getByLabel("Advance referral for Elena Petrova", { exact: false }).count()) === 0);
@@ -323,6 +372,9 @@ for (const pack of ["warm-us", "warm-uk", "calm"]) {
 check("Kokoro x3 lines present, each < cap", voiceOk && sizes.length === 30,
   `${sizes.length} files, ${Math.min(...sizes)}-${Math.max(...sizes)} B`);
 
+check("D8 spec refill-done line = shipped text",
+  fs.readFileSync("docs/PHASE11.md", "utf8").includes("Sent for clinician review. A clinician reviews every refill")
+  && !fs.readFileSync("docs/PHASE11.md", "utf8").includes("Request sent for clinician review"));
 /* ---- responsive ---- */
 for (const w of [834, 390]) {
   await page.setViewportSize({ width: w, height: 900 });
