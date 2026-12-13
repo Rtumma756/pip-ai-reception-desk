@@ -59,10 +59,18 @@ export const PROXY_NO_CONSENT_LINE =
   "I can't share or change anything for that person without recorded consent on file. I can take a message for staff review instead. This is simulated.";
 export const LANGUAGE_DONE_LINE =
   "Your language preference is recorded and staff will book a human interpreter if you asked for one. PIP does not interpret. This is simulated.";
+/* Phase 14 D1: caregiver identity check before appointment help
+   under consent — stated name must match the named caregiver and
+   the synthetic caregiver code on the consent record must match. */
+export const PROXY_VERIFY_LINE =
+  "Before I can help with someone else's appointments, please state your name and the synthetic caregiver code on the consent record. This is simulated.";
 export const ACCESSIBILITY_DONE_LINE =
   "Your accessibility preference is recorded for staff to arrange. PIP can't connect TTY or relay, or provide ASL, in this demo. This is simulated.";
 
-export type OpsKind = NonNullable<SavedTicket["opsKind"]>;
+/* Phase 14: front-desk kinds extend SavedTicket.opsKind but are
+   not operations-store kinds — keep this union explicit. */
+export type OpsKind = "hold" | "voicemail" | "mass-reschedule" |
+  "complaint" | "non-patient" | "proxy" | "language" | "accessibility";
 
 export type OpsRecord = {
   id: string;
@@ -92,6 +100,10 @@ export type ConsentRecord = {
   scope: string;
   status: "active" | "pending" | "revoked";
   source: string;
+  /* Phase 14 D1: synthetic caregiver code — second identifier the
+     caller must state (with a matching name) before appointment
+     help is offered under this consent. */
+  caregiverCode?: string;
 };
 
 export type PreferenceRecord = {
@@ -219,7 +231,8 @@ export function seedOps(): OpsStore {
       { id: "consent-maya", patient: "Maya Patel",
         caregiver: "Alex Patel (sample caregiver)",
         scope: "Appointment help and messages",
-        status: "active", source: "Sample seed (synthetic)" },
+        status: "active", source: "Sample seed (synthetic)",
+        caregiverCode: "4417" },
       { id: "consent-grace", patient: "Grace Liu",
         caregiver: "Sample caregiver for Grace Liu",
         scope: "Appointment help and messages",
@@ -240,7 +253,12 @@ export function loadOps(): OpsStore {
     if (!raw) return seedOps();
     const p = JSON.parse(raw) as OpsStore;
     if (!Array.isArray(p.records)) return seedOps();
-    return { ...seedOps(), ...p };
+    const store = { ...seedOps(), ...p };
+    /* Phase 14 D1 backfill: a stored seed consent from before the
+       caregiver-code check gains its synthetic sample code. */
+    for (const c of store.consents)
+      if (c.id === "consent-maya" && !c.caregiverCode) c.caregiverCode = "4417";
+    return store;
   } catch {
     return seedOps();
   }
@@ -469,7 +487,7 @@ export type OpsOverlay = {
     | "complaint-category" | "complaint-safety" | "complaint-detail"
     | "complaint-confirm"
     | "nonpatient-who" | "nonpatient-detail"
-    | "proxy-who" | "proxy-request" | "proxy-identity"
+    | "proxy-who" | "proxy-verify" | "proxy-request" | "proxy-identity"
     | "proxy-caregiver" | "proxy-scope"
     | "language-pick" | "language-interpreter" | "language-confirm"
     | "access-pick" | "access-support" | "access-confirm"
@@ -485,6 +503,7 @@ export type OpsOverlay = {
   support?: string;
   caregiver?: string;
   scope?: string;
+  caregiverVerified?: boolean;
   recordId?: string;
   position?: number;
   doneText?: string;
@@ -547,6 +566,8 @@ export function opsLine(o: OpsOverlay): { text: string; lineId: string } {
       return { text: o.doneText ?? "", lineId: "tts:nonpatient-detail" };
     case "proxy-who":
       return { text: "I can only share or change things for another person when recorded consent is on file. Otherwise I take a message for staff review. Who are you calling for, simulated?", lineId: "tts:proxy-who" };
+    case "proxy-verify":
+      return { text: PROXY_VERIFY_LINE, lineId: "proxy-verify" };
     case "proxy-request":
       return { text: o.doneText ?? "", lineId: o.doneLineId ?? "tts:proxy-request" };
     case "proxy-identity":
@@ -693,6 +714,18 @@ export function opsChoices(o: OpsOverlay): Choice[] {
         ch("Record who may call for me", "I'd like to record who may call for me.", "op-proxy-capture"),
         back,
       ];
+    case "proxy-verify": {
+      const base = (o.caregiver ?? "the caregiver").replace(" (sample caregiver)", "");
+      const code = o.detail ?? "";
+      const other = base === "Alex Patel" ? "Jordan Lee" : "Alex Patel";
+      return [
+        ch(`I'm ${base}, caregiver code ${code}`, `I'm ${base}, caregiver code ${code}.`, "op-cg-match"),
+        ch(`I'm ${other}, caregiver code ${code}`, `I'm ${other}, caregiver code ${code}.`, "op-cg-wrongname"),
+        ch(`I'm ${base}, caregiver code 0000`, `I'm ${base}, caregiver code 0000.`, "op-cg-wrongcode"),
+        ch("I don't know the caregiver code", "I don't know the caregiver code.", "op-cg-unknown"),
+        back,
+      ];
+    }
     case "proxy-request":
       return o.category === "consent"
         ? [
@@ -1182,9 +1215,12 @@ export function useOpsOverlay() {
       const store = loadOps();
       const consent = consentFor(store, patient);
       if (consent) {
-        show({ ...overlay, stage: "proxy-request", patient, category: "consent", scope: consent.scope,
-          doneText: `Recorded consent is on file for ${consent.caregiver} to help ${patient} with: ${consent.scope.toLowerCase()}. That scope is honoured — it doesn't extend to results or records, which keep their own gates. What would you like, simulated?`,
-          doneLineId: "tts:proxy-consent" }, withCaller);
+        /* Phase 14 D1: verify the caller IS the named caregiver
+           (stated name + synthetic caregiver code) before any
+           appointment help is offered. */
+        show({ ...overlay, stage: "proxy-verify", patient, category: "consent",
+          caregiver: consent.caregiver, scope: consent.scope,
+          detail: consent.caregiverCode ?? "" }, withCaller);
       } else {
         const status = consentStatusFor(store, patient);
         show({ ...overlay, stage: "proxy-request", patient, category: status,
@@ -1195,33 +1231,60 @@ export function useOpsOverlay() {
       }
       return;
     }
+    if (tag.startsWith("op-cg-")) {
+      const patient = overlay.patient ?? me;
+      const store = loadOps();
+      const consent = consentFor(store, patient);
+      const base = (consent?.caregiver ?? overlay.caregiver ?? "")
+        .replace(" (sample caregiver)", "");
+      const statedName = tag === "op-cg-wrongname"
+        ? (base === "Alex Patel" ? "Jordan Lee" : "Alex Patel") : base;
+      const statedCode = tag === "op-cg-match" || tag === "op-cg-wrongname"
+        ? (consent?.caregiverCode ?? "") : tag === "op-cg-wrongcode" ? "0000" : "";
+      const verified = !!consent && statedName === base &&
+        !!consent.caregiverCode && statedCode === consent.caregiverCode;
+      if (verified && consent) {
+        show({ ...overlay, stage: "proxy-request", category: "consent",
+          caregiverVerified: true,
+          doneText: `Thank you — caregiver identity verified. Recorded consent is on file for ${consent.caregiver} to help ${patient} with: ${consent.scope.toLowerCase()}. That scope is honoured — it doesn't extend to results or records, which keep their own gates. What would you like, simulated?`,
+          doneLineId: "tts:proxy-consent" }, withCaller);
+      } else {
+        show({ ...overlay, stage: "proxy-request", category: "unverified",
+          caregiverVerified: false,
+          doneText: `I couldn't verify you as the named caregiver for ${patient}, so I can't share or change anything for them. I can take a message for staff review instead — staff check the consent record. This is simulated.`,
+          doneLineId: "tts:proxy-unverified" }, withCaller);
+      }
+      return;
+    }
     if (tag === "op-proxy-appt" || tag === "op-proxy-message") {
       const patient = overlay.patient ?? me;
       const consent = overlay.category === "consent";
       const appt = tag === "op-proxy-appt";
       const detail = consent
-        ? `Caregiver ${appt ? "appointment help" : "message"} for ${patient} · Recorded consent on file, scope honoured · No clinical disclosure`
-        : `Caregiver message for ${patient} · ${overlay.category === "revoked" ? "Consent revoked — honoured" : "No consent on file"} — message-taking only, nothing disclosed or changed`;
+        ? `Caregiver ${appt ? "appointment help" : "message"} for ${patient} · Recorded consent on file, scope honoured · Caregiver identity verified — stated name matched the named caregiver and the synthetic caregiver code matched · No clinical disclosure`
+        : `Caregiver message for ${patient} · ${overlay.category === "revoked" ? "Consent revoked — honoured" : overlay.category === "unverified" ? "Caregiver identity not verified — stated name/code did not match the consent record" : "No consent on file"} — message-taking only, nothing disclosed or changed`;
       const r = fileIntake(
         { kind: "proxy", patient, detail, category: overlay.category,
           state: consent
             ? "Caregiver request — consent on file, staff to action (simulated)"
-            : "Message taken only — no consent on file, staff review (simulated)",
+            : overlay.category === "unverified"
+              ? "Message taken only — caregiver identity not verified, staff review (simulated)"
+              : "Message taken only — no consent on file, staff review (simulated)",
           queue: consent ? "Caregiver / proxy — consent on file" : "Caregiver / proxy — staff review",
           turnaround: "Staff review within 1 business day (simulated)" },
         { caller: me, need: "Caregiver / proxy request",
           status: "Open — caregiver/proxy, staff review",
           callback: "Staff review within 1 business day (simulated)",
           outcome: consent
-            ? "Caregiver request taken under recorded consent with scope honoured — no clinical disclosure (simulated)"
-            : "Message-taking only — no consent on file, nothing disclosed or changed for another person (simulated)",
+            ? "Caregiver request taken under recorded consent with scope honoured and caregiver identity verified — no clinical disclosure (simulated)"
+            : "Message-taking only — consent/identity gate not passed, nothing disclosed or changed for another person (simulated)",
           event: ev("proxy-message", consent ? "Caregiver request under consent (simulated)" : "Proxy message taken only (simulated)", detail),
           transcript: [...withCaller, { who: "PIP", text: "Ticketed for staff, simulated." }] },
       );
       if (r.result.startsWith("duplicate")) { dupDone(r.result, "caregiver message"); return; }
       done(consent
         ? `Ticketed for staff under the recorded consent for ${patient}, scope honoured. Staff action it — PIP shared no clinical information. This is simulated.`
-        : `Message taken for staff review. Nothing was shared or changed for ${patient} without recorded consent on file. This is simulated.`,
+        : `Message taken for staff review. Nothing was shared or changed for ${patient} — the consent and caregiver-identity gate was not passed. This is simulated.`,
         "tts:proxy-done");
       return;
     }
@@ -1272,7 +1335,8 @@ export function useOpsOverlay() {
           "tts:consent-duplicate");
         return;
       }
-      const detail = `Consent capture for ${me} · Caregiver: ${overlay.caregiver} · Scope: ${scope} · Pending staff confirmation with the patient`;
+      const caregiverCode = overlay.caregiver?.startsWith("Alex") ? "4417" : "5528";
+      const detail = `Consent capture for ${me} · Caregiver: ${overlay.caregiver} · Scope: ${scope} · Synthetic caregiver code ${caregiverCode} (sample — the caregiver states it with their name) · Pending staff confirmation with the patient`;
       const r = fileIntake(
         { kind: "proxy", patient: me, detail, category: "consent-capture",
           state: "Consent capture — staff confirmation pending (simulated)",
@@ -1290,11 +1354,12 @@ export function useOpsOverlay() {
             id: `consent-${++s.seq}`, patient: me,
             caregiver: overlay.caregiver ?? "Sample caregiver",
             scope, status: "pending", source: "Captured on this call (simulated)",
+            caregiverCode,
           });
         },
       );
       if (r.result.startsWith("duplicate")) { dupDone(r.result, "consent capture"); return; }
-      done(`Consent captured for ${overlay.caregiver}, scope: ${scope.toLowerCase()}. It becomes active only after staff confirm with you — until then, message-taking only. This is simulated.`,
+      done(`Consent captured for ${overlay.caregiver}, scope: ${scope.toLowerCase()}. Their synthetic caregiver code is ${caregiverCode} — they state it with their name when they call. It becomes active only after staff confirm with you — until then, message-taking only. This is simulated.`,
         "tts:consent-captured");
       return;
     }

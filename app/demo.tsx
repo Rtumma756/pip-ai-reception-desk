@@ -24,6 +24,7 @@ import {
   type BusinessProfile,
   type ClinicalSummary,
   type LifecycleSummary,
+  type FrontDeskSummary,
   type OperationsSummary,
   type SavedTicket,
   type TicketEvent,
@@ -43,6 +44,7 @@ import {
 } from "./callback";
 import {
   TicketPanel,
+  liveTicketExtras,
   TicketSearchBar,
   TranscriptTurn,
   VoicePicker,
@@ -90,14 +92,18 @@ import {
   useClinicalOverlay,
 } from "./clinical";
 import {
-  AdminInboxLine, AdminSection, EntryChips, adminChoices, adminExtras,
+  AdminInboxLine, AdminSection, EntryChips, adminChoices,
   adminLine, clearAdminStore, preserveAdmin, useAdminOverlay,
 } from "./admin";
 import {
-  OpsInboxLine, clearOpsStore, opsChoices, opsExtras, opsLine,
+  OpsInboxLine, clearOpsStore, opsChoices, opsLine,
   preserveOps, useOpsOverlay,
 } from "./operations";
 import { OperationsSection } from "./operations-board";
+import {
+  clearFrontStore, frontChoices, frontLine, useFrontOverlay,
+} from "./recalls";
+import { FrontDeskSection } from "./recalls-board";
 import { useSpeech } from "./speech";
 import { ReviewPanel, ReviewQueue, reviewStateFor, routeFor, useTicketActions } from "./review";
 import { ShareDemoButton } from "./share";
@@ -218,6 +224,10 @@ export default function DemoCall({
   const op = useOpsOverlay();
   const ops = op.overlay;
   const [opsSummary, setOpsSummary] = useState<OperationsSummary | null>(null);
+  /* Phase 14: recalls/check-in/out overlay + queue summary. */
+  const fd = useFrontOverlay();
+  const front = fd.overlay;
+  const [frontSummary, setFrontSummary] = useState<FrontDeskSummary | null>(null);
   const [lifecycleSummary, setLifecycleSummary] = useState<LifecycleSummary | null>(null);
   useEffect(() => {
     queueMicrotask(() => {
@@ -245,7 +255,7 @@ export default function DemoCall({
   const voice = useVoiceCapture({
     onFinal: (f) => handleVoiceFinal(f),
     canRestart: () =>
-      started && handoff !== "done" && (overlay !== null || clinical !== null || admin !== null || ops !== null || safety !== null || handoff === "offer" || negotiation !== null || beat < scenario.beats.length - 1),
+      started && handoff !== "done" && (overlay !== null || clinical !== null || admin !== null || ops !== null || front !== null || safety !== null || handoff === "offer" || negotiation !== null || beat < scenario.beats.length - 1),
     lang: voiceId === "warm-uk" ? "en-GB" : "en-US",
   });
   /* ---------- Phase 3: callback scheduling state ---------- */
@@ -303,6 +313,8 @@ export default function DemoCall({
           : (scenario.beats[beat].mood ?? beat);
   const pipLine = !started
     ? ""
+    : front !== null
+      ? frontLine(front, profile).text
     : ops !== null
       ? opsLine(ops).text
     : admin !== null
@@ -347,7 +359,7 @@ export default function DemoCall({
       if (fresh) {
         clearTicketStore();
         clearLifecycleStore();
-        clearClinicalStore(); clearAdminStore(); clearOpsStore();
+        clearClinicalStore(); clearAdminStore(); clearOpsStore(); clearFrontStore();
         setLifecycleTick((n) => n + 1);
         setTickets([]);
       } else {
@@ -393,7 +405,9 @@ export default function DemoCall({
     window.__pipMatchSpeech = (spoken: string) => {
       const m = matchSpeechToChoice(
         spoken,
-        ops
+        front
+          ? frontChoices(front)
+          : ops
           ? opsChoices(ops)
           : admin
           ? adminChoices(admin)
@@ -411,7 +425,7 @@ export default function DemoCall({
       );
       return m ? m.label : null;
     };
-  }, [scenario, beat, ctx, handoff, negotiation, safety, overlay, clinical, admin, ops]);
+  }, [scenario, beat, ctx, handoff, negotiation, safety, overlay, clinical, admin, ops, front]);
 
   /* ---------- Phase 4: export test hooks ----------
      Read-only views of the ticket list for headless probing: the same
@@ -501,6 +515,7 @@ export default function DemoCall({
       appendCallerUtterance(f.text, f.talkSecs, true);
       return;
     }
+    if (front && !safety && fd.handleVoice(f)) return;
     if (ops && !safety && op.handleVoice(f)) return;
     if (admin && !safety && ad.handleVoice(f)) return;
     if (clinical && !safety && cl.handleVoice(f)) return;
@@ -1109,6 +1124,7 @@ export default function DemoCall({
     cl.reset();
     ad.reset();
     op.reset();
+    fd.reset();
     setPhoneNumber(null);
     setHandoff(null);
     setNegotiation(null);
@@ -1398,7 +1414,9 @@ export default function DemoCall({
   };
 
   const currentLineId =
-    ops !== null
+    front !== null
+      ? frontLine(front, profile).lineId
+    : ops !== null
       ? opsLine(ops).lineId
     : admin !== null
       ? adminLine(admin, profile).lineId
@@ -1462,6 +1480,7 @@ export default function DemoCall({
     setSafety(null);
     lc.reset();
     cl.reset();
+    fd.reset();
     setPhoneNumber(null);
     setHandoff(null);
     setNegotiation(null);
@@ -1487,7 +1506,7 @@ export default function DemoCall({
   const clearTickets = () => {
     clearTicketStore();
     clearLifecycleStore();
-    clearClinicalStore(); clearAdminStore(); clearOpsStore();
+    clearClinicalStore(); clearAdminStore(); clearOpsStore(); clearFrontStore();
     setLifecycleTick((n) => n + 1);
     setTickets([]);
     setSelectedTicketId(null);
@@ -1553,35 +1572,11 @@ export default function DemoCall({
      diverge, and the store is the tie-breaker. The callbackScheduled
      override survives only as a fallback for a filed record storage
      failed to persist. */
-  const liveExtras = {
-    callbackAt: liveTicketRecord?.callbackAt,
-    callbackPurpose: liveTicketRecord?.callbackPurpose,
-    caseReference: liveTicketRecord?.caseReference ?? caseReference ?? undefined,
-    needsHuman: liveTicketRecord?.needsHuman,
-    reviewState: liveTicketRecord
-      ? (reviewStateFor(liveTicketRecord) ?? undefined)
-      : undefined,
-    routedTo: liveTicketRecord?.routedTo,
-    routingReason: liveTicketRecord?.routingReason,
-    callbackAgreedInCall: liveTicketRecord?.callbackAgreedInCall,
-    priority: liveTicketRecord?.priority,
-    phoneNumber: liveTicketRecord?.phoneNumber ?? phoneNumber ?? undefined,
-    afterHours: liveTicketRecord?.afterHours ?? (afterHoursNow || undefined),
-    promisedWindow: liveTicketRecord?.promisedWindow,
-    identityState: liveTicketRecord?.identityState,
-    clinicalKind: liveTicketRecord?.clinicalKind,
-    clinicalState: liveTicketRecord?.clinicalState,
-    clinicalQueue: liveTicketRecord?.clinicalQueue,
-    clinicalDetail: liveTicketRecord?.clinicalDetail,
-    clinicalTurnaround: liveTicketRecord?.clinicalTurnaround,
-    ...adminExtras(liveTicketRecord),
-    ...opsExtras(liveTicketRecord),
-    lifecycleKind: liveTicketRecord?.lifecycleKind,
-    appointmentLabel: liveTicketRecord?.appointmentLabel,
-    lifecycleState: liveTicketRecord?.lifecycleState,
-    barrier: liveTicketRecord?.barrier,
-    lateMinutes: liveTicketRecord?.lateMinutes,
-  };
+  const liveExtras = liveTicketExtras(
+    liveTicketRecord, phoneNumber,
+    liveTicketRecord ? (reviewStateFor(liveTicketRecord) ?? undefined) : undefined,
+    caseReference, afterHoursNow,
+  );
   const ticket = liveTicketRecord
     ? {
         ...ticketBase,
@@ -1707,6 +1702,7 @@ export default function DemoCall({
     cl.bind(deps);
     ad.bind({ ...deps, profile });
     op.bind(deps);
+    fd.bind({ ...deps, profile });
   });
 
   /* Opening a ticket from any queue clears any excluding filter /
@@ -1908,7 +1904,9 @@ export default function DemoCall({
                         ? `Grace period: ${profile.lateGraceMinutes} minutes — later than that, the front desk decides (simulated).`
                         : `${scenario.caller.split(" ")[0]} replies — tap one to continue the call:`}
                     </p>
-                    {(ops
+                    {(front
+                      ? frontChoices(front)
+                      : ops
                       ? opsChoices(ops)
                       : admin
                       ? adminChoices(admin)
@@ -1928,14 +1926,14 @@ export default function DemoCall({
                         key={c.label}
                         type="button"
                         className="chip"
-                        onClick={() => (ops ? op.choose(c) : admin ? ad.choose(c) : clinical ? cl.choose(c) : overlay ? lc.choose(c) : safety ? chooseSafety(c) : choose(c))}
+                        onClick={() => (front ? fd.choose(c) : ops ? op.choose(c) : admin ? ad.choose(c) : clinical ? cl.choose(c) : overlay ? lc.choose(c) : safety ? chooseSafety(c) : choose(c))}
                       >
                         {c.label}
                       </button>
                     ))}
                   </div>
                   {/* Phase 9–12 entry chips (app/admin.tsx EntryChips). */}
-                  {safety === null && overlay === null && clinical === null && admin === null && ops === null && handoff === null && negotiation === null ? (
+                  {safety === null && overlay === null && clinical === null && admin === null && ops === null && front === null && handoff === null && negotiation === null ? (
                     <EntryChips
                       onUrgent={() => openSafety({ view: "urgent" })}
                       onFaq={() => openSafety({ view: "faq" })}
@@ -1945,10 +1943,11 @@ export default function DemoCall({
                       onClinical={() => cl.open()}
                       onAdmin={() => ad.open()}
                       onOperations={() => op.open()}
+                      onFrontDesk={() => fd.open()}
                       onHandoff={requestHandoff}
                     />
                   ) : null}
-                  {safety === null && overlay === null && clinical === null && admin === null && ops === null && beat >= 1 ? (
+                  {safety === null && overlay === null && clinical === null && admin === null && ops === null && front === null && beat >= 1 ? (
                     <PhoneCapture
                       current={liveTicketRecord?.phoneNumber ?? phoneNumber}
                       onSave={savePhone}
@@ -2264,6 +2263,10 @@ export default function DemoCall({
       <OperationsSection tickets={tickets} setTickets={setTickets} tick={lifecycleTick}
         onSummary={setOpsSummary} onSelectTicket={selectTicket} />
 
+      {/* ---------- Phase 14: recalls & check-in/out queues ---------- */}
+      <FrontDeskSection tickets={tickets} setTickets={setTickets} tick={lifecycleTick}
+        onSummary={setFrontSummary} onSelectTicket={selectTicket} profile={profile} />
+
       {/* ---------- Phase 4: business dashboard ----------
           Call history, ticket counts, export, and the business profile —
           all from the same ticket list as the inbox above. */}
@@ -2287,6 +2290,7 @@ export default function DemoCall({
         clinicalSummary={clinicalSummary}
         adminSummary={adminSummary}
         operationsSummary={opsSummary}
+        frontDeskSummary={frontSummary}
         onSelectTicket={selectTicket}
       />
     </>

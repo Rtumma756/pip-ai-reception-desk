@@ -8,7 +8,9 @@
    only: the case-reference / callback-purpose / needs-human rows on
    the ticket panel, and the Toronto-time label on the callback time. */
 
-import { torontoTime } from "./business";
+import { torontoTime, type SavedTicket } from "./business";
+import { adminExtras } from "./admin";
+import { opsExtras } from "./operations";
 import type { TicketRows, Turn } from "./demo";
 import { fmtTalkSecs } from "./voice";
 
@@ -267,7 +269,9 @@ export function TicketPanel({
         ) : null}
         {rows.opsKind ? (
           <div className="ticket-row">
-            <dt>Call-center operations (simulated)</dt>
+            <dt>{["recall", "check-in", "check-out"].includes(rows.opsKind)
+              ? "Front desk — recalls & check-in/out (simulated)"
+              : "Call-center operations (simulated)"}</dt>
             <dd>
               {rows.opsKind}
               {rows.opsState ? ` · ${rows.opsState}` : ""}
@@ -399,4 +403,43 @@ export function TicketSearchBar({ query, onQuery, filter, onFilter, countFor }: 
       </div>
     </>
   );
+}
+
+/* Phase 14: live-ticket extras construction, moved verbatim from
+   app/demo.tsx to fund the front-desk wiring under the per-file
+   deploy cap (split before growing; behaviour unchanged). */
+export function liveTicketExtras(
+  t: SavedTicket | null,
+  phoneNumber: string | null,
+  reviewState: string | undefined,
+  caseReference: string | null,
+  afterHoursNow: boolean,
+) {
+  return {
+    callbackAt: t?.callbackAt,
+    callbackPurpose: t?.callbackPurpose,
+    caseReference: t?.caseReference ?? caseReference ?? undefined,
+    needsHuman: t?.needsHuman,
+    reviewState,
+    routedTo: t?.routedTo,
+    routingReason: t?.routingReason,
+    callbackAgreedInCall: t?.callbackAgreedInCall,
+    priority: t?.priority,
+    phoneNumber: t?.phoneNumber ?? phoneNumber ?? undefined,
+    afterHours: t?.afterHours ?? (afterHoursNow || undefined),
+    promisedWindow: t?.promisedWindow,
+    identityState: t?.identityState,
+    clinicalKind: t?.clinicalKind,
+    clinicalState: t?.clinicalState,
+    clinicalQueue: t?.clinicalQueue,
+    clinicalDetail: t?.clinicalDetail,
+    clinicalTurnaround: t?.clinicalTurnaround,
+    ...adminExtras(t),
+    ...opsExtras(t),
+    lifecycleKind: t?.lifecycleKind,
+    appointmentLabel: t?.appointmentLabel,
+    lifecycleState: t?.lifecycleState,
+    barrier: t?.barrier,
+    lateMinutes: t?.lateMinutes,
+  };
 }

@@ -174,8 +174,11 @@ export type SavedTicket = TicketRows & {
   adminDetail?: string;
   adminTurnaround?: string;
   adminFee?: string;
-  /* Phase 13: call-center operations. Absent on older tickets. */
-  opsKind?: "hold" | "voicemail" | "mass-reschedule" | "complaint" | "non-patient" | "proxy" | "language" | "accessibility";
+  /* Phase 13: call-center operations. Absent on older tickets.
+     Phase 14 extends the same field set with front-desk kinds
+     (recall / check-in / check-out) so panel/inbox/search/export
+     cannot drift — see docs/PHASE14.md §0. */
+  opsKind?: "hold" | "voicemail" | "mass-reschedule" | "complaint" | "non-patient" | "proxy" | "language" | "accessibility" | "recall" | "check-in" | "check-out";
   opsState?: string;
   opsQueue?: string;
   opsDetail?: string;
@@ -1232,6 +1235,13 @@ export type OperationsSummary = {
   language: number; accessibility: number;
 };
 
+/* Phase 14: recalls + check-in/out counts, from the front-desk
+   store (app/recalls.tsx). */
+export type FrontDeskSummary = {
+  recallsDue: number; recallsAwaiting: number; optedOut: number;
+  checkIns: number; waiting: number; checkOuts: number;
+};
+
 export type LiveCallInfo = {
   caller: string;
   need: string;
@@ -1251,6 +1261,7 @@ export function Dashboard({
   clinicalSummary,
   adminSummary,
   operationsSummary,
+  frontDeskSummary,
 }: {
   tickets: SavedTicket[];
   profile: BusinessProfile;
@@ -1273,6 +1284,8 @@ export function Dashboard({
   adminSummary?: AdminSummary | null;
   /* Phase 13: operations queue counts, from the operations store. */
   operationsSummary?: OperationsSummary | null;
+  /* Phase 14: recall/check-in/out counts, from the front-desk store. */
+  frontDeskSummary?: FrontDeskSummary | null;
 }) {
   const [query, setQuery] = useState("");
   /* Phase 5: "Clear saved tickets" clears the dashboard search too.
@@ -1680,6 +1693,27 @@ export function Dashboard({
             {operationsSummary.accessibility === 1 ? "" : "s"} open.
             PIP does not interpret and provides no TTY/relay/ASL service.{" "}
             <a href="#operations">Open the operations queues</a>
+          </p>
+        </div>
+      ) : null}
+
+      {frontDeskSummary ? (
+        <div className="morning-queue" aria-label="Recalls and check-in out summary (simulated)">
+          <h4>Recalls &amp; check-in/out (simulated)</h4>
+          <p className="cc-sub">
+            Simulated outreach only — no real message is sent and
+            opt-outs are honoured permanently: {frontDeskSummary.recallsDue}{" "}
+            recall{frontDeskSummary.recallsDue === 1 ? "" : "s"} due / awaiting
+            simulated outreach · {frontDeskSummary.recallsAwaiting} awaiting
+            patient response · {frontDeskSummary.optedOut} opted out of
+            recall contact (no further outreach) · {frontDeskSummary.checkIns}{" "}
+            check-in{frontDeskSummary.checkIns === 1 ? "" : "s"} expected/open
+            ({frontDeskSummary.waiting} in the waiting room) ·{" "}
+            {frontDeskSummary.checkOuts} check-out
+            {frontDeskSummary.checkOuts === 1 ? "" : "s"} ready/open.
+            Fees come only from the sample schedule and payment is
+            handled by staff — PIP never takes payment.{" "}
+            <a href="#frontdesk">Open recalls &amp; check-in/out</a>
           </p>
         </div>
       ) : null}

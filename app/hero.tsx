@@ -207,6 +207,9 @@ function opsTitle(t: SavedTicket): string {
     case "proxy": return "Caregiver Message";
     case "language": return "Interpreter Booking";
     case "accessibility": return "Accessibility Preference";
+    case "recall": return "Recall Campaign";
+    case "check-in": return "Check-In";
+    case "check-out": return "Check-Out";
     default: return t.need;
   }
 }
@@ -218,7 +221,8 @@ export function deriveActivity(tickets: SavedTicket[]): ActivityCard[] {
     const lifecycleOnly = t.scenario === "Appointment lifecycle (simulated)" ||
       t.scenario === "Clinical requests (simulated)" ||
       t.scenario === "Admin, coverage & money (simulated)" ||
-      t.scenario === "Call-center operations (simulated)";
+      t.scenario === "Call-center operations (simulated)" ||
+      t.scenario === "Recalls & check-in/out (simulated)";
     if (!lifecycleOnly) events.push({
       key: `${t.id}-answered`, kind: "call", seq: base,
       at: eventTime(timelineTime(t, "inbound") ?? t.createdAt),

@@ -276,6 +276,7 @@ await back();
 await opsMenu();
 await click("Calling for someone else");
 await click("Calling for Maya Patel");
+await click("I'm Alex Patel, caregiver code 4417");
 t = await text();
 check("proxy consent on file + scope limits",
   /Recorded consent is on file for Alex Patel/.test(t)
@@ -504,6 +505,7 @@ try { await click("Got it"); } catch { /* seen */ }
 await opsMenu();
 await click("Calling for someone else");
 await click("Calling for Sam Rivera");
+await click("I'm Jordan Lee, caregiver code 5528");
 t = await text();
 check("confirmed consent honoured, messages-only scope",
   /Recorded consent is on file for Jordan Lee/.test(t)

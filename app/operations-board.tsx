@@ -381,7 +381,7 @@ export function OperationsSection({
 
         {panel("Caregiver and proxy consent (simulated)",
           "Caregiver / proxy & consent records (simulated)",
-          "No disclosure or changes for another person without recorded consent on file. Absent or revoked consent means message-taking only + staff review. Scope is honoured.",
+          "No disclosure or changes for another person without recorded consent on file. Absent or revoked consent means message-taking only + staff review. Scope is honoured, and the caller must verify as the named caregiver (name + synthetic caregiver code) before appointment help.",
           <>
             {byKind("proxy").length === 0 ? empty("caregiver items") : (
               <ul className="live-conv-list">
@@ -399,7 +399,7 @@ export function OperationsSection({
                 <li key={c.id} className="lifecycle-row">
                   <span className="live-conv-main">
                     <b>Consent: {c.patient} → {c.caregiver}</b>
-                    <small>Scope: {c.scope} · Status: {c.status} · {c.source}</small>
+                    <small>Scope: {c.scope} · Status: {c.status} · {c.source}{c.caregiverCode ? ` · Synthetic caregiver code ${c.caregiverCode} (sample — caregiver states name + code, verified before appointment help)` : ""}</small>
                   </span>
                   {c.status !== "revoked" ? (
                     <span className="lifecycle-actions">

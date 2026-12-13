@@ -25,6 +25,7 @@ import {
 import { callbackSlots, defaultPurposeFor, type CallbackSlot } from "./callback";
 import { closeAdminForTicket } from "./admin";
 import { closeOpsForTicket } from "./operations";
+import { closeFrontForTicket } from "./recalls";
 import { closeClinicalForTicket } from "./clinical";
 import { closeLifecycleForTicket } from "./lifecycle";
 
@@ -433,6 +434,7 @@ export function useTicketActions(deps: {
     const clinicalState = closeClinicalForTicket(id);
     const adminState = closeAdminForTicket(id);
     const opsState = closeOpsForTicket(id);
+    const frontState = closeFrontForTicket(id);
     const lifecycleClosed = closeLifecycleForTicket(id);
     const latePending = current.lifecycleKind === "late" &&
       (current.lifecycleState ?? "").startsWith("Staff decision pending");
@@ -440,6 +442,7 @@ export function useTicketActions(deps: {
       clinicalState ? "clinical queue record closed" : "",
       adminState ? "admin queue record closed" : "",
       opsState ? "operations queue record closed" : "",
+      frontState ? "front-desk queue record closed" : "",
       lifecycleClosed || latePending ? "lifecycle queue record closed" : "",
     ].filter(Boolean).join(", ");
     mutateTicket(id, (t) => ({
@@ -449,13 +452,14 @@ export function useTicketActions(deps: {
       ...(clinicalState ? { clinicalState } : {}),
       ...(adminState ? { adminState } : {}),
       ...(opsState ? { opsState } : {}),
+      ...(frontState ? { opsState: frontState } : {}),
       ...(latePending
         ? { lifecycleState: "Late decision closed by staff from inbox (simulated)" }
         : lifecycleClosed && t.lifecycleState
           ? { lifecycleState: "Closed by staff from inbox (simulated)" }
           : {}),
       ...(synced
-        ? { outcome: `${t.outcome} · Resolved from inbox — ${synced}; no clinical, waiver, records or payment decision was made by PIP, and no complaint-review, consent or cancellation decision either (simulated)` }
+        ? { outcome: `${t.outcome} · Resolved from inbox — ${synced}; no clinical, waiver, records or payment decision was made by PIP, and no complaint-review, consent or cancellation decision either, and no recall response/opt-out, check-in, follow-up booking or payment decision (simulated)` }
         : {}),
       timeline: appendTimeline(t.timeline, [
         {
