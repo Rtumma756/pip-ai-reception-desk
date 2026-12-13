@@ -128,3 +128,79 @@ above was created; production alias and
 voice = stubbed SpeechRecognition; real mic/voice and the
 batched phone test remain parent/user gates. Independent QA is
 the next step; no merge without parent sequencing.
+
+## Fix round (independent QA NO-SHIP, 2026-12-12)
+
+QA report `docs/QA-REPORT-PHASE10-INDEPENDENT.md` on branch
+`pip-phase10-qa` (79/92, defects D1–D9). All 9 fixed on
+`pip-phase10`; matcher frozen (diff vs `34e6272` empty),
+production untouched, Preview only. Changes in
+`app/lifecycle.tsx` (81,772 B) + `app/hero.tsx` (27,158 B);
+`app/demo.tsx` unchanged at 91,046 B; spec clarifications in
+`docs/PHASE10.md` (D1 fairness choice, D7 reset semantics).
+
+- **D1 HIGH** — one pending offer per person: `maybeOffer` skips
+  waiters already holding a pending offer (slot passes to next
+  eligible, else rests Open — documented fairness choice);
+  accept re-checks entry still waiting + not already booked into
+  another offered slot (second accept refused honestly, offer
+  expires, slot passes on); accepting expires any other pending
+  offer for that person and re-offers its slot; leaving the
+  waitlist withdraws a pending offer and passes the slot on.
+- **D2** — preference filter removed (preference recorded, not a
+  filter): staff-cancel auto-offers to first waiting per spec
+  §4; declining a staff-originated offer passes to next waiter.
+  Staff "Offer to waitlist" while pending is an honest no-op
+  naming the holder, never a duplicate.
+- **D3** — duplicate late report (board or in-call, within or
+  beyond grace) updates the one unresolved late ticket in place;
+  staff decision resolves it fully, no orphan duplicate.
+- **D4** — late→waitlist and no-show→waitlist refuse a second
+  entry for an existing waiter, naming their position.
+- **D5** — barrier + fee-review combine in either order: barrier
+  capture never clears needsHuman or drops the fee review; fee
+  request never overwrites the barrier; both visible in state,
+  outcome and queue row. Rebook/waitlist after fee/unwell keep
+  the human flag.
+- **D6** — change-request and fee-review route Priya —
+  Reception (spec §§1/6); beyond-grace late also Priya;
+  feeling unwell still Nurse Alex.
+- **D7** — reset withdraws pending offers (ticket resolved +
+  timeline note) and pre-reset tickets stop driving the board
+  (`resetIgnoredTicketIds`), so reset + a later ticket change
+  (incl. the Sam-call-cancel variant) files no duplicate offer.
+- **D8** — activity cards label lifecycle-only tickets by actual
+  event ("Backfill Offer Pending", "Late Arrival — Staff
+  Decision", "Needs Human Review"); no fabricated "Call
+  Answered"/"Call Transferred"/"Appointment Booked".
+- **D9** — reminders pending counts actionable only (stale
+  excluded) in board + Command Center summaries.
+
+Self-test (local production build, headless, stubbed SR):
+build clean; lint 0 errors, 7 pre-existing warnings.
+Independent QA probe **91/91** — every check passes; the count
+is 91 not 92 because E6 (accept-both double-book) is conditional
+on Elena holding 2 pending offers, which D1 now prevents, so
+that check no longer executes. The double-accept guard itself
+is covered by new `scripts/verify-phase10-fixround.mjs`
+**12/12** (legacy double-offer accept, second-accept refusal,
+Sam-call reset duplicate, no-show duplicate waiter, barrier+fee
+both orders, activity labels, stale counts). Builder
+`verify-phase10` **70/70** unchanged (no probe edits).
+Regression: whitelist **630/630** (wrong commits 0/478, clear
+134/134), phase9 **57/57** (first run 56/57 on a resource-load
+timeout console error, clean on re-run), phase9-fixround
+**20/20**, rebrand **39/39**, rebrand-fixround **26/26**,
+merge **20/20**. 390/834/1440 zero overflow, zero console
+errors in lifecycle probes. All app/voice files ≤ 92,160 B.
+
+Preview deployed (one completed attempt via
+`scripts/deploy-vercel.mjs`; an initial foreground dispatch was
+killed by the tool timeout mid-upload and the background run
+resumed staged files): https://pip-ai-reception-desk-6b60ci91q-rtumma756.vercel.app
+(deployment `dpl_ELP7kftzfv6ernrdPH7fym3KcCew`, target null,
+alias [] — Preview only). Verified HTTP 200 with the lifecycle
+section in served HTML. Production untouched: no production
+deploy, no alias move, never re-pinned to
+`dpl_Aou9dSGL3XwghmgRJmcLygbe4RTN`. Independent re-QA is the
+next step; no merge without parent sequencing.

@@ -139,11 +139,41 @@ function timelineTime(t: SavedTicket, ...types: string[]): string | undefined {
   return best;
 }
 
+/* D8 honesty: lifecycle-only tickets (board/reminder/waitlist/
+   backfill/late/no-show actions with no call behind them) are
+   labelled by their actual event — never "Call Answered",
+   "Call Transferred" or a fabricated "Appointment Booked".
+   In-call confirm/late tickets carry a call scenario and keep
+   the call cards. */
+function lifecycleTitle(t: SavedTicket): string {
+  const state = t.lifecycleState ?? "";
+  if (/Offer pending/.test(state)) return "Backfill Offer Pending";
+  if (/Backfill accepted/.test(state)) return "Backfill Accepted";
+  if (/Offer declined/.test(state)) return "Backfill Offer Declined";
+  if (/Offer (expired|withdrawn)/.test(state)) return "Backfill Offer Closed";
+  if (/Staff decision pending/.test(state)) return "Late Arrival — Staff Decision";
+  if (/Within grace/.test(state)) return "Running Late — Within Grace";
+  if (/Staff override/.test(state)) return "Late Arrival — Seen Anyway";
+  if (/Rebooked/.test(state)) return "Appointment Rebooked";
+  if (/Fee review/.test(state)) return "Fee Review Requested";
+  if (/Barrier captured/.test(state)) return "No-Show Barrier Captured";
+  if (/Already on waitlist|On waitlist|Added to waitlist/.test(state)) return "On the Waitlist";
+  if (/Left waitlist/.test(state)) return "Left the Waitlist";
+  if (/Reminder confirmed/.test(state)) return "Reminder Confirmed";
+  if (/Reminder cancelled|Cancelled by staff/.test(state)) return "Appointment Cancelled";
+  if (/Reminder rescheduled/.test(state)) return "Appointment Rescheduled";
+  if (/Follow-up declined/.test(state)) return "Follow-Up Declined";
+  if (/No-show/.test(state)) return "No-Show Follow-Up";
+  if (/Waiting/.test(state)) return "Joined the Waitlist";
+  return t.need;
+}
+
 export function deriveActivity(tickets: SavedTicket[]): ActivityCard[] {
   const events: (ActivityCard & { seq: number; at: number | null })[] = [];
   tickets.forEach((t, i) => {
     const base = i * 10;
-    events.push({
+    const lifecycleOnly = t.scenario === "Appointment lifecycle (simulated)";
+    if (!lifecycleOnly) events.push({
       key: `${t.id}-answered`, kind: "call", seq: base,
       at: eventTime(timelineTime(t, "inbound") ?? t.createdAt),
       title: "Call Answered", detail: `${t.caller} · ${t.id}`,
@@ -151,9 +181,12 @@ export function deriveActivity(tickets: SavedTicket[]): ActivityCard[] {
     events.push({
       key: `${t.id}-request`, kind: "request", seq: base + 1,
       at: eventTime(timelineTime(t, "ticket-created") ?? t.createdAt),
-      title: "Service Request Created", detail: `${t.id} · ${t.need}`,
+      title: lifecycleOnly ? lifecycleTitle(t) : "Service Request Created",
+      detail: lifecycleOnly
+        ? `${t.caller} · ${t.appointmentLabel ?? t.id}`
+        : `${t.id} · ${t.need}`,
     });
-    const booked =
+    const booked = !lifecycleOnly &&
       t.slot && t.slot !== "—" && !t.slot.startsWith("Cancelled") &&
       t.status !== "Cancelled";
     if (booked) {
@@ -192,7 +225,10 @@ export function deriveActivity(tickets: SavedTicket[]): ActivityCard[] {
           timelineTime(t, "human-handoff", "needs-human"),
           t.createdAt,
         ),
-        title: "Call Transferred", detail: "To human agent (with context)",
+        title: lifecycleOnly ? "Needs Human Review" : "Call Transferred",
+        detail: lifecycleOnly
+          ? `${t.caller} · ${t.assignee ?? "front desk"}`
+          : "To human agent (with context)",
       });
     }
     if (t.callbackCompletedAt) {

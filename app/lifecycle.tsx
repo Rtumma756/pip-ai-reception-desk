@@ -95,6 +95,12 @@ export type LifecycleStore = {
   offers: Offer[];
   reminders: Reminder[];
   seq: number;
+  /* Ticket ids that existed at the last board reset (D7): reset
+     restores the sample day and withdraws pending offers; those
+     older tickets stay in the inbox unchanged but no longer drive
+     the board, so a later ticket change cannot re-free a slot or
+     file a duplicate offer. New tickets sync normally. */
+  resetIgnoredTicketIds?: string[];
 };
 
 const appt = (
@@ -161,7 +167,15 @@ export function lifecycleSummary(store: LifecycleStore, tickets: SavedTicket[]):
     open: store.appointments.filter((a) => a.status === "open").length,
     waitlist: store.waitlist.filter((w) => w.status === "waiting").length,
     offers: store.offers.filter((o) => o.status === "pending").length,
-    reminders: store.reminders.filter((r) => r.status === "pending").length,
+    /* D9: count actionable reminders only — a stale reminder (its
+       appointment already cancelled/moved/no-show) needs no action
+       and must not inflate the board/Command Center pending count. */
+    reminders: store.reminders.filter((r) => {
+      if (r.status !== "pending") return false;
+      const a = store.appointments.find((x) => x.id === r.apptId);
+      return !!a && a.patient === r.patient &&
+        a.status !== "cancelled" && a.status !== "no-show";
+    }).length,
     noShows: store.appointments.filter((a) => a.status === "no-show" && a.followUp !== "Closed").length,
     lateDecisions: tickets.filter(
       (t) => t.lifecycleKind === "late" && (t.lifecycleState ?? "").startsWith("Staff decision pending"),
@@ -221,21 +235,17 @@ function patchTicket(
   return list;
 }
 
-/* Preference match for automatic offers. Staff "Offer to waitlist"
-   ignores preference (staff judgement, labelled as such). */
-function preferenceMatches(preference: string, a: Appointment): boolean {
-  const p = preference.toLowerCase();
-  if (p === "earliest" || p === "any") return true;
-  if (p === "morning") return a.part === "morning";
-  if (p === "afternoon") return a.part === "afternoon";
-  if (p.includes("friday morning")) return a.day === "Friday" && a.part === "morning";
-  if (p.includes("friday")) return a.day === "Friday";
-  return true;
-}
-
 /* Offer a freed slot to the first waiting person in fair order who
-   has not already declined/expired for this slot. Mutates the draft
-   store + ticket list; returns the offer ticket or null. */
+   has not already declined/expired for this slot (spec §4 — D2:
+   preference is recorded on the entry but is NOT a filter; the
+   undisclosed preference filter that starved non-Friday slots is
+   removed, so staff-cancel and decline/expiry chains offer in the
+   same fair order as every other source). D1 fairness choice: a
+   waiter who already holds a pending offer is skipped for this
+   slot — one person never holds two pending offers — and the slot
+   passes to the next eligible waiter; if nobody is eligible it
+   rests Open with the staff "Offer to waitlist" action. Mutates
+   the draft store + ticket list; returns the offer or null. */
 function maybeOffer(
   store: LifecycleStore, tickets: SavedTicket[], apptId: string,
   opts: { ignorePreference?: boolean; freshRound?: boolean } = {},
@@ -247,9 +257,14 @@ function maybeOffer(
     opts.freshRound ? [] :
     store.offers.filter((o) => o.apptId === apptId && o.status !== "pending").map((o) => o.waitId),
   );
+  const pendingHolders = new Set(
+    store.offers.filter((o) => o.status === "pending")
+      .flatMap((o) => [o.waitId, o.patient.toLowerCase()]),
+  );
   const next = [...store.waitlist]
     .filter((w) => w.status === "waiting" && !tried.has(w.id))
-    .filter((w) => opts.ignorePreference || preferenceMatches(w.preference, a))
+    .filter((w) => !pendingHolders.has(w.id) &&
+      !pendingHolders.has(w.patient.toLowerCase()))
     .sort((x, y) => x.seq - y.seq)[0];
   if (!next) return null;
   const offer: Offer = {
@@ -408,11 +423,13 @@ export function LifecycleSection({
     const s = loadLifecycle();
     let changed = false;
     const t = loadTickets();
+    const ignored = new Set(s.resetIgnoredTicketIds ?? []);
     for (const slotId of ["wed-am", "thu-am", "thu-pm"]) {
       const a = s.appointments.find((x) => x.id === slotId);
       if (!a) continue;
       const holders = tickets.filter(
-        (x) => x.slot === a.slotLabel && x.status !== "Cancelled" && x.scenario !== "Appointment lifecycle (simulated)",
+        (x) => x.slot === a.slotLabel && x.status !== "Cancelled" &&
+          x.scenario !== "Appointment lifecycle (simulated)" && !ignored.has(x.id),
       );
       if (holders.length && a.status === "open" && !s.offers.some((o) => o.apptId === a.id && o.status === "pending")) {
         a.patient = holders[0].caller; a.status = "booked";
@@ -423,7 +440,7 @@ export function LifecycleSection({
       if (a.patient && (a.ticketRefs ?? 0) !== refs) { a.ticketRefs = refs; changed = true; }
     }
     const fri = s.appointments.find((x) => x.id === "fri-1100");
-    const sam = tickets.find((x) => x.caller === "Sam Rivera" && x.scenario === "Reschedule / cancel");
+    const sam = tickets.find((x) => x.caller === "Sam Rivera" && x.scenario === "Reschedule / cancel" && !ignored.has(x.id));
     if (fri && sam && fri.patient === "Sam Rivera" && (fri.status === "booked" || fri.status === "confirmed")) {
       if (sam.status === "Cancelled") {
         fri.patient = null; fri.status = "open";
@@ -530,9 +547,12 @@ export function LifecycleSection({
         return `Simulated reminder queued for ${a.patient} — no real SMS or email was sent.`;
       }
       if (action === "offer-again") {
+        const pending = s.offers.find((o) => o.apptId === a.id && o.status === "pending");
+        if (pending)
+          return `${a.slotLabel} is already offered to ${pending.patient} — no duplicate offer made (simulated).`;
         const offer = maybeOffer(s, t, a.id, { ignorePreference: true, freshRound: true });
         return offer ? `${a.slotLabel} offered to ${offer.patient} (staff offer, simulated).`
-          : "Nobody is waiting for that slot right now.";
+          : "Nobody eligible is waiting for that slot right now — anyone waiting already holds a pending offer, or the waitlist is empty.";
       }
       if (action === "cancel") {
         if (!a.patient || a.status === "cancelled" || a.status === "open") return "That slot is already open.";
@@ -574,6 +594,31 @@ export function LifecycleSection({
       const within = minutes <= profile.lateGraceMinutes;
       a.note = within ? `Running ${minutes} min late — within grace (simulated)`
         : `Running ${minutes} min late — staff decision pending (simulated)`;
+      /* D3: one late ticket per person+appointment while it is
+         unresolved — a repeat report (within or beyond grace)
+         updates that ticket in place instead of filing a second
+         staff-decision ticket that would orphan in the queue. */
+      const existing = t.find((x) => x.lifecycleKind === "late" &&
+        x.caller === a.patient && x.appointmentLabel === a.slotLabel &&
+        ((x.lifecycleState ?? "").startsWith("Staff decision pending") ||
+         (x.lifecycleState ?? "").startsWith("Within grace")));
+      if (existing) {
+        patchTicket(t, existing.id, {
+          status: within ? "Open — running late, within grace" : "Open — late arrival, staff decision",
+          staffStatus: within ? undefined : "Open — late arrival, staff decision",
+          needsHuman: !within, lateMinutes: minutes,
+          ...(existing.assigneeSource === "manual" ? {} :
+            { assignee: "Priya — Reception", routedTo: "Priya — Reception" }),
+          lifecycleState: within ? "Within grace (simulated)" : "Staff decision pending (simulated)",
+          callback: within ? "Within grace — check in on arrival (simulated)"
+            : "Staff decision pending — front desk to confirm options (simulated)",
+          outcome: within ? `Running ${minutes} minutes late — within the ${profile.lateGraceMinutes}-minute grace period`
+            : `Running ${minutes} minutes late — past the ${profile.lateGraceMinutes}-minute grace period`,
+        }, ev(within ? "late-within-grace" : "late-staff-decision",
+          within ? "Running late — within grace (simulated)" : "Late arrival — staff decision (simulated)",
+          `${minutes} minutes late for ${a.slotLabel}; grace ${profile.lateGraceMinutes} minutes`));
+        return `${a.patient} was already reported late for ${a.slotLabel} — ticket ${existing.id} updated, no duplicate filed (simulated).`;
+      }
       const ticket = newTicket({
         caller: a.patient, need: "Late arrival",
         status: within ? "Open — running late, within grace" : "Open — late arrival, staff decision",
@@ -609,6 +654,26 @@ export function LifecycleSection({
             ev("backfill-expired", "Backfill offer expired (simulated)", `${o.slotLabel} was no longer free`));
           return "That slot is no longer free, so the offer has expired — no change to the schedule.";
         }
+        /* D1: re-check at accept time — the entry must still be
+           waiting and the person must not already be booked into
+           another offered slot. A second accept (legacy double
+           offer, two-tab race) is refused honestly, this offer
+           expires, and the slot passes to the next eligible waiter. */
+        const alreadyBookedOffer = s.offers.some((x) => x.id !== o.id &&
+          x.status === "accepted" && x.patient.toLowerCase() === o.patient.toLowerCase() &&
+          s.appointments.some((y) => y.id === x.apptId && y.patient === o.patient &&
+            (y.status === "booked" || y.status === "confirmed")));
+        if (!w || w.status !== "waiting" || alreadyBookedOffer) {
+          o.status = "expired";
+          if (a.note?.includes(o.patient)) a.note = undefined;
+          patchTicket(t, o.ticketId, { status: "Resolved",
+            lifecycleState: "Offer expired — already booked / no longer waiting (simulated)",
+            outcome: `${o.patient} is no longer waiting or is already booked into another offered slot — second accept refused, no double-booking` },
+            ev("backfill-expired", "Backfill accept refused (simulated)",
+              `${o.patient} — ${o.slotLabel}: entry no longer waiting or already booked`));
+          const next = maybeOffer(s, t, a.id);
+          return `${o.patient} is no longer waiting or is already booked into another slot, so this offer has expired — no double-booking (simulated).${next ? ` ${o.slotLabel} is now offered to ${next.patient}.` : ""}`;
+        }
         o.status = "accepted";
         a.patient = o.patient; a.status = "booked";
         a.source = "Waitlist backfill accepted (simulated)"; a.note = undefined;
@@ -619,16 +684,38 @@ export function LifecycleSection({
           callback: "Backfill accepted (simulated) — no real message was sent",
           outcome: `Moved to ${o.slotLabel} from the waitlist (simulated)`,
         }, ev("backfill-accepted", "Backfill accepted (simulated)", `${o.patient} moved to ${o.slotLabel}`));
+        /* Any other pending offer for this person (legacy double
+           offer) expires now and its slot re-offers in fair order,
+           so accepting can never leave a second live offer behind. */
+        const otherSlots: string[] = [];
+        for (const x of s.offers) {
+          if (x.id !== o.id && x.status === "pending" &&
+              (x.waitId === o.waitId || x.patient.toLowerCase() === o.patient.toLowerCase())) {
+            x.status = "expired"; otherSlots.push(x.apptId);
+            const xa = s.appointments.find((y) => y.id === x.apptId);
+            if (xa?.note?.includes(x.patient)) xa.note = undefined;
+            patchTicket(t, x.ticketId, { status: "Resolved",
+              lifecycleState: "Offer expired — accepted another slot (simulated)",
+              outcome: `${x.patient} accepted ${o.slotLabel} — this offer expired, no double-booking` },
+              ev("backfill-expired", "Backfill offer expired (simulated)",
+                `${x.patient} accepted ${o.slotLabel}; ${x.slotLabel} offer withdrawn`));
+          }
+        }
         let chain = "";
         if (w?.laterApptId) {
           const later = s.appointments.find((x) => x.id === w.laterApptId);
-          if (later && later.patient === o.patient) {
+          if (later && later.patient === o.patient &&
+              (later.status === "booked" || later.status === "confirmed")) {
             later.patient = null; later.status = "open";
             later.source = "Freed — waitlister accepted an earlier slot (simulated)"; later.note = undefined;
             const next = maybeOffer(s, t, later.id);
             chain = next ? ` Their later ${later.slotLabel} slot is now offered to ${next.patient}.`
               : ` Their later ${later.slotLabel} slot is now open.`;
           }
+        }
+        for (const slotId of otherSlots) {
+          const reoffered = maybeOffer(s, t, slotId);
+          if (reoffered) chain += ` ${reoffered.slotLabel} is now offered to ${reoffered.patient}.`;
         }
         return `${o.patient} accepted ${o.slotLabel} (simulated).${chain}`;
       }
@@ -686,7 +773,22 @@ export function LifecycleSection({
       patchTicket(t, w.ticketId, { status: "Resolved", lifecycleState: "Left waitlist (simulated)",
         outcome: "Left the waitlist (simulated)" },
         ev("waitlist-left", "Left waitlist (simulated)", w.patient));
-      return `${w.patient} left the waitlist (simulated).`;
+      let passed = "";
+      for (const o of s.offers) {
+        if (o.status === "pending" && o.waitId === w.id) {
+          o.status = "expired";
+          const oa = s.appointments.find((x) => x.id === o.apptId);
+          if (oa?.note?.includes(o.patient)) oa.note = undefined;
+          patchTicket(t, o.ticketId, { status: "Resolved",
+            lifecycleState: "Offer expired — left waitlist (simulated)",
+            outcome: `${o.patient} left the waitlist — offer of ${o.slotLabel} withdrawn` },
+            ev("backfill-expired", "Backfill offer expired (simulated)",
+              `${o.patient} left the waitlist; ${o.slotLabel} offer withdrawn`));
+          const next = maybeOffer(s, t, o.apptId);
+          if (next) passed = ` ${o.slotLabel} is now offered to ${next.patient}.`;
+        }
+      }
+      return `${w.patient} left the waitlist (simulated).${passed}`;
     });
 
   const lateDecision = (ticketId: string, kind: "override" | "rebook" | "waitlist") =>
@@ -720,10 +822,24 @@ export function LifecycleSection({
           ev("late-decision", "Late decision — rebooked (simulated)", target.slotLabel));
         return `${ticket.caller} rebooked to ${target.slotLabel} (simulated).`;
       }
+      /* D4: never duplicate an existing waiter. */
+      const already = [...s.waitlist].filter((w) => w.status === "waiting")
+        .sort((x, y) => x.seq - y.seq)
+        .findIndex((w) => w.patient.toLowerCase() === ticket.caller.toLowerCase());
+      if (already >= 0) {
+        patchTicket(t, ticketId, { status: "Open — on waitlist", staffStatus: undefined, needsHuman: false,
+          lifecycleKind: "waitlist",
+          lifecycleState: `Already on waitlist at position ${already + 1} — no duplicate entry (simulated)`,
+          outcome: `Already on the waitlist at position ${already + 1} — no duplicate entry made after late arrival (simulated)` },
+          ev("late-decision", "Late decision — already on waitlist (simulated)",
+            `${ticket.caller} already waiting at position ${already + 1}`));
+        return `${ticket.caller} is already on the waitlist at position ${already + 1} — no duplicate entry made (simulated).`;
+      }
       const entry: WaitEntry = {
         id: `wait-${++s.seq}`, patient: ticket.caller, preference: "earliest",
         laterLabel: ticket.appointmentLabel ?? null, laterApptId: a?.id ?? null,
         seq: Math.max(0, ...s.waitlist.map((w) => w.seq)) + 1, status: "waiting",
+        ticketId,
       };
       s.waitlist.push(entry);
       patchTicket(t, ticketId, { status: "Open — on waitlist", staffStatus: undefined, needsHuman: false,
@@ -754,50 +870,99 @@ export function LifecycleSection({
       if (BARRIERS.includes(kind)) {
         a.barrier = kind;
         const unwell = kind === "Feeling unwell";
-        patchTicket(t, ensureTicket(), {
-          barrier: kind, needsHuman: unwell,
-          ...(unwell ? { assignee: "Nurse Alex", routedTo: "Nurse Alex" } : {}),
-          lifecycleState: `Barrier captured: ${kind} (simulated)`,
-          outcome: unwell
-            ? "Barrier: feeling unwell — staff will check in (simulated; no clinical advice given)"
+        /* D5: barrier + fee-review combine in either order — capturing
+           a barrier never clears a pending fee review (or its human
+           flag), and both needs stay visible in state + outcome.
+           D6: unwell routes Nurse Alex; otherwise Priya — Reception
+           (including a pending fee review). */
+        const ticketId = ensureTicket();
+        const cur = t.find((x) => x.id === ticketId);
+        const feePending = a.followUp === "Fee review requested (simulated)" ||
+          /Fee review requested/.test(cur?.lifecycleState ?? "");
+        const assignee = unwell ? "Nurse Alex" : "Priya — Reception";
+        patchTicket(t, ticketId, {
+          barrier: kind, needsHuman: unwell || feePending,
+          assignee, routedTo: assignee,
+          lifecycleState: feePending
+            ? `Barrier captured: ${kind} · Fee review requested — staff decide (simulated)`
             : `Barrier captured: ${kind} (simulated)`,
+          outcome: (unwell
+            ? "Barrier: feeling unwell — staff will check in (simulated; no clinical advice given)"
+            : `Barrier captured: ${kind} (simulated)`) +
+            (feePending ? " · Fee review still pending — staff decide whether a fee applies; PIP doesn't decide or charge anything" : ""),
         }, ev("no-show-followup", "No-show barrier captured (simulated)", kind));
         return unwell
-          ? `Barrier recorded for ${a.patient}. Staff will check in — PIP gives no clinical advice (simulated).`
-          : `Barrier recorded for ${a.patient}: ${kind} (simulated).`;
+          ? `Barrier recorded for ${a.patient}. Staff will check in — PIP gives no clinical advice (simulated).${feePending ? " The fee review stays open for staff." : ""}`
+          : `Barrier recorded for ${a.patient}: ${kind} (simulated).${feePending ? " The fee review stays open for staff." : ""}`;
       }
       if (kind === "rebook") {
         const target = s.appointments.find((x) => x.id === newApptId);
-        if (!target || target.status !== "open") return "That slot is no longer open.";
+        if (!target || target.status !== "open" ||
+            s.offers.some((o) => o.apptId === target.id && o.status === "pending"))
+          return "That slot is no longer open.";
         target.patient = a.patient; target.status = "booked";
         target.source = "Rebooked after no-show (simulated)"; target.note = undefined;
+        const ticketId = ensureTicket();
+        const cur = t.find((x) => x.id === ticketId);
+        const feePending = a.followUp === "Fee review requested (simulated)" ||
+          /Fee review requested/.test(cur?.lifecycleState ?? "");
         a.followUp = "Closed";
-        patchTicket(t, ensureTicket(), { status: "Scheduled", slot: target.slotLabel,
-          appointmentLabel: target.slotLabel, needsHuman: false,
-          lifecycleState: "Rebooked after no-show (simulated)",
-          outcome: `Rebooked to ${target.slotLabel} after no-show (simulated)${a.barrier ? ` · barrier: ${a.barrier}` : ""}` },
+        patchTicket(t, ticketId, { status: "Scheduled", slot: target.slotLabel,
+          appointmentLabel: target.slotLabel,
+          needsHuman: feePending || a.barrier === "Feeling unwell",
+          lifecycleState: `Rebooked after no-show (simulated)${feePending ? " · Fee review requested — staff decide" : ""}`,
+          outcome: `Rebooked to ${target.slotLabel} after no-show (simulated)${a.barrier ? ` · barrier: ${a.barrier}` : ""}${feePending ? " · fee review still pending for staff" : ""}` },
           ev("no-show-followup", "No-show follow-up — rebooked (simulated)", target.slotLabel));
         setRebookFor(null);
         return `${a.patient} rebooked to ${target.slotLabel} (simulated).`;
       }
       if (kind === "waitlist") {
+        /* D4: never duplicate an existing waiter. A pending fee
+           review / unwell check-in stays flagged for a human. */
+        const ticketId = ensureTicket();
+        const cur = t.find((x) => x.id === ticketId);
+        const feePending = a.followUp === "Fee review requested (simulated)" ||
+          /Fee review requested/.test(cur?.lifecycleState ?? "");
+        const humanNeed = feePending || a.barrier === "Feeling unwell";
+        const already = [...s.waitlist].filter((w) => w.status === "waiting")
+          .sort((x, y) => x.seq - y.seq)
+          .findIndex((w) => w.patient.toLowerCase() === (a.patient ?? "").toLowerCase());
+        a.followUp = "Closed";
+        if (already >= 0) {
+          patchTicket(t, ticketId, { status: "Open — on waitlist", needsHuman: humanNeed,
+            lifecycleKind: "waitlist",
+            lifecycleState: `Already on waitlist at position ${already + 1} — no duplicate entry (simulated)${feePending ? " · Fee review requested — staff decide" : ""}`,
+            outcome: `Already on the waitlist at position ${already + 1} — no duplicate entry made after no-show (simulated)${a.barrier ? ` · barrier: ${a.barrier}` : ""}` },
+            ev("no-show-followup", "No-show follow-up — already on waitlist (simulated)",
+              `${a.patient} already waiting at position ${already + 1}`));
+          return `${a.patient} is already on the waitlist at position ${already + 1} — no duplicate entry made (simulated).`;
+        }
         s.waitlist.push({
           id: `wait-${++s.seq}`, patient: a.patient ?? "Patient", preference: "earliest",
           laterLabel: null, laterApptId: null,
           seq: Math.max(0, ...s.waitlist.map((w) => w.seq)) + 1, status: "waiting",
+          ticketId,
         });
-        a.followUp = "Closed";
-        patchTicket(t, ensureTicket(), { status: "Open — on waitlist", needsHuman: false,
-          lifecycleKind: "waitlist", lifecycleState: "On waitlist after no-show (simulated)",
-          outcome: `Added to the waitlist after no-show (simulated)${a.barrier ? ` · barrier: ${a.barrier}` : ""}` },
+        patchTicket(t, ticketId, { status: "Open — on waitlist", needsHuman: humanNeed,
+          lifecycleKind: "waitlist",
+          lifecycleState: `On waitlist after no-show (simulated)${feePending ? " · Fee review requested — staff decide" : ""}`,
+          outcome: `Added to the waitlist after no-show (simulated)${a.barrier ? ` · barrier: ${a.barrier}` : ""}${feePending ? " · fee review still pending for staff" : ""}` },
           ev("no-show-followup", "No-show follow-up — waitlisted (simulated)", a.patient ?? ""));
         return `${a.patient} added to the waitlist (simulated).`;
       }
       if (kind === "fee-review") {
+        /* D5+D6: fee review routes Priya — Reception (spec §6) and
+           combines with any captured barrier instead of overwriting
+           it; an unwell barrier's staff check-in stays in the words.
+           Repeat taps are idempotent (timeline dedupes the event). */
         a.followUp = "Fee review requested (simulated)";
         patchTicket(t, ensureTicket(), { needsHuman: true,
-          lifecycleState: "Fee review requested — staff decide (simulated)",
-          outcome: "Missed-appointment fee review requested — staff decide whether a fee applies; PIP doesn't decide or charge anything (simulated)" },
+          assignee: "Priya — Reception", routedTo: "Priya — Reception",
+          lifecycleState: a.barrier
+            ? `Barrier captured: ${a.barrier} · Fee review requested — staff decide (simulated)`
+            : "Fee review requested — staff decide (simulated)",
+          outcome: "Missed-appointment fee review requested — staff decide whether a fee applies; PIP doesn't decide or charge anything (simulated)" +
+            (a.barrier === "Feeling unwell" ? " · Barrier: feeling unwell — staff will check in (no clinical advice given)" : a.barrier ? ` · Barrier: ${a.barrier}` : "") },
           ev("no-show-followup", "Fee review requested (simulated)", "Staff decide — PIP does not decide or charge"));
         return `Fee review ticketed for ${a.patient} — staff decide; PIP doesn't decide or charge anything (simulated).`;
       }
@@ -811,9 +976,31 @@ export function LifecycleSection({
     });
 
   const resetBoard = () => {
+    /* D7 reset semantics (docs/PHASE10.md §3): the sample day is
+       restored, every pending backfill offer is withdrawn (its
+       ticket resolved with a timeline note — never left "Offer
+       pending" with no offer behind it), and tickets that existed
+       at reset stay in the inbox unchanged but stop driving the
+       board, so the next ticket change cannot re-free a slot or
+       file a duplicate offer. New activity re-syncs normally. */
+    const t = loadTickets();
+    let withdrawn = 0;
+    for (const ticket of t) {
+      if (ticket.lifecycleKind === "backfill" &&
+          (ticket.lifecycleState ?? "").startsWith("Offer pending")) {
+        withdrawn += 1;
+        patchTicket(t, ticket.id, { status: "Resolved",
+          lifecycleState: "Offer withdrawn — simulated schedule reset",
+          outcome: "Backfill offer withdrawn when the simulated schedule was reset — no offer is pending" },
+          ev("backfill-expired", "Backfill offer withdrawn — schedule reset (simulated)",
+            `${ticket.caller} — ${ticket.appointmentLabel ?? "offered slot"}`));
+      }
+    }
     const s = seedLifecycle();
+    s.resetIgnoredTicketIds = t.map((x) => x.id);
     saveLifecycle(s); setStore(s);
-    setNotice("Simulated schedule reset to the sample day. Tickets are unchanged; ticket-linked slots re-sync from the inbox.");
+    setTickets(mergeWriteTickets(t));
+    setNotice(`Simulated schedule reset to the sample day.${withdrawn ? ` ${withdrawn} pending backfill offer${withdrawn === 1 ? "" : "s"} withdrawn.` : ""} Existing tickets stay in the inbox but no longer drive the board; new activity re-syncs.`);
   };
 
   return (
@@ -875,8 +1062,7 @@ export function LifecycleSection({
                         onClick={() => boardAction(a.id, "no-show")}>Mark no-show</button>
                     </>
                   )}
-                  {a.status === "open" && waiting.length > 0 &&
-                    !store.offers.some((o) => o.apptId === a.id && o.status === "pending") && (
+                  {a.status === "open" && waiting.length > 0 && (
                     <button type="button" className="ctl" aria-label={`Offer ${a.slotLabel} to waitlist`}
                       onClick={() => boardAction(a.id, "offer-again")}>Offer to waitlist</button>
                   )}
@@ -1178,7 +1364,11 @@ export function useLifecycleOverlay() {
     if (tag === "lc-change") {
       boardNote(d.scenario.caller, overlay.slotLabel, "Change requested — staff to confirm (simulated)");
       finish("change", {
+        /* D6: change requests route Priya — Reception (spec §1),
+           not the generic needs-human Nurse Alex route. */
         needsHuman: true, lifecycleKind: "confirm",
+        routeTo: { routedTo: "Priya — Reception",
+          reason: "Change request — front desk (simulated)", rule: "R4" },
         appointmentLabel: overlay.slotLabel ?? undefined,
         lifecycleState: "Change requested — stays booked until staff confirm (simulated)",
         events: [ev("change-requested", "Change requested (simulated)",
@@ -1192,11 +1382,45 @@ export function useLifecycleOverlay() {
       boardNote(d.scenario.caller, overlay.slotLabel,
         within ? `Running ${minutes} min late — within grace (simulated)`
           : `Running ${minutes} min late — staff decision pending (simulated)`);
+      /* D3: if the board already filed an unresolved late ticket
+         for this person+appointment, update that one ticket in
+         place instead of filing a second staff-decision ticket on
+         the call record. D6: beyond-grace routes Priya (spec §5). */
+      const ticketsNow = loadTickets();
+      const existing = ticketsNow.find((x) => x.lifecycleKind === "late" &&
+        x.scenario === "Appointment lifecycle (simulated)" &&
+        x.caller === d.scenario.caller &&
+        x.appointmentLabel === overlay.slotLabel &&
+        ((x.lifecycleState ?? "").startsWith("Staff decision pending") ||
+         (x.lifecycleState ?? "").startsWith("Within grace")));
+      if (existing) {
+        patchTicket(ticketsNow, existing.id, {
+          status: within ? "Open — running late, within grace" : "Open — late arrival, staff decision",
+          staffStatus: within ? undefined : "Open — late arrival, staff decision",
+          needsHuman: !within, lateMinutes: minutes,
+          ...(existing.assigneeSource === "manual" ? {} :
+            { assignee: "Priya — Reception", routedTo: "Priya — Reception" }),
+          lifecycleState: within ? "Within grace (simulated)" : "Staff decision pending (simulated)",
+          outcome: within ? `Running ${minutes} minutes late — within the ${d.profile.lateGraceMinutes}-minute grace period`
+            : `Running ${minutes} minutes late — past the ${d.profile.lateGraceMinutes}-minute grace period`,
+        }, ev(within ? "late-within-grace" : "late-staff-decision",
+          within ? "Running late — within grace (simulated)" : "Late arrival — staff decision (simulated)",
+          `${minutes} minutes late for ${overlay.slotLabel ?? ""}; grace ${d.profile.lateGraceMinutes} minutes`));
+        mergeWriteTickets(ticketsNow);
+        finish(within ? "within" : "beyond", {
+          events: [ev(within ? "late-within-grace" : "late-staff-decision",
+            within ? "Running late — within grace (simulated)" : "Late arrival — staff decision (simulated)",
+            `${minutes} minutes late; grace ${d.profile.lateGraceMinutes} minutes`)],
+        });
+        return;
+      }
       finish(within ? "within" : "beyond", {
         lifecycleKind: "late", appointmentLabel: overlay.slotLabel ?? undefined,
         lifecycleState: within ? "Within grace (simulated)" : "Staff decision pending (simulated)",
         lateMinutes: minutes, needsHuman: !within,
-        ...(within ? {} : { staffStatus: "Open — late arrival, staff decision" }),
+        ...(within ? {} : { staffStatus: "Open — late arrival, staff decision",
+          routeTo: { routedTo: "Priya — Reception",
+            reason: "Late arrival — front desk decides (simulated)", rule: "R4" } }),
         events: [ev(within ? "late-within-grace" : "late-staff-decision",
           within ? "Running late — within grace (simulated)" : "Late arrival — staff decision (simulated)",
           `${minutes} minutes late; grace ${d.profile.lateGraceMinutes} minutes`)],

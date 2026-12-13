@@ -69,8 +69,13 @@ Two stores, one truth per fact:
   when another tab writes — two-tab sync covers the board too.
   `?fresh=1` and "Clear saved tickets" reset it to the seed, so a
   shared link always starts from the same sample day. A "Reset
-  simulated schedule" button in the section does the same without
-  touching tickets.
+  simulated schedule" button restores the sample day with honest
+  reset semantics (fix round D7): every pending backfill offer is
+  withdrawn (ticket resolved with a timeline note — never left
+  "Offer pending" with no offer behind it), and tickets that
+  existed at reset stay in the inbox unchanged but stop driving
+  the board, so a later ticket change cannot re-free a slot or
+  file a duplicate offer; new activity re-syncs normally.
 
 The board is a shared resource, derived + seeded:
 
@@ -197,7 +202,16 @@ counts + anchor link), so CC never disagrees with the board.
   cancel/reschedule, staff board cancel, or a waitlister's later
   appointment freed by accepting), the slot is offered to the
   first waiting person who has not already declined/expired for
-  that slot. Offer row: slot, offered to, "expires after 15
+  that slot. Preference is recorded on the entry but is **not** a
+  filter (fix round D2: the undisclosed preference filter that
+  starved non-Friday slots is removed — every source, including
+  staff-cancel and decline/expiry chains, offers in the same fair
+  order). **One pending offer per person (D1 fairness choice):** a
+  waiter who already holds a pending offer is skipped for a newly
+  freed slot, which passes to the next eligible waiter; if nobody
+  is eligible the slot rests Open with the staff "Offer to
+  waitlist" action (clicking it while an offer is pending is an
+  honest no-op naming the current holder, never a duplicate). Offer row: slot, offered to, "expires after 15
   simulated minutes", and the keep-later promise in words:
   "{name}'s later appointment ({slot}) stays booked until they
   accept." An offer ticket (Open, Priya — Reception) records it.
@@ -205,7 +219,14 @@ counts + anchor link), so CC never disagrees with the board.
   updated, event "Backfill accepted (simulated)"), waitlist
   entry closes, and their later appointment is freed and offered
   to the next in line (chain). Accepting a stale offer (slot no
-  longer free) is refused in words and the offer expires.
+  longer free) is refused in words and the offer expires. Accept
+  re-checks that the entry is still waiting and the person is not
+  already booked into another offered slot — a second accept is
+  refused honestly, that offer expires and the slot passes on;
+  accepting also expires any other pending offer for that person
+  and re-offers its slot, so double-booking is impossible.
+  Leaving the waitlist likewise withdraws a pending offer and
+  passes the slot on.
 - **Decline** → offer passes to the next in line; the decliner
   keeps their waitlist position for future slots (fair order is
   not punished for one decline), event recorded.
@@ -245,6 +266,11 @@ staff confirm your options."
 - Board path: "Report running late" on Tom Becker's row (8 or 25
   simulated minutes) creates the same records without a call, so
   the staff queue is demoable standalone.
+- **Duplicate reports (D3)**: one unresolved late ticket per
+  person+appointment — a repeat report (board or in-call, within
+  or beyond grace) updates that ticket in place; no second
+  staff-decision ticket is filed, so a staff decision resolves it
+  fully with no orphan pending duplicate.
 - **Staff decision + override** (lifecycle queue): "See anyway
   (override)" / "Rebook to {open slot}" / "Add to waitlist".
   Each updates the ticket (needs-human cleared on decision),
@@ -274,6 +300,16 @@ message was sent"):
   no repeat contact (honoured, like opt-out).
 - Barrier + action can combine (capture first, then act); acting
   without a barrier is allowed and recorded as "not captured".
+  Barrier + fee-review combine in either order (D5): capturing a
+  barrier after a fee review never clears the fee review or its
+  needs-human flag, and requesting a fee review after a barrier
+  never overwrites the barrier — both needs stay visible in the
+  ticket state/outcome and the queue row. Routing (D6): fee
+  review and change requests go to Priya — Reception; feeling
+  unwell goes to Nurse Alex.
+- **No duplicate waiters (D4)**: late→waitlist and
+  no-show→waitlist refuse a second entry for a person already
+  waiting, in honest words naming their position.
 
 ## 7. Ticket / timeline / search / export / CC sync
 
@@ -292,7 +328,14 @@ waitlist-joined, waitlist-left, backfill-offered,
 backfill-accepted, backfill-declined, backfill-expired,
 late-within-grace, late-staff-decision, late-decision, no-show,
 no-show-followup. Command Center gains the lifecycle summary
-panel (§3); hero activity cards mirror the ticket store as today.
+panel (§3) — reminders pending counts actionable reminders only,
+excluding stale ones (D9), so board and Command Center match
+what staff can act on. Hero activity cards mirror the ticket
+store, labelled by actual event (D8): lifecycle-only tickets
+(board/reminder/waitlist/backfill/late/no-show, no call behind
+them) never claim "Call Answered"/"Call Transferred"/"Appointment
+Booked" — they read e.g. "Backfill Offer Pending", "Late Arrival
+— Staff Decision", "Needs Human Review".
 
 ## 8. Voice lines (Kokoro ×3, speak text = on-screen text)
 
