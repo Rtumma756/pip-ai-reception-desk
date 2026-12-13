@@ -187,3 +187,52 @@ Production untouched confirmation: only the Preview deployment
 above was created; no production deploy, no alias move, and
 `dpl_Aou9dSGL3XwghmgRJmcLygbe4RTN` was not touched. Code commit
 `6f11241` on `pip-phase12`, pushed to origin.
+
+## Fix round — D1 (independent QA CONDITIONAL SHIP, 2026-12-13)
+
+Defect: after generic inbox "Mark resolved" closed a lifecycle
+record (waitlist/no-show/late), board + Command Center counts
+stayed stale in-session until reload (storage correct).
+`app/lifecycle.tsx` reload effect deps were `[tick]` only, vs
+clinical/admin `[tick, tickets]`.
+
+Fix (commit `14eae41`): lifecycle reload deps `[tick, tickets]`
+— one line, +9 B (`app/lifecycle.tsx` 91,235 B, cap 92,160).
+Class audit of every surface reading lifecycle/clinical/admin
+stores: clinical + admin sections already reload on
+`[tick, tickets]`; Command Center strips render the section
+summaries (`onSummary`), so they refresh with the sections;
+hero activity derives directly from the `tickets` prop;
+review queue, inbox lines and dashboard counts derive from
+tickets. Lifecycle was the only stale surface. D2/D3 (LOW
+observations) untouched, as directed.
+
+Probe additions (`scripts/verify-phase12.mjs`, +4 checks):
+generic-resolve each lifecycle record kind — waitlist, backfill
+offer, no-show, reminder — asserting board AND Command Center
+counts each drop by one in-session with no reload (relative
+before/after). A pending reminder carries no ticketId in the
+normal flow (set only when answered), so that branch is
+defensive; the probe simulates a linked pending reminder via
+storage, reloads once so the board shows it, then resolves.
+
+Self-test (local production build of `14eae41`, headless,
+stubbed SR): build clean; lint 0 errors / 7 pre-existing
+warnings; builder probe **88/88** (84 + 4 D1); independent
+probe **97/97** (H4b/H8b now pass); regression spot set
+whitelist **630/630**, phase9 **57/57**, merge **20/20**,
+phase10-independent **91/91**, phase11-independent **86/86**;
+390/834/1440 zero overflow; zero console errors; all files
+≤ 92,160 B; matcher diff vs `a0024c8` empty (frozen).
+
+Preview (one attempt via `scripts/deploy-vercel.mjs`):
+https://pip-ai-reception-desk-ajiqun5l1-rtumma756.vercel.app
+(deployment `dpl_E3CoVRk5WNPtBsEsu2FTSB4miBv9`, target null,
+alias [] — Preview only). Verified HTTP 200 with the admin
+section in served HTML. Probe evidence is the local production
+build of the same commit.
+
+Production untouched confirmation: only the Preview deployment
+above was created; no production deploy, no alias move, and
+`dpl_Aou9dSGL3XwghmgRJmcLygbe4RTN` was not touched. Commits
+`14eae41` (fix) + this report on `pip-phase12`, pushed.
