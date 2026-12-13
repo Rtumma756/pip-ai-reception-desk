@@ -21,6 +21,7 @@ import {
   ticketsToJson,
   torontoTime,
   type BusinessProfile,
+  type ClinicalSummary,
   type LifecycleSummary,
   type SavedTicket,
   type TicketEvent,
@@ -81,14 +82,18 @@ import {
   LifecycleSection, clearLifecycleStore, overlayChoices, overlayLine,
   useLifecycleOverlay,
 } from "./lifecycle";
+import {
+  ClinicalSection, clearClinicalStore, clinicalChoices, clinicalLine,
+  useClinicalOverlay,
+} from "./clinical";
 import { useSpeech } from "./speech";
 import { ReviewPanel, ReviewQueue, reviewStateFor, routeFor, useTicketActions } from "./review";
 import { ShareDemoButton } from "./share";
 import { TOUR_SEEN_KEY } from "./tour";
 import {
-  fmtTalkSecs,
   hasVoiceTurns,
   isIOSDevice,
+  VoiceInputPanel,
   matchSpeechToChoice,
   talkTimeSecs,
   useVoiceCapture,
@@ -189,6 +194,10 @@ export default function DemoCall({
   const [lifecycleTick, setLifecycleTick] = useState(0);
   const lc = useLifecycleOverlay();
   const overlay = lc.overlay;
+  /* Phase 11: clinical-adjacent overlay + queue summary. */
+  const cl = useClinicalOverlay();
+  const clinical = cl.overlay;
+  const [clinicalSummary, setClinicalSummary] = useState<ClinicalSummary | null>(null);
   const [lifecycleSummary, setLifecycleSummary] = useState<LifecycleSummary | null>(null);
   useEffect(() => {
     queueMicrotask(() => {
@@ -216,7 +225,7 @@ export default function DemoCall({
   const voice = useVoiceCapture({
     onFinal: (f) => handleVoiceFinal(f),
     canRestart: () =>
-      started && handoff !== "done" && (overlay !== null || safety !== null || handoff === "offer" || negotiation !== null || beat < scenario.beats.length - 1),
+      started && handoff !== "done" && (overlay !== null || clinical !== null || safety !== null || handoff === "offer" || negotiation !== null || beat < scenario.beats.length - 1),
     lang: voiceId === "warm-uk" ? "en-GB" : "en-US",
   });
   /* ---------- Phase 3: callback scheduling state ---------- */
@@ -274,6 +283,8 @@ export default function DemoCall({
           : (scenario.beats[beat].mood ?? beat);
   const pipLine = !started
     ? ""
+    : clinical !== null
+      ? clinicalLine(clinical).text
     : overlay !== null
       ? overlayLine(overlay, profile).text
     : safety !== null
@@ -312,6 +323,7 @@ export default function DemoCall({
       if (fresh) {
         clearTicketStore();
         clearLifecycleStore();
+        clearClinicalStore();
         setLifecycleTick((n) => n + 1);
         setTickets([]);
       } else {
@@ -357,7 +369,9 @@ export default function DemoCall({
     window.__pipMatchSpeech = (spoken: string) => {
       const m = matchSpeechToChoice(
         spoken,
-        overlay
+        clinical
+          ? clinicalChoices(clinical)
+          : overlay
           ? overlayChoices(overlay)
           : safety
           ? safetyChoices(safety)
@@ -369,7 +383,7 @@ export default function DemoCall({
       );
       return m ? m.label : null;
     };
-  }, [scenario, beat, ctx, handoff, negotiation, safety, overlay]);
+  }, [scenario, beat, ctx, handoff, negotiation, safety, overlay, clinical]);
 
   /* ---------- Phase 4: export test hooks ----------
      Read-only views of the ticket list for headless probing: the same
@@ -459,6 +473,7 @@ export default function DemoCall({
       appendCallerUtterance(f.text, f.talkSecs, true);
       return;
     }
+    if (clinical && !safety && cl.handleVoice(f)) return;
     if (overlay && !safety && lc.handleVoice(f)) return;
     /* Phase 9: safety keywords interrupt any beat (explicit lists,
        never a guess); inside a safety scene they pick its chips. */
@@ -766,6 +781,11 @@ export default function DemoCall({
         promisedWindow: record.promisedWindow ?? prev.promisedWindow,
         identityState: record.identityState ?? prev.identityState,
         urgentBranch: record.urgentBranch ?? prev.urgentBranch,
+        clinicalKind: prev.clinicalKind,
+        clinicalState: prev.clinicalState,
+        clinicalQueue: prev.clinicalQueue,
+        clinicalDetail: prev.clinicalDetail,
+        clinicalTurnaround: prev.clinicalTurnaround,
         lifecycleKind: record.lifecycleKind ?? prev.lifecycleKind,
         appointmentLabel: record.appointmentLabel ?? prev.appointmentLabel,
         lifecycleState: record.lifecycleState ?? prev.lifecycleState,
@@ -1054,6 +1074,7 @@ export default function DemoCall({
     setCaseReference(null);
     setSafety(ahState);
     lc.reset();
+    cl.reset();
     setPhoneNumber(null);
     setHandoff(null);
     setNegotiation(null);
@@ -1343,7 +1364,9 @@ export default function DemoCall({
   };
 
   const currentLineId =
-    overlay !== null
+    clinical !== null
+      ? clinicalLine(clinical).lineId
+      : overlay !== null
       ? overlayLine(overlay, profile).lineId
       : safety !== null
       ? safetyLine(safety, profile, afterHoursNow).lineId
@@ -1400,6 +1423,7 @@ export default function DemoCall({
     setDeclined(false);
     setSafety(null);
     lc.reset();
+    cl.reset();
     setPhoneNumber(null);
     setHandoff(null);
     setNegotiation(null);
@@ -1425,6 +1449,7 @@ export default function DemoCall({
   const clearTickets = () => {
     clearTicketStore();
     clearLifecycleStore();
+    clearClinicalStore();
     setLifecycleTick((n) => n + 1);
     setTickets([]);
     setSelectedTicketId(null);
@@ -1506,6 +1531,11 @@ export default function DemoCall({
     afterHours: liveTicketRecord?.afterHours ?? (afterHoursNow || undefined),
     promisedWindow: liveTicketRecord?.promisedWindow,
     identityState: liveTicketRecord?.identityState,
+    clinicalKind: liveTicketRecord?.clinicalKind,
+    clinicalState: liveTicketRecord?.clinicalState,
+    clinicalQueue: liveTicketRecord?.clinicalQueue,
+    clinicalDetail: liveTicketRecord?.clinicalDetail,
+    clinicalTurnaround: liveTicketRecord?.clinicalTurnaround,
     lifecycleKind: liveTicketRecord?.lifecycleKind,
     appointmentLabel: liveTicketRecord?.appointmentLabel,
     lifecycleState: liveTicketRecord?.lifecycleState,
@@ -1617,6 +1647,22 @@ export default function DemoCall({
       onUrgent: (branch, turns) =>
         branch ? fileUrgent(branch as UrgentBranchId, turns) : openSafety({ view: "urgent" }, turns),
       bumpTick: () => setLifecycleTick((n) => n + 1),
+    });
+  });
+
+  /* Phase 11: clinical overlay deps, refreshed every render. */
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    cl.bind({
+      scenario, transcript, setTranscript, voiceOn, paused, speakLine,
+      stopListening: voice.stopListening, clearHeard: voice.clearHeard,
+      setVoiceError: voice.setVoiceError,
+      appendUtterance: (text, secs) => appendCallerUtterance(text, secs, false),
+      isIOS: isIOSDevice,
+      onUrgent: (turns) => openSafety({ view: "urgent" }, turns),
+      /* Clinical filing writes the ticket store directly — refresh
+         the inbox state so panel/inbox/CC agree immediately. */
+      bumpTick: () => { setTickets(loadTickets()); setLifecycleTick((n) => n + 1); },
     });
   });
 
@@ -1812,73 +1858,16 @@ export default function DemoCall({
                 </div>
               ) : beat < finalBeat ? (
                 <>
-                  {/* ---------- Phase 3: caller voice input ---------- */}
-                  <div className="voice-input" aria-label="Voice input — speak your reply">
-                    {voice.voiceSupported === false ? (
-                      <p className="voice-note" role="status">
-                        Voice input isn&rsquo;t available in this browser — tap a reply instead.
-                      </p>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          className={`mic-btn${voice.listening ? " listening" : ""}`}
-                          aria-pressed={voice.listening}
-                          onClick={voice.toggleMic}
-                        >
-                          {voice.listening ? "Listening… tap to stop" : "Tap to speak"}
-                        </button>
-                        <span className="mic-hint">
-                          {voice.listening ? (
-                            /* Phase 6: live recording timer — elapsed talk
-                               time for this utterance, resetting per
-                               utterance (see useVoiceCapture). */
-                            <span
-                              role="timer"
-                              aria-label={`Listening, ${fmtTalkSecs(voice.talkSecs)} elapsed`}
-                            >
-                              Listening… {fmtTalkSecs(voice.talkSecs)}
-                            </span>
-                          ) : isIOSDevice() ? (
-                            "Push-to-talk: one tap, one reply — say it like you'd tap it."
-                          ) : (
-                            "Speak a reply — e.g. “Thursday morning” or “Yes, that's perfect.”"
-                          )}
-                        </span>
-                      </>
-                    )}
-                    {voice.heard && (
-                      <p className="heard" aria-live="polite">
-                        Heard: &ldquo;{voice.heard}&rdquo;
-                      </p>
-                    )}
-                    {voice.voiceError && (
-                      <p className="voice-error" role="status">
-                        {voice.voiceError}
-                      </p>
-                    )}
-                    {voice.diag.length > 0 && (
-                      <details className="voice-diag">
-                        <summary>Voice diagnostics ({voice.diag.length})</summary>
-                        <ul>
-                          {voice.diag.slice(-8).map((d, i) => (
-                            <li key={`${d.t}-${i}`}>
-                              {new Date(d.t).toLocaleTimeString()} — {d.event}
-                              {d.detail ? `: ${d.detail}` : ""}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </div>
-
+                  <VoiceInputPanel voice={voice} />
                   <div className="choices" role="group" aria-label={`Choose ${scenario.caller.split(" ")[0]}'s reply`}>
                     <p className="choices-label">
                       {overlay?.view === "late" && overlay.stage === "ask"
                         ? `Grace period: ${profile.lateGraceMinutes} minutes — later than that, the front desk decides (simulated).`
                         : `${scenario.caller.split(" ")[0]} replies — tap one to continue the call:`}
                     </p>
-                    {(overlay
+                    {(clinical
+                      ? clinicalChoices(clinical)
+                      : overlay
                       ? overlayChoices(overlay)
                       : safety
                       ? safetyChoices(safety)
@@ -1892,14 +1881,14 @@ export default function DemoCall({
                         key={c.label}
                         type="button"
                         className="chip"
-                        onClick={() => (overlay ? lc.choose(c) : safety ? chooseSafety(c) : choose(c))}
+                        onClick={() => (clinical ? cl.choose(c) : overlay ? lc.choose(c) : safety ? chooseSafety(c) : choose(c))}
                       >
                         {c.label}
                       </button>
                     ))}
                   </div>
                   {/* Phase 9: safety front door, from call start. */}
-                  {safety === null && overlay === null && handoff === null && negotiation === null ? (
+                  {safety === null && overlay === null && clinical === null && handoff === null && negotiation === null ? (
                     <div className="safety-chips" role="group" aria-label="Safety and clinic help — simulated">
                       <button type="button" className="chip urgent-chip" onClick={() => openSafety({ view: "urgent" })}>
                         This is urgent
@@ -1916,15 +1905,18 @@ export default function DemoCall({
                       <button type="button" className="chip" onClick={() => lc.open("late")}>
                         I&rsquo;m running late
                       </button>
+                      <button type="button" className="chip" onClick={() => cl.open()}>
+                        Refill, results or referral
+                      </button>
                     </div>
                   ) : null}
                   {/* Phase 7: human handoff, available during intake. */}
-                  {safety === null && overlay === null && handoff === null && negotiation === null ? (
+                  {safety === null && overlay === null && clinical === null && handoff === null && negotiation === null ? (
                     <button type="button" className="ctl handoff-btn" onClick={requestHandoff}>
                       Speak to a person
                     </button>
                   ) : null}
-                  {safety === null && overlay === null && beat >= 1 ? (
+                  {safety === null && overlay === null && clinical === null && beat >= 1 ? (
                     <PhoneCapture
                       current={liveTicketRecord?.phoneNumber ?? phoneNumber}
                       onSave={savePhone}
@@ -2133,6 +2125,11 @@ export default function DemoCall({
                         Lifecycle ({t.lifecycleKind}): {t.lifecycleState ?? t.appointmentLabel ?? ""}
                       </small>
                     ) : null}
+                    {t.clinicalKind ? (
+                      <small className="row-callback">
+                        Clinical ({t.clinicalKind}): {t.clinicalState ?? ""} · {t.clinicalQueue ?? ""}
+                      </small>
+                    ) : null}
                     {t.priority === "Urgent" || t.afterHours || t.phoneNumber ? (
                       <small className="row-callback">
                         {t.priority === "Urgent" ? "Priority: Urgent" : ""}
@@ -2245,6 +2242,15 @@ export default function DemoCall({
         onSelectTicket={selectTicket}
       />
 
+      {/* ---------- Phase 11: clinical-adjacent queues ---------- */}
+      <ClinicalSection
+        tickets={tickets}
+        setTickets={setTickets}
+        tick={lifecycleTick}
+        onSummary={setClinicalSummary}
+        onSelectTicket={selectTicket}
+      />
+
       {/* ---------- Phase 4: business dashboard ----------
           Call history, ticket counts, export, and the business profile —
           all from the same ticket list as the inbox above. */}
@@ -2265,6 +2271,7 @@ export default function DemoCall({
         searchResetKey={clearCount}
         onSimulateCallback={launchCallback}
         lifecycleSummary={lifecycleSummary}
+        clinicalSummary={clinicalSummary}
         onSelectTicket={selectTicket}
       />
     </>

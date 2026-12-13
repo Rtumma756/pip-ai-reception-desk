@@ -114,6 +114,12 @@ export type TicketPanelExtras = {
   lifecycleState?: string;
   barrier?: string;
   lateMinutes?: number;
+  /* Phase 11 */
+  clinicalKind?: string;
+  clinicalState?: string;
+  clinicalQueue?: string;
+  clinicalDetail?: string;
+  clinicalTurnaround?: string;
 };
 
 /* Live ticket panel — shows the current call's ticket. Shared by the
@@ -218,6 +224,18 @@ export function TicketPanel({
               {rows.lifecycleState ? ` · ${rows.lifecycleState}` : ""}
               {rows.barrier ? ` · Barrier: ${rows.barrier}` : ""}
               {rows.lateMinutes !== undefined ? ` · ${rows.lateMinutes} minutes late` : ""}
+            </dd>
+          </div>
+        ) : null}
+        {rows.clinicalKind ? (
+          <div className="ticket-row">
+            <dt>Clinical request (simulated)</dt>
+            <dd>
+              {rows.clinicalKind}
+              {rows.clinicalState ? ` · ${rows.clinicalState}` : ""}
+              {rows.clinicalQueue ? ` · Queue: ${rows.clinicalQueue}` : ""}
+              {rows.clinicalDetail ? ` · ${rows.clinicalDetail}` : ""}
+              {rows.clinicalTurnaround ? ` · ${rows.clinicalTurnaround}` : ""}
             </dd>
           </div>
         ) : null}

@@ -161,6 +161,12 @@ export type SavedTicket = TicketRows & {
   lifecycleState?: string;
   barrier?: string;
   lateMinutes?: number;
+  /* Phase 11: clinical-adjacent routing. Absent on older tickets. */
+  clinicalKind?: "refill" | "results" | "referral-out" | "referral-in" | "message" | "pharmacy";
+  clinicalState?: string;
+  clinicalQueue?: string;
+  clinicalDetail?: string;
+  clinicalTurnaround?: string;
 };
 
 /* Phase 7: callback times are Toronto time, and say so wherever they
@@ -271,6 +277,20 @@ const TIMELINE_ORDER = [
   "late-decision",
   "no-show",
   "no-show-followup",
+  "refill-requested",
+  "refill-incomplete",
+  "refill-decision",
+  "results-enquiry",
+  "results-missing-requisition",
+  "results-callback",
+  "referral-enquiry",
+  "referral-stage",
+  "referral-inbound",
+  "referral-returned",
+  "clinician-message",
+  "pharmacy-clarification",
+  "pharmacy-answered",
+  "late-decision-withdrawn",
   "human-handoff",
   "needs-human",
   "outcome",
@@ -538,6 +558,13 @@ export function ticketMatches(t: SavedTicket, query: string): boolean {
     t.lifecycleState ?? "",
     t.barrier ?? "",
     t.lateMinutes !== undefined ? `late ${t.lateMinutes} minutes` : "",
+    /* Phase 11: clinical kind/state/queue/detail/turnaround. */
+    t.clinicalKind ?? "",
+    t.clinicalKind ? `clinical ${t.clinicalKind}` : "",
+    t.clinicalState ?? "",
+    t.clinicalQueue ?? "",
+    t.clinicalDetail ?? "",
+    t.clinicalTurnaround ?? "",
     t.createdAt ?? "",
     t.preferred,
     ...(t.notes ?? []).map((n) => n.text),
@@ -612,6 +639,12 @@ const EXPORT_COLUMNS = [
   "Lifecycle state",
   "Barrier",
   "Late minutes",
+  /* Phase 11 */
+  "Clinical kind",
+  "Clinical state",
+  "Clinical queue",
+  "Clinical detail",
+  "Turnaround",
 ] as const;
 
 /* Phase 6: one captured utterance as an export cell — the raw heard
@@ -675,6 +708,11 @@ export function ticketsToCsv(list: SavedTicket[]): string {
       t.lifecycleState ?? "",
       t.barrier ?? "",
       t.lateMinutes !== undefined ? String(t.lateMinutes) : "",
+      t.clinicalKind ?? "",
+      t.clinicalState ?? "",
+      t.clinicalQueue ?? "",
+      t.clinicalDetail ?? "",
+      t.clinicalTurnaround ?? "",
     ]
       .map(esc)
       .join(","),
@@ -750,6 +788,12 @@ export function ticketsToJson(list: SavedTicket[]): string {
     lifecycleState: t.lifecycleState ?? null,
     barrier: t.barrier ?? null,
     lateMinutes: t.lateMinutes ?? null,
+    /* Phase 11 */
+    clinicalKind: t.clinicalKind ?? null,
+    clinicalState: t.clinicalState ?? null,
+    clinicalQueue: t.clinicalQueue ?? null,
+    clinicalDetail: t.clinicalDetail ?? null,
+    clinicalTurnaround: t.clinicalTurnaround ?? null,
   }));
   return JSON.stringify(rows, null, 2);
 }
@@ -1049,6 +1093,11 @@ export type LifecycleSummary = {
   reminders: number; noShows: number; lateDecisions: number;
 };
 
+export type ClinicalSummary = {
+  refills: number; results: number; referralsOut: number;
+  referralsIn: number; messages: number; pharmacy: number;
+};
+
 export type LiveCallInfo = {
   caller: string;
   need: string;
@@ -1065,6 +1114,7 @@ export function Dashboard({
   searchResetKey,
   liveCall,
   lifecycleSummary,
+  clinicalSummary,
 }: {
   tickets: SavedTicket[];
   profile: BusinessProfile;
@@ -1081,6 +1131,8 @@ export function Dashboard({
   liveCall?: LiveCallInfo | null;
   /* Phase 10: appointment-lifecycle counts, from the lifecycle store. */
   lifecycleSummary?: LifecycleSummary | null;
+  /* Phase 11: clinical queue counts, from the clinical store. */
+  clinicalSummary?: ClinicalSummary | null;
 }) {
   const [query, setQuery] = useState("");
   /* Phase 5: "Clear saved tickets" clears the dashboard search too.
@@ -1413,6 +1465,28 @@ export function Dashboard({
             decision{lifecycleSummary.lateDecisions === 1 ? "" : "s"}{" "}
             pending. No real SMS, email or calls are sent.{" "}
             <a href="#lifecycle">Open the lifecycle board</a>
+          </p>
+        </div>
+      ) : null}
+
+      {clinicalSummary ? (
+        <div className="morning-queue" aria-label="Clinical request queues summary (simulated)">
+          <h4>Clinical request queues (simulated)</h4>
+          <p className="cc-sub">
+            Routed to humans, never decided by PIP: {clinicalSummary.refills}{" "}
+            refill{clinicalSummary.refills === 1 ? "" : "s"} awaiting clinician
+            review · {clinicalSummary.results} results enquir
+            {clinicalSummary.results === 1 ? "y" : "ies"} awaiting a nurse
+            callback · {clinicalSummary.referralsOut} outbound referral
+            {clinicalSummary.referralsOut === 1 ? "" : "s"} in progress ·{" "}
+            {clinicalSummary.referralsIn} inbound referral
+            {clinicalSummary.referralsIn === 1 ? "" : "s"} to check ·{" "}
+            {clinicalSummary.messages} clinician message
+            {clinicalSummary.messages === 1 ? "" : "s"} queued ·{" "}
+            {clinicalSummary.pharmacy} pharmacy clarification
+            {clinicalSummary.pharmacy === 1 ? "" : "s"} open. PIP never
+            approves medication or discloses results.{" "}
+            <a href="#clinical">Open the clinical queues</a>
           </p>
         </div>
       ) : null}

@@ -235,6 +235,36 @@ function patchTicket(
   return list;
 }
 
+/* Phase 11 carry-in G1: cancelling or moving an appointment
+   withdraws any pending late-arrival staff decision for that
+   person+appointment — it must not stay queued for an appointment
+   that no longer exists. Queue/summary counts derive from
+   lifecycleState, so they update with the patch. Returns true when
+   a decision was withdrawn. */
+function withdrawLateDecision(
+  tickets: SavedTicket[], patient: string, slotLabel: string, reason: string,
+): boolean {
+  let withdrew = false;
+  for (const x of tickets) {
+    if (x.lifecycleKind !== "late" || x.caller !== patient) continue;
+    if (!(x.lifecycleState ?? "").startsWith("Staff decision pending")) continue;
+    if ((x.appointmentLabel ?? "") !== slotLabel && (x.appointmentLabel ?? "") !== "") continue;
+    patchTicket(tickets, x.id, {
+      status: x.status === "Cancelled" ? "Cancelled" : "Resolved",
+      staffStatus: undefined, needsHuman: false,
+      lifecycleState: `Late decision withdrawn — appointment ${reason} (simulated)`,
+      callback: `Late decision withdrawn — appointment ${reason} (simulated)`,
+      ...(x.status === "Cancelled" ? {} : {
+        outcome: `Late-arrival staff decision withdrawn — appointment ${reason} (simulated)`,
+      }),
+    }, ev("late-decision-withdrawn",
+      `Late decision withdrawn — appointment ${reason} (simulated)`,
+      `${patient} — ${slotLabel}: no staff decision needed`));
+    withdrew = true;
+  }
+  return withdrew;
+}
+
 /* Offer a freed slot to the first waiting person in fair order who
    has not already declined/expired for this slot (spec §4 — D2:
    preference is recorded on the entry but is NOT a filter; the
@@ -445,13 +475,25 @@ export function LifecycleSection({
       if (sam.status === "Cancelled") {
         fri.patient = null; fri.status = "open";
         fri.source = "Freed — Sam cancelled (simulated)"; fri.note = undefined;
+        /* G1: a pending late decision for the cancelled appointment
+           is withdrawn, not left queued. */
+        withdrawLateDecision(t, "Sam Rivera", fri.slotLabel, "cancelled");
         maybeOffer(s, t, fri.id); changed = true;
       } else if (sam.slot.startsWith("Thursday") && (sam.status === "Resolved" || sam.status === "Scheduled")) {
         fri.patient = null; fri.status = "open";
         fri.source = "Freed — Sam rescheduled (simulated)"; fri.note = undefined;
+        withdrawLateDecision(t, "Sam Rivera", fri.slotLabel, "moved");
         maybeOffer(s, t, fri.id); changed = true;
       }
     }
+    /* G1, order-independent: Sam's main-flow cancel/move withdraws a
+       pending late decision even if the board slot was already freed
+       by an earlier sync pass. */
+    if (sam && sam.status === "Cancelled" &&
+        withdrawLateDecision(t, "Sam Rivera", "Friday at 11:00 a.m.", "cancelled")) changed = true;
+    if (sam && sam.slot.startsWith("Thursday") &&
+        (sam.status === "Resolved" || sam.status === "Scheduled") &&
+        withdrawLateDecision(t, "Sam Rivera", "Friday at 11:00 a.m.", "moved")) changed = true;
     if (changed) {
       saveLifecycle(s); setStore(s); setTickets(mergeWriteTickets(t));
     }
@@ -506,6 +548,7 @@ export function LifecycleSection({
           pipText: `Simulated reminder cancelled by ${r.patient} for ${r.slotLabel}. The slot is open for the waitlist. No real SMS or email was sent.`,
         });
         r.ticketId = ticket.id; t.push(ticket);
+        withdrawLateDecision(t, r.patient, r.slotLabel, "cancelled");
         const offer = maybeOffer(s, t, a.id);
         return `${r.slotLabel} cancelled and freed (simulated).${offer ? ` Offered to ${offer.patient} from the waitlist.` : ""}`;
       }
@@ -529,6 +572,7 @@ export function LifecycleSection({
         pipText: `Simulated reminder reschedule by ${r.patient}: ${oldLabel} moved to ${target.slotLabel}. No real SMS or email was sent.`,
       });
       r.ticketId = ticket.id; t.push(ticket);
+      withdrawLateDecision(t, r.patient, oldLabel, "moved");
       const offer = maybeOffer(s, t, a.id);
       setRescheduleFor(null);
       return `${r.patient} moved to ${target.slotLabel} (simulated).${offer ? ` ${oldLabel} offered to ${offer.patient}.` : ""}`;
@@ -569,6 +613,7 @@ export function LifecycleSection({
           pipText: `Staff cancelled ${patient}'s ${a.slotLabel} appointment in this simulated demo. The slot is open for the waitlist.`,
         });
         t.push(ticket);
+        withdrawLateDecision(t, patient, a.slotLabel, "cancelled");
         const offer = maybeOffer(s, t, a.id);
         return `${a.slotLabel} freed (simulated).${offer ? ` Offered to ${offer.patient}.` : ""}`;
       }
@@ -586,6 +631,7 @@ export function LifecycleSection({
           pipText: `${a.patient} did not arrive for ${a.slotLabel} in this simulated demo. Follow-up is queued; no real outreach was sent.`,
         });
         a.ticketId = ticket.id; t.push(ticket);
+        withdrawLateDecision(t, a.patient, a.slotLabel, "marked no-show");
         return `${a.patient} added to the no-show follow-up queue (simulated).`;
       }
       /* late report from the board */

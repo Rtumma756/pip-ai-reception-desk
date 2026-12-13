@@ -160,10 +160,12 @@ check("Sam cancel frees Fri 11 + offers Mia", (await apptOf("fri-1100")).status 
 t = await text();
 check("Sam reminder now stale, no action", /appointment already changed — no action needed/.test(t));
 await page.locator("#lifecycle").scrollIntoViewIfNeeded();
-await clickLabel("See Sam Rivera anyway staff override");
+/* Phase 11 G1: cancelling withdrew the pending late decision, so
+   there is no staff override left to click — queue and ticket agree. */
 list = await tickets();
-check("staff override resolves late ticket", list.find((x) => x.id === lateTicket.id).status === "Resolved"
-  && list.find((x) => x.id === lateTicket.id).needsHuman === false);
+check("G1 late decision withdrawn on cancel (Phase 11)", /Late decision withdrawn/.test(list.find((x) => x.id === lateTicket.id).lifecycleState)
+  && list.find((x) => x.id === lateTicket.id).needsHuman === false
+  && (await page.getByLabel("See Sam Rivera anyway staff override").count()) === 0);
 await clickLabel("Accept backfill offer for Mia Chen");
 check("Mia backfilled Fri 11", (await apptOf("fri-1100")).patient === "Mia Chen");
 

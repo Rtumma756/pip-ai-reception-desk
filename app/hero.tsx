@@ -168,11 +168,26 @@ function lifecycleTitle(t: SavedTicket): string {
   return t.need;
 }
 
+/* Phase 11: clinical tickets labelled by their actual event —
+   PIP routes, humans decide; never a fabricated approval. */
+function clinicalTitle(t: SavedTicket): string {
+  switch (t.clinicalKind) {
+    case "refill": return "Refill — Clinician Review";
+    case "results": return "Results — Nurse Callback";
+    case "referral-out": return "Referral Status";
+    case "referral-in": return "Inbound Referral Check";
+    case "message": return "Clinician Message Queued";
+    case "pharmacy": return "Pharmacy Clarification";
+    default: return t.need;
+  }
+}
+
 export function deriveActivity(tickets: SavedTicket[]): ActivityCard[] {
   const events: (ActivityCard & { seq: number; at: number | null })[] = [];
   tickets.forEach((t, i) => {
     const base = i * 10;
-    const lifecycleOnly = t.scenario === "Appointment lifecycle (simulated)";
+    const lifecycleOnly = t.scenario === "Appointment lifecycle (simulated)" ||
+      t.scenario === "Clinical requests (simulated)";
     if (!lifecycleOnly) events.push({
       key: `${t.id}-answered`, kind: "call", seq: base,
       at: eventTime(timelineTime(t, "inbound") ?? t.createdAt),
@@ -181,9 +196,10 @@ export function deriveActivity(tickets: SavedTicket[]): ActivityCard[] {
     events.push({
       key: `${t.id}-request`, kind: "request", seq: base + 1,
       at: eventTime(timelineTime(t, "ticket-created") ?? t.createdAt),
-      title: lifecycleOnly ? lifecycleTitle(t) : "Service Request Created",
+      title: t.clinicalKind ? clinicalTitle(t)
+        : lifecycleOnly ? lifecycleTitle(t) : "Service Request Created",
       detail: lifecycleOnly
-        ? `${t.caller} · ${t.appointmentLabel ?? t.id}`
+        ? `${t.caller} · ${t.clinicalState ?? t.appointmentLabel ?? t.id}`
         : `${t.id} · ${t.need}`,
     });
     const booked = !lifecycleOnly &&

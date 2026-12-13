@@ -480,3 +480,69 @@ export function useVoiceCapture(opts: {
     logDiag,
   };
 }
+
+/* Phase 11 split: the voice-input panel JSX moved verbatim from
+   app/demo.tsx (per-file cap) — same mic, talk timer, heard line,
+   error and diagnostics rendering. */
+export function VoiceInputPanel({ voice }: { voice: ReturnType<typeof useVoiceCapture> }) {
+  return (
+<div className="voice-input" aria-label="Voice input — speak your reply">
+  {voice.voiceSupported === false ? (
+    <p className="voice-note" role="status">
+      Voice input isn&rsquo;t available in this browser — tap a reply instead.
+    </p>
+  ) : (
+    <>
+      <button
+        type="button"
+        className={`mic-btn${voice.listening ? " listening" : ""}`}
+        aria-pressed={voice.listening}
+        onClick={voice.toggleMic}
+      >
+        {voice.listening ? "Listening… tap to stop" : "Tap to speak"}
+      </button>
+      <span className="mic-hint">
+        {voice.listening ? (
+          /* Phase 6: live recording timer — elapsed talk
+             time for this utterance, resetting per
+             utterance (see useVoiceCapture). */
+          <span
+            role="timer"
+            aria-label={`Listening, ${fmtTalkSecs(voice.talkSecs)} elapsed`}
+          >
+            Listening… {fmtTalkSecs(voice.talkSecs)}
+          </span>
+        ) : isIOSDevice() ? (
+          "Push-to-talk: one tap, one reply — say it like you'd tap it."
+        ) : (
+          "Speak a reply — e.g. “Thursday morning” or “Yes, that's perfect.”"
+        )}
+      </span>
+    </>
+  )}
+  {voice.heard && (
+    <p className="heard" aria-live="polite">
+      Heard: &ldquo;{voice.heard}&rdquo;
+    </p>
+  )}
+  {voice.voiceError && (
+    <p className="voice-error" role="status">
+      {voice.voiceError}
+    </p>
+  )}
+  {voice.diag.length > 0 && (
+    <details className="voice-diag">
+      <summary>Voice diagnostics ({voice.diag.length})</summary>
+      <ul>
+        {voice.diag.slice(-8).map((d, i) => (
+          <li key={`${d.t}-${i}`}>
+            {new Date(d.t).toLocaleTimeString()} — {d.event}
+            {d.detail ? `: ${d.detail}` : ""}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )}
+</div>
+  );
+}
