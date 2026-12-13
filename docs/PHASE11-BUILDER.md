@@ -235,4 +235,12 @@ phase10 independent **91/91**, phase10 fixround2 adversarial
 Files: clinical 68,527 B, lifecycle 90,053 B, business 63,723 B,
 safety 26,091 B, demo 91,370 B (unchanged) — all ≤ 92,160 B.
 
-Preview: PENDING-DEPLOY
+Preview deployed (one attempt via `scripts/deploy-vercel.mjs`):
+https://pip-ai-reception-desk-5ickqywhj-rtumma756.vercel.app
+(deployment `dpl_4GaPET7Vmc5V6M7vWL9MSSgRbkc9`, target null,
+alias [] — Preview only), from fix-round commit `fdc797d`.
+Verified HTTP 200 with the clinical section and the new
+identity/referral enquiry callback queue in served HTML.
+Production untouched: no production deploy, no alias move, never
+re-pinned to `dpl_Aou9dSGL3XwghmgRJmcLygbe4RTN`. Independent
+re-QA of D1–D8 and the batched phone test remain parent-sequenced.
