@@ -165,7 +165,7 @@ export function seedClinical(): ClinicalStore {
 export function loadClinical(): ClinicalStore {
   try {
     const raw = localStorage.getItem(CLINICAL_STORE_KEY);
-    if (!raw) return seedClinical();
+    if (raw === null) return seedClinical(); /* D-W6 audit */
     const p: unknown = JSON.parse(raw);
     if (!isRecord(p) || !Array.isArray(p.records)) return seedClinical();
     const records = dedupeById(cleanList<ClinicalRecord>(p.records, (x) =>

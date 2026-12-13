@@ -160,7 +160,7 @@ export function seedAdmin(): AdminStore {
 export function loadAdmin(): AdminStore {
   try {
     const raw = localStorage.getItem(ADMIN_STORE_KEY);
-    if (!raw) return seedAdmin();
+    if (raw === null) return seedAdmin(); /* D-W6 audit */
     const p: unknown = JSON.parse(raw);
     if (!isRecord(p) || !Array.isArray(p.records)) return seedAdmin();
     const records = dedupeById(cleanList<AdminRecord>(p.records, (x) =>

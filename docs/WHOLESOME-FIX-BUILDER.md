@@ -89,3 +89,48 @@ behavioural probing was not run headless against Vercel;
 evidence is the identical local build + Preview HTTP/copy
 verification. Parent live UAT + merge sequencing + the user's
 batched phone test in real Safari remain the final gate.
+
+## D-W6 residual fix (2026-12-13, after independent re-QA)
+
+Re-QA verdict CONDITIONAL SHIP with one residual LOW (D-W6,
+`docs/QA-REPORT-WHOLESOME-FIXROUND-INDEPENDENT.md` in the QA
+worktree): a present-but-empty `""` ops/front store was treated
+as a genuine first visit (seed consent resurrecting Maya active;
+front outreach unpaused), and null/blank opt-out array entries
+were silently ignored without pausing outreach.
+
+Fix (matcher frozen, diff empty):
+- `app/operations.tsx` `loadOps` / `app/recalls.tsx` `loadFront`:
+  seed ONLY when `localStorage.getItem(...) === null` (genuine
+  first visit, still seeds normally). A present `""` now falls
+  through to the existing parse-failure path — ops consents `[]`
+  (fail-closed), front `outreachPaused: true`.
+- `app/recalls.tsx` opt-out recovery: any non-string or blank
+  entry (null, `""`, whitespace, number, object) is a lost
+  opt-out name → corruption → outreach paused. Recoverable names
+  still preserved; healthy lists still do not false-pause.
+- Loader audit: `loadAdmin`, `loadClinical` and
+  `parseLifecycleStore` (store-guard) aligned to the same
+  `raw === null` seed check (behaviour-identical — `""` reseeds
+  via parse failure as before; no consent/opt-out state in those
+  stores). Tickets/profile/diag/counter loaders already fail
+  safe on `""` (empty/default/restart), unchanged.
+
+Self-test (identical local production build, fresh server port
+3247 after verifying new hero copy; stale 3220/3221 servers
+avoided):
+- Fresh independent probe
+  `scripts/verify-wholesome-fixround-independent.mjs` (copied
+  from QA worktree): **46/46 PASS** (was 42/46; the 4 D-W6
+  failures now pass), incl. zero overflow 390/834/1440 and zero
+  console/page errors.
+- Wholesome probe: **96/96 PASS**. Comprehensive probe:
+  **253/253 PASS** (A 66/66, B 57/57, C 19/19, D 111/111).
+- Regression spot: whitelist **630/630** (wrong commits 0/478,
+  clear 134/134), Phase 14 **70/70**.
+- `npm run build` clean; `npm run lint` 0 errors (8 pre-existing
+  warnings). App files all ≤ 92,160 B (largest demo.tsx
+  91,743 B). Matcher diff empty.
+- Production untouched (Phase 7; no alias moved, never re-pinned
+  to `dpl_Aou9dSGL3XwghmgRJmcLygbe4RTN`). Preview deployment
+  recorded in the follow-up note below.

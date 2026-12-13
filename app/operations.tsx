@@ -267,7 +267,10 @@ export function seedOps(): OpsStore {
 export function loadOps(): OpsStore {
   try {
     const raw = localStorage.getItem(OPS_STORE_KEY);
-    if (!raw) return seedOps();
+    /* D-W6: seed ONLY when the key is absent (genuine first visit).
+       A present-but-empty "" is corruption, not a first visit — it
+       falls through to the parse failure below (consents: []). */
+    if (raw === null) return seedOps();
     const seed = seedOps();
     let p: unknown;
     try {

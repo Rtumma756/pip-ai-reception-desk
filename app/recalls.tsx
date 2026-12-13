@@ -200,7 +200,10 @@ export function seedFront(): FrontStore {
 export function loadFront(): FrontStore {
   try {
     const raw = localStorage.getItem(FRONT_STORE_KEY);
-    if (!raw) return seedFront();
+    /* D-W6: seed ONLY when the key is absent (genuine first visit).
+       A present-but-empty "" is corruption, not a first visit — it
+       falls through to the parse failure below (outreach paused). */
+    if (raw === null) return seedFront();
     const seed = seedFront();
     let p: unknown;
     try {
@@ -223,8 +226,11 @@ export function loadFront(): FrontStore {
     let corrupt = p.outreachPaused === true;
     if (Array.isArray(p.optOuts)) {
       for (const v of p.optOuts) {
-        if (typeof v === "string") { if (v.trim()) names.add(v); }
-        else if (v !== null) corrupt = true; /* a lost entry */
+        if (typeof v === "string" && v.trim()) names.add(v);
+        /* D-W6: any non-string or blank entry (null, "", whitespace,
+           number, object) is a lost opt-out name — completeness
+           cannot be proven, so outreach pauses. */
+        else corrupt = true;
       }
     } else {
       corrupt = true;

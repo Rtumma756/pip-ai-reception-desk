@@ -175,7 +175,7 @@ export function parseLifecycleStore<T extends LifecycleLike>(
   raw: string | null,
   seed: () => T,
 ): T {
-  if (!raw) return seed();
+  if (raw === null) return seed(); /* D-W6 audit: "" reseeds via parse failure below */
   let p: unknown;
   try {
     p = JSON.parse(raw);
