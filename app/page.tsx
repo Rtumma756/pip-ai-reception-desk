@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import DemoCall from "./demo";
 import { DEFAULT_PROFILE, type SavedTicket } from "./business";
-import { Features, Hero, Industries, PipMark } from "./hero";
+import { Features, Hero, Industries, PipMark, TrustStrip } from "./hero";
 import { TOUR_SEEN_KEY, TourOverlay } from "./tour";
 
 /* The two concept GIFs live in public/ in the repo. They are served from the
@@ -103,6 +103,27 @@ export default function Home() {
       }
     });
   }, []);
+  /* Premium Batch 1: nav scroll-to-active — presentation only. The
+     link for the section in view is highlighted and marked
+     aria-current; labels, hrefs and order are unchanged. */
+  const [activeNav, setActiveNav] = useState("");
+  useEffect(() => {
+    const ids = ["how-it-works", "states", "demo", "tickets", "dashboard"];
+    const els = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => !!el);
+    if (!els.length || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) setActiveNav(e.target.id);
+        }
+      },
+      { rootMargin: "-30% 0px -55% 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
   const state = STATES[activeState];
   const mascotFallback = useGifFallback("/pip-mascot-poster.png");
   const demoFallback = useGifFallback("/pip-demo-poster.png");
@@ -124,11 +145,11 @@ export default function Home() {
             </span>
           </a>
           <nav className="nav-links" aria-label="Sections">
-            <a href="#how-it-works">How it works</a>
-            <a href="#states">PIP&rsquo;s moods</a>
-            <a href="#demo">Live demo</a>
-            <a href="#tickets">Tickets</a>
-            <a href="#dashboard">Command Center</a>
+            <a href="#how-it-works" className={activeNav === "how-it-works" ? "nav-active" : undefined} aria-current={activeNav === "how-it-works" ? "true" : undefined}>How it works</a>
+            <a href="#states" className={activeNav === "states" ? "nav-active" : undefined} aria-current={activeNav === "states" ? "true" : undefined}>PIP&rsquo;s moods</a>
+            <a href="#demo" className={activeNav === "demo" ? "nav-active" : undefined} aria-current={activeNav === "demo" ? "true" : undefined}>Live demo</a>
+            <a href="#tickets" className={activeNav === "tickets" ? "nav-active" : undefined} aria-current={activeNav === "tickets" ? "true" : undefined}>Tickets</a>
+            <a href="#dashboard" className={activeNav === "dashboard" ? "nav-active" : undefined} aria-current={activeNav === "dashboard" ? "true" : undefined}>Command Center</a>
           </nav>
           <a className="btn btn-primary btn-sm nav-cta" href="#demo">
             Try the live demo
@@ -145,6 +166,9 @@ export default function Home() {
           practiceName={practiceName}
           onTour={() => setTourOpen(true)}
         />
+
+        {/* Premium Batch 1: honest trust strip under the hero. */}
+        <TrustStrip />
 
         {/* ---------- industries + features (rebrand §6) ---------- */}
         <Industries />

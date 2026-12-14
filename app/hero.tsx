@@ -576,7 +576,19 @@ export function Hero({
           </p>
         </div>
 
-        <div className="hero-stage fade-in">
+        {/* Premium Batch 1 (Dec 14, 2026): the real product UI — mascot
+            state + activity cards derived from the ticket store — framed
+            as a product window, per the premium reference bar. Chrome
+            copy is honest: simulated demo, synthetic data. */}
+        <div className="hero-window fade-in">
+          <div className="hero-window-bar" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <span className="hero-window-title">PIP · Front Desk</span>
+            <span className="hero-window-sim">Simulated demo</span>
+          </div>
+          <div className="hero-stage">
           <div className="mascot-stage">
             <div className="mascot-halo" aria-hidden="true" />
             <div className="mascot-float">
@@ -596,7 +608,58 @@ export function Hero({
             </div>
           </div>
           <ActivityStack tickets={tickets} />
+          </div>
         </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- honest trust strip (Premium Batch 1) ----------
+   Icon-led strip under the hero, per the premium reference bar.
+   Every point restates an existing honesty label — simulated,
+   synthetic, no real telephony/SMS/email, clinical matters route
+   to humans, always free. No new capability claim. */
+const TRUST_POINTS = [
+  {
+    title: "Simulated demo",
+    sub: "Synthetic data only",
+    icon: "M12 3l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6zM9 12l2 2 4-4",
+  },
+  {
+    title: "No real calls",
+    sub: "No telephony, SMS or email",
+    icon: "M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2zM4 4l16 16",
+  },
+  {
+    title: "Humans decide",
+    sub: "Clinical matters route to people",
+    icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.5a3.5 3.5 0 0 1 0 6M18.5 14.8c1.7.8 2.8 2.6 2.8 5.2",
+  },
+  {
+    title: "Always free",
+    sub: "No keys, no paywall",
+    icon: "M12 21s-7-4.6-9.5-9A5.5 5.5 0 0 1 12 6.5 5.5 5.5 0 0 1 21.5 12C19 16.4 12 21 12 21z",
+  },
+];
+
+export function TrustStrip() {
+  return (
+    <section className="trust-strip" aria-label="What this demo is — and is not">
+      <div className="wrap trust-row">
+        {TRUST_POINTS.map((t) => (
+          <div className="trust-point" key={t.title}>
+            <span className="activity-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path d={t.icon} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <span>
+              <b>{t.title}</b>
+              <small>{t.sub}</small>
+            </span>
+          </div>
+        ))}
       </div>
     </section>
   );
