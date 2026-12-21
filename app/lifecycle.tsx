@@ -1261,7 +1261,7 @@ export function LifecycleSection({
             <label className="field">
               <span>Name (synthetic)</span>
               <input value={joinName} onChange={(e) => setJoinName(e.target.value)}
-                placeholder="e.g. Alex Morgan (sample)" aria-label="Waitlist name, synthetic" autoComplete="off" />
+                placeholder="e.g. Alex Morgan (sample)" aria-label="Waitlist name, synthetic" autoComplete="off" maxLength={120} />
             </label>
             <label className="field">
               <span>Preference</span>
@@ -1274,7 +1274,7 @@ export function LifecycleSection({
             <label className="field">
               <span>Later appointment (optional)</span>
               <input value={joinLater} onChange={(e) => setJoinLater(e.target.value)}
-                placeholder="e.g. Monday at 11:00 a.m." aria-label="Later appointment, optional" autoComplete="off" />
+                placeholder="e.g. Monday at 11:00 a.m." aria-label="Later appointment, optional" autoComplete="off" maxLength={120} />
             </label>
             <button type="button" className="btn btn-primary btn-sm" onClick={joinWaitlist}>
               Join waitlist (simulated)

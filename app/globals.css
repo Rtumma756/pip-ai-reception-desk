@@ -1324,3 +1324,14 @@ body {
   .hero-checks { grid-template-columns: 1fr 1fr; font-size: 13.5px; gap: 9px 12px; }
   .eyebrow-pill { font-size: 12.5px; }
 }
+
+/* Audit fix (Dec 21, 2026): Command Center queue links rendered 17px tall
+   at every width — below the 24px WCAG 2.2 AA minimum and the premium
+   44px target bar. Give them a real touch target without moving layout
+   copy. */
+.cc-sub a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 2px;
+}

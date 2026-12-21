@@ -380,6 +380,7 @@ export function TicketSearchBar({ query, onQuery, filter, onFilter, countFor }: 
           onChange={(e) => onQuery(e.target.value)}
           placeholder="Search tickets — caller, ticket number, or keyword"
           aria-label="Search tickets by caller, ticket number, or keyword"
+          maxLength={200}
         />
         {query ? (
           <button type="button" className="ctl" onClick={() => onQuery("")}>

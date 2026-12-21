@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "PIP — AI Front Desk & Contact Center",
   description:
-    "Your AI receptionist. Your complete business operations. PIP answers calls, books appointments and manages requests — simulated demo, synthetic data only, always free.",
+    "Beta simulated demo: your AI receptionist and complete business operations. No real telephony, SMS or email, synthetic data only, clinical matters route to humans, always free.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

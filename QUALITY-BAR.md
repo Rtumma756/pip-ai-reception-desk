@@ -1,0 +1,35 @@
+# PIP — AI Reception Desk — QUALITY BAR
+
+Standing rules (all products) + proven-good list. Regression suite must be
+green after every fix/update before ship. Phone-only items are marked as
+phone tests, never claimed verified from desktop probes.
+
+## Standing rules
+- **Beta, simulated demo only.** Synthetic data; no real telephony, SMS or
+  email; no clinical advice — clinical matters route to humans, who decide.
+- **Matcher is FROZEN.** Do not change matcher logic (`app/matcher.tsx`)
+  without Rakesh's explicit direction. Whitelist probe: 630/630, wrong
+  commits 0.
+- **Always free:** free tiers only, no paid keys, no spending, no paywall.
+- **Premium design** per `~/workspace/design-templates/TEMPLATES.md`
+  (HomeOS premium bar, PIP light system): cinematic hero with real product
+  UI, calm cards, soft depth, honest trust strip. Plain-but-functional is
+  a defect.
+- **Phone + tablet + web:** 390px phone (no overflow/clipping, all views
+  reachable), 768/834 tablet, full desktop — verified by probe; real-phone
+  behaviour is a phone test, not claimed from headless runs.
+- **Preview ≠ production.** Promotion needs independent-tester pass plus
+  Rakesh's separate approval.
+- **Security headers** on every route (CSP, nosniff, frame deny, referrer,
+  permissions, COOP/CORP — `next.config.ts`, Dec 21 2026). No API routes /
+  auth / server bodies exist; if one is added it needs auth, CSRF and body
+  caps before ship. Text inputs carry `maxLength` caps (localStorage demo).
+
+## Proven-good (regression must hold)
+- Comprehensive probe 253/253 (`scripts/verify-comprehensive.mjs`)
+- Whitelist 630/630, wrong commits 0 (`scripts/verify-whitelist.mjs`)
+- Phase 14 probe 70/70 (`scripts/verify-phase14.mjs`)
+- Wholesome probe 46/46; honest labels: Beta, Simulated demo, No real
+  calls / No telephony, SMS or email, Clinical matters route to people
+- Audit probe (`scripts/verify-audit-20261221.mjs`): headers, labels,
+  overflow 0 at 390/768/834/1280, queue-link targets ≥44px

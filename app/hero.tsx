@@ -541,7 +541,8 @@ export function Hero({
         <div className="fade-in">
           <p className="eyebrow-pill">
             <span aria-hidden="true">✦</span> The AI Front Desk &amp; Contact
-            Center Platform <span className="sim-tag">Simulated demo</span>
+            Center Platform <span className="sim-tag">Beta</span>{" "}
+            <span className="sim-tag">Simulated demo</span>
           </p>
           <h1>
             Your AI Receptionist. Your Complete{" "}

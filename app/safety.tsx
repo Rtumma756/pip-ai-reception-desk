@@ -513,12 +513,12 @@ function IdentityForm({
       <div className="identity-form">
         <label className="field">
           <span>Full name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Full name" autoComplete="off" />
+          <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Full name" autoComplete="off" maxLength={120} />
         </label>
         {!presetRef ? (
           <label className="field">
             <span>Case reference (or synthetic date-of-birth-style code)</span>
-            <input value={second} onChange={(e) => setSecond(e.target.value)} aria-label="Case reference or synthetic code" autoComplete="off" />
+            <input value={second} onChange={(e) => setSecond(e.target.value)} aria-label="Case reference or synthetic code" autoComplete="off" maxLength={64} />
           </label>
         ) : null}
         <button
@@ -590,6 +590,7 @@ export function PhoneCapture({
             inputMode="tel"
             placeholder="416-555-0142"
             aria-label="Callback phone number, simulated and optional"
+            maxLength={32}
           />
         </label>
         <button type="button" className="btn btn-primary btn-sm" disabled={!draft.trim()} onClick={() => save(draft)}>

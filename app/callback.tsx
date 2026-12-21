@@ -132,6 +132,7 @@ export function CallbackScheduler({
           onChange={(e) => setPurpose(e.target.value)}
           aria-label={`Callback purpose for ticket ${ticketId}`}
           placeholder={defaultPurpose}
+          maxLength={300}
         />
       </label>
       <div className="callback-slots" role="group" aria-label="Choose a callback time">

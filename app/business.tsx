@@ -1100,6 +1100,7 @@ export function TicketActions({
                 onChange={(e) => setNoteDraft(e.target.value)}
                 rows={2}
                 placeholder="e.g. Called back — confirmed Thursday 10:30 a.m."
+                maxLength={2000}
               />
             </label>
             <button
@@ -1228,6 +1229,7 @@ export function ProfileSettings({
             onChange={(e) => setName(e.target.value)}
             placeholder="Maplewood Family Clinic"
             aria-label="Business name"
+            maxLength={120}
           />
         </label>
         <label className="field">
@@ -1237,6 +1239,7 @@ export function ProfileSettings({
             onChange={(e) => setHours(e.target.value)}
             placeholder="Mon–Fri 9:00 a.m.–5:00 p.m."
             aria-label="Business hours"
+            maxLength={120}
           />
         </label>
         <label className="field">
@@ -1271,15 +1274,15 @@ export function ProfileSettings({
         </p>
         <label className="field field-wide">
           <span>Address / directions</span>
-          <input value={address} onChange={(e) => setAddress(e.target.value)} aria-label="Address and directions" />
+          <input value={address} onChange={(e) => setAddress(e.target.value)} aria-label="Address and directions" maxLength={300} />
         </label>
         <label className="field field-wide">
           <span>Parking</span>
-          <input value={parking} onChange={(e) => setParking(e.target.value)} aria-label="Parking details" />
+          <input value={parking} onChange={(e) => setParking(e.target.value)} aria-label="Parking details" maxLength={300} />
         </label>
         <label className="field field-wide">
           <span>What to bring</span>
-          <textarea value={whatToBring} onChange={(e) => setWhatToBring(e.target.value)} rows={2} aria-label="What to bring" />
+          <textarea value={whatToBring} onChange={(e) => setWhatToBring(e.target.value)} rows={2} aria-label="What to bring" maxLength={1000} />
         </label>
         <label className="field field-wide">
           <span>Services — one per line</span>
@@ -1288,6 +1291,7 @@ export function ProfileSettings({
             onChange={(e) => setServicesText(e.target.value)}
             rows={3}
             aria-label="Services, one per line"
+            maxLength={2000}
           />
         </label>
       </div>
@@ -1874,6 +1878,7 @@ export function Dashboard({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search — caller, ticket number, or keyword"
             aria-label="Search call history by caller, ticket number, or keyword"
+            maxLength={200}
           />
           {/* Phase 6 fix (carried over): Clear search used to render only
               when a search matched nothing — with matches, the query had
