@@ -21,7 +21,13 @@ phone tests, never claimed verified from desktop probes.
 - **Preview ≠ production.** Promotion needs independent-tester pass plus
   Rakesh's separate approval.
 - **Security headers** on every route (CSP, nosniff, frame deny, referrer,
-  permissions, COOP/CORP — `next.config.ts`, Dec 21 2026). No API routes /
+  permissions, COOP/CORP — Dec 21 2026; CSP moved to `proxy.ts`
+  Dec 25, 2026 with a per-request nonce: script-src/style-src carry
+  `'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'`; only the narrow
+  `style-src-attr 'unsafe-inline'` remains for React style attributes.
+  Probe: `scripts/verify-csp-nonce.mjs`. Dynamic rendering is required
+  for nonce stamping — do not re-enable cacheComponents/static shell
+  without re-proving the nonce attrs.) No API routes /
   auth / server bodies exist; if one is added it needs auth, CSRF and body
   caps before ship. Text inputs carry `maxLength` caps (localStorage demo).
 

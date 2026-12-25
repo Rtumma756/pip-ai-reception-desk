@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -7,7 +8,14 @@ export const metadata: Metadata = {
     "Beta simulated demo: your AI receptionist and complete business operations. No real telephony, SMS or email, synthetic data only, clinical matters route to humans, always free.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  /* CSP nonce round (Dec 25, 2026): reading the per-request nonce here
+     opts the shell into dynamic rendering so Next stamps the nonce
+     (minted in proxy.ts) onto its inline bootstrap/hydration scripts.
+     A statically prerendered shell carries no nonce attributes and
+     would be blocked by the nonce CSP. PIP has no server data, so
+     the cost is a per-request render of a localStorage-only demo. */
+  await headers();
   return (
     <html lang="en">
       {/* Rebrand (Dec 11, 2026): white/ice-blue system, hero mascot +
