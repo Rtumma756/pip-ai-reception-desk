@@ -1,5 +1,6 @@
 "use client";
 
+import { storageGet, storageRemove, storageSet } from "../lib/data-env.mjs";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -231,7 +232,7 @@ export default function DemoCall({
   const [lifecycleSummary, setLifecycleSummary] = useState<LifecycleSummary | null>(null);
   useEffect(() => {
     queueMicrotask(() => {
-      try { setPrivacySeen(localStorage.getItem(PRIVACY_SEEN_KEY) === "1"); }
+      try { setPrivacySeen(storageGet(PRIVACY_SEEN_KEY) === "1"); }
       catch { setPrivacySeen(false); }
     });
   }, []);
@@ -350,7 +351,7 @@ export default function DemoCall({
        child effects run). */
     if (fresh) {
       try {
-        localStorage.removeItem(TOUR_SEEN_KEY);
+        storageRemove(TOUR_SEEN_KEY);
       } catch {
         /* Storage unavailable — the tour just follows the flag. */
       }
@@ -1864,7 +1865,7 @@ export default function DemoCall({
                 seen={privacySeen}
                 onGotIt={() => {
                   setPrivacySeen(true);
-                  try { localStorage.setItem(PRIVACY_SEEN_KEY, "1"); } catch { /* in-memory only */ }
+                  try { storageSet(PRIVACY_SEEN_KEY, "1"); } catch { /* in-memory only */ }
                 }}
                 onHear={() => { if (voiceOn && !paused) speakLine(PRIVACY_LINE, "privacy-notice"); }}
               />

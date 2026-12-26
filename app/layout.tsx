@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
+import DataEnvBanner from "./DataEnvBanner";
 
 export const metadata: Metadata = {
   title: "PIP — AI Front Desk & Contact Center",
@@ -20,7 +21,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en">
       {/* Rebrand (Dec 11, 2026): white/ice-blue system, hero mascot +
           activity cards, Command Center. Marker for deploy verification. */}
-      <body data-pip-build="rebrand-wholesome">{children}</body>
+      <body data-pip-build="rebrand-wholesome">
+        <DataEnvBanner demoLabel="Simulated demo data only — no real telephony, SMS or email; clinical matters route to people" />
+        {children}
+      </body>
     </html>
   );
 }

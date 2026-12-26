@@ -29,6 +29,13 @@ const nextConfig: NextConfig = {
      static shell carries no per-request CSP nonce attributes, so the
      nonce CSP would block hydration. Dynamic rendering stamps it. */
   poweredByHeader: false,
+  env: {
+    // Preview/production data isolation (Dec 26, 2026): bake Vercel's
+    // injected VERCEL_ENV into the client so localStorage keys are
+    // namespaced per environment (lib/data-env.mjs). Empty outside
+    // Vercel = ambiguous production build = storage fail-closed.
+    NEXT_PUBLIC_DATA_ENV: process.env.VERCEL_ENV ?? "",
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

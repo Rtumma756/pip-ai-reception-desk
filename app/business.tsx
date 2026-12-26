@@ -8,6 +8,7 @@ import {
   noteSaveFailed, storageSaveFailed,
 } from "./store-guard";
 import { callerUtterances, fmtTalkSecs, hasVoiceTurns, talkTimeSecs } from "./voice";
+import { storageGet, storageRemove, storageSet } from "../lib/data-env.mjs";
 
 /* ---------- Phase 4: the business side ----------
    Dashboard, ticket actions, business profile, search, export — all
@@ -102,7 +103,7 @@ function cleanTicket(v: unknown): SavedTicket | null {
 
 export function loadTickets(): SavedTicket[] {
   try {
-    const raw = localStorage.getItem(TICKET_STORE_KEY);
+    const raw = storageGet(TICKET_STORE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -122,8 +123,8 @@ export function loadTickets(): SavedTicket[] {
 /* Phase 5 fix: clear the ticket store as one unit (?fresh=1 and Clear). */
 export function clearTicketStore() {
   try {
-    localStorage.removeItem(TICKET_STORE_KEY);
-    localStorage.removeItem(TICKET_COUNTER_KEY);
+    storageRemove(TICKET_STORE_KEY);
+    storageRemove(TICKET_COUNTER_KEY);
   } catch {
     /* Storage unavailable — nothing to clear. */
   }
@@ -131,7 +132,7 @@ export function clearTicketStore() {
 
 export function peekTicketNumber(): number {
   try {
-    const raw = localStorage.getItem(TICKET_COUNTER_KEY);
+    const raw = storageGet(TICKET_COUNTER_KEY);
     /* D-W1: only a plain integer in a sane range is trusted.
        Counter values this app writes are always >= 1001 and far
        below the cap; anything else (tamper — including a huge
@@ -153,7 +154,7 @@ export function allocTicketNumber(): number {
   let next = peekTicketNumber();
   while (taken.has(`PIP-${next}`)) next += 1;
   try {
-    localStorage.setItem(TICKET_COUNTER_KEY, String(next + 1));
+    storageSet(TICKET_COUNTER_KEY, String(next + 1));
   } catch {
     /* D-C2: quota/denied — numbering continues in memory and the
        taken-set guard above still prevents duplicate ids. */
@@ -183,7 +184,7 @@ export function mergeWriteTickets(list: SavedTicket[]): SavedTicket[] {
       a.id.localeCompare(b.id, undefined, { numeric: true }),
   );
   try {
-    localStorage.setItem(TICKET_STORE_KEY, JSON.stringify(merged));
+    storageSet(TICKET_STORE_KEY, JSON.stringify(merged));
   } catch {
     /* D-C2: storage unavailable — the in-memory list still
        updates, and the save-failed note says so honestly. */
@@ -608,7 +609,7 @@ const feeOr = (v: unknown, dflt: number): number =>
 
 export function loadProfile(): BusinessProfile {
   try {
-    const raw = localStorage.getItem(PROFILE_STORE_KEY);
+    const raw = storageGet(PROFILE_STORE_KEY);
     if (!raw) return DEFAULT_PROFILE;
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return DEFAULT_PROFILE;
@@ -654,7 +655,7 @@ export function loadProfile(): BusinessProfile {
 
 export function saveProfile(p: BusinessProfile): void {
   try {
-    localStorage.setItem(PROFILE_STORE_KEY, JSON.stringify(p));
+    storageSet(PROFILE_STORE_KEY, JSON.stringify(p));
   } catch {
     /* D-C2: storage unavailable — the in-memory profile still
        works, and the save-failed note says so honestly. */

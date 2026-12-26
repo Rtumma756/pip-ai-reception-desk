@@ -39,3 +39,18 @@ phone tests, never claimed verified from desktop probes.
   calls / No telephony, SMS or email, Clinical matters route to people
 - Audit probe (`scripts/verify-audit-20261221.mjs`): headers, labels,
   overflow 0 at 390/768/834/1280, queue-link targets ≥44px
+
+## Preview/production data isolation (Dec 26, 2026 — Preview/local only)
+- Every localStorage key (tickets, counter, profile, clinical, lifecycle,
+  operations, frontdesk, admin, tour/privacy seen, voice diag) goes through
+  `storageGet/storageSet/storageRemove` in `lib/data-env.mjs`, namespaced by
+  Vercel's injected `VERCEL_ENV` (baked as `NEXT_PUBLIC_DATA_ENV` in
+  next.config; never client input/hostname). Production keeps legacy keys
+  byte-for-byte (no migration); Preview/Development use `<key>:preview` /
+  `<key>:development`; ambiguous env (production build, missing/unknown
+  VERCEL_ENV) fails closed — nothing read/written/removed, fresh simulated
+  demo in memory, red banner. Non-production shows an honest banner;
+  production UI unchanged. Matcher untouched/frozen.
+- Gate: `npm run test:isolation`. Existing probes seed legacy keys, so run
+  them against a `VERCEL_ENV=production` build (legacy namespace), or seed
+  `:preview` keys on a Preview build — never weaken isolation for a probe.

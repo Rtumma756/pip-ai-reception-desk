@@ -34,6 +34,7 @@ import { matchSpeechToChoice } from "./matcher";
 import { safetyIntentForVoice, verifyIdentity } from "./safety";
 import type { Choice, Scenario } from "./scenarios";
 import type { Turn } from "./demo";
+import { storageGet, storageRemove, storageSet } from "../lib/data-env.mjs";
 
 export const CLINICAL_STORE_KEY = "pip-clinical-v1";
 
@@ -164,7 +165,7 @@ export function seedClinical(): ClinicalStore {
    A store whose overall shape is wrong reseeds, as before. */
 export function loadClinical(): ClinicalStore {
   try {
-    const raw = localStorage.getItem(CLINICAL_STORE_KEY);
+    const raw = storageGet(CLINICAL_STORE_KEY);
     if (raw === null) return seedClinical(); /* D-W6 audit */
     const p: unknown = JSON.parse(raw);
     if (!isRecord(p) || !Array.isArray(p.records)) return seedClinical();
@@ -183,11 +184,11 @@ export function loadClinical(): ClinicalStore {
 }
 export function saveClinical(store: ClinicalStore): void {
   try {
-    localStorage.setItem(CLINICAL_STORE_KEY, JSON.stringify(store));
+    storageSet(CLINICAL_STORE_KEY, JSON.stringify(store));
   } catch { /* D-C2: in-memory state still updates */ noteSaveFailed(); }
 }
 export function clearClinicalStore(): void {
-  try { localStorage.removeItem(CLINICAL_STORE_KEY); } catch { /* nothing to clear */ }
+  try { storageRemove(CLINICAL_STORE_KEY); } catch { /* nothing to clear */ }
 }
 
 const isOpen = (r: ClinicalRecord): boolean => {

@@ -40,6 +40,7 @@ import { matchSpeechToChoice } from "./matcher";
 import { safetyIntentForVoice, verifyIdentity } from "./safety";
 import type { Choice, Scenario } from "./scenarios";
 import type { Turn } from "./demo";
+import { storageGet, storageRemove, storageSet } from "../lib/data-env.mjs";
 
 export const OPS_STORE_KEY = "pip-operations-v1";
 
@@ -266,7 +267,7 @@ export function seedOps(): OpsStore {
    duplicate preferences collapse by patient. */
 export function loadOps(): OpsStore {
   try {
-    const raw = localStorage.getItem(OPS_STORE_KEY);
+    const raw = storageGet(OPS_STORE_KEY);
     /* D-W6: seed ONLY when the key is absent (genuine first visit).
        A present-but-empty "" is corruption, not a first visit — it
        falls through to the parse failure below (consents: []). */
@@ -330,11 +331,11 @@ export function loadOps(): OpsStore {
 }
 export function saveOps(store: OpsStore): void {
   try {
-    localStorage.setItem(OPS_STORE_KEY, JSON.stringify(store));
+    storageSet(OPS_STORE_KEY, JSON.stringify(store));
   } catch { /* D-C2: in-memory state still updates */ noteSaveFailed(); }
 }
 export function clearOpsStore(): void {
-  try { localStorage.removeItem(OPS_STORE_KEY); } catch { /* nothing to clear */ }
+  try { storageRemove(OPS_STORE_KEY); } catch { /* nothing to clear */ }
 }
 
 const OPEN_STATE =

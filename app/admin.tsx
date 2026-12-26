@@ -36,6 +36,7 @@ import { matchSpeechToChoice } from "./matcher";
 import { safetyIntentForVoice, verifyIdentity } from "./safety";
 import type { Choice, Scenario } from "./scenarios";
 import type { Turn } from "./demo";
+import { storageGet, storageRemove, storageSet } from "../lib/data-env.mjs";
 
 export const ADMIN_STORE_KEY = "pip-admin-v1";
 
@@ -159,7 +160,7 @@ export function seedAdmin(): AdminStore {
    records untouched. A store whose shape is wrong reseeds. */
 export function loadAdmin(): AdminStore {
   try {
-    const raw = localStorage.getItem(ADMIN_STORE_KEY);
+    const raw = storageGet(ADMIN_STORE_KEY);
     if (raw === null) return seedAdmin(); /* D-W6 audit */
     const p: unknown = JSON.parse(raw);
     if (!isRecord(p) || !Array.isArray(p.records)) return seedAdmin();
@@ -177,11 +178,11 @@ export function loadAdmin(): AdminStore {
 }
 export function saveAdmin(store: AdminStore): void {
   try {
-    localStorage.setItem(ADMIN_STORE_KEY, JSON.stringify(store));
+    storageSet(ADMIN_STORE_KEY, JSON.stringify(store));
   } catch { /* D-C2: in-memory state still updates */ noteSaveFailed(); }
 }
 export function clearAdminStore(): void {
-  try { localStorage.removeItem(ADMIN_STORE_KEY); } catch { /* nothing to clear */ }
+  try { storageRemove(ADMIN_STORE_KEY); } catch { /* nothing to clear */ }
 }
 
 const OPEN_STATE =

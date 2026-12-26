@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Turn } from "./demo";
 import { cleanList, cleanRecord, noteIgnored } from "./store-guard";
+import { storageGet, storageSet } from "../lib/data-env.mjs";
 
 /* ---------- Phase 6: caller voice capture (split from app/demo.tsx) ----------
    Everything about the caller's voice input lives here — the recognition
@@ -81,7 +82,7 @@ export type DiagEvent = { t: string; event: string; detail: string };
 
 export function loadDiag(): DiagEvent[] {
   try {
-    const raw = localStorage.getItem(DIAG_KEY);
+    const raw = storageGet(DIAG_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -100,7 +101,7 @@ export function logVoiceDiag(event: string, detail = ""): DiagEvent[] {
     const list = loadDiag();
     list.push({ t: new Date().toISOString(), event, detail: detail.slice(0, 200) });
     while (list.length > 100) list.shift();
-    localStorage.setItem(DIAG_KEY, JSON.stringify(list));
+    storageSet(DIAG_KEY, JSON.stringify(list));
     return list;
   } catch {
     return [];

@@ -6,6 +6,7 @@ import DemoCall from "./demo";
 import { DEFAULT_PROFILE, type SavedTicket } from "./business";
 import { Features, Hero, Industries, PipMark, TrustStrip } from "./hero";
 import { TOUR_SEEN_KEY, TourOverlay } from "./tour";
+import { storageGet } from "../lib/data-env.mjs";
 
 /* The two concept GIFs live in public/ in the repo. They are served from the
    GitHub repo's raw URLs on this Preview because the Vercel upload path used
@@ -97,7 +98,7 @@ export default function Home() {
            also honours the param directly if it is still present. */
         const fresh =
           new URL(window.location.href).searchParams.get("fresh") === "1";
-        if (fresh || !localStorage.getItem(TOUR_SEEN_KEY)) setTourOpen(true);
+        if (fresh || !storageGet(TOUR_SEEN_KEY)) setTourOpen(true);
       } catch {
         /* Storage unavailable — no tour this visit. */
       }

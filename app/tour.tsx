@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { storageSet } from "../lib/data-env.mjs";
 
 /* ---------- Phase 5: first-visit onboarding tour ----------
    A short, visual, 3-step tour of the demo — the standing 3-step UI
@@ -101,7 +102,7 @@ export function TourOverlay({
      effects below so the keydown handler can call it. */
   const close = () => {
     try {
-      localStorage.setItem(TOUR_SEEN_KEY, "1");
+      storageSet(TOUR_SEEN_KEY, "1");
     } catch {
       /* Storage unavailable — the tour just shows again next visit. */
     }

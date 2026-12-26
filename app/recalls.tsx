@@ -41,6 +41,7 @@ import { matchSpeechToChoice } from "./matcher";
 import { safetyIntentForVoice, verifyIdentity } from "./safety";
 import type { Choice, Scenario } from "./scenarios";
 import type { Turn } from "./demo";
+import { storageGet, storageRemove, storageSet } from "../lib/data-env.mjs";
 
 export const FRONT_STORE_KEY = "pip-frontdesk-v1";
 
@@ -199,7 +200,7 @@ export function seedFront(): FrontStore {
    re-contacted. A previously saved pause survives reloads. */
 export function loadFront(): FrontStore {
   try {
-    const raw = localStorage.getItem(FRONT_STORE_KEY);
+    const raw = storageGet(FRONT_STORE_KEY);
     /* D-W6: seed ONLY when the key is absent (genuine first visit).
        A present-but-empty "" is corruption, not a first visit — it
        falls through to the parse failure below (outreach paused). */
@@ -258,11 +259,11 @@ export function loadFront(): FrontStore {
 }
 export function saveFront(store: FrontStore): void {
   try {
-    localStorage.setItem(FRONT_STORE_KEY, JSON.stringify(store));
+    storageSet(FRONT_STORE_KEY, JSON.stringify(store));
   } catch { /* D-C2: in-memory state still updates */ noteSaveFailed(); }
 }
 export function clearFrontStore(): void {
-  try { localStorage.removeItem(FRONT_STORE_KEY); } catch { /* nothing to clear */ }
+  try { storageRemove(FRONT_STORE_KEY); } catch { /* nothing to clear */ }
 }
 
 const OPEN_STATE =

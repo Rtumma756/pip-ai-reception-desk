@@ -10,6 +10,7 @@
    people are synthetic sample data, PIP never decides fees or
    beyond-grace late arrivals — humans do, via tickets. */
 
+import { storageGet, storageRemove, storageSet } from "../lib/data-env.mjs";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -148,18 +149,18 @@ export function seedLifecycle(): LifecycleStore {
 export function loadLifecycle(): LifecycleStore {
   try {
     return parseLifecycleStore(
-      localStorage.getItem(LIFECYCLE_STORE_KEY), seedLifecycle);
+      storageGet(LIFECYCLE_STORE_KEY), seedLifecycle);
   } catch {
     return seedLifecycle();
   }
 }
 export function saveLifecycle(store: LifecycleStore): void {
   try {
-    localStorage.setItem(LIFECYCLE_STORE_KEY, JSON.stringify(store));
+    storageSet(LIFECYCLE_STORE_KEY, JSON.stringify(store));
   } catch { /* D-C2: in-memory state still updates */ noteSaveFailed(); }
 }
 export function clearLifecycleStore(): void {
-  try { localStorage.removeItem(LIFECYCLE_STORE_KEY); } catch { /* nothing to clear */ }
+  try { storageRemove(LIFECYCLE_STORE_KEY); } catch { /* nothing to clear */ }
 }
 
 export function lifecycleSummary(store: LifecycleStore, tickets: SavedTicket[]): LifecycleSummary {
